@@ -12,7 +12,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from mud_lib import MemoryStore, is_in_combat, parse_room  # noqa: E402
+from mud_lib import MemoryStore, is_in_combat, parse_room, parse_score_stats  # noqa: E402
 from mud_mcp import MudSession  # noqa: E402
 
 
@@ -105,6 +105,29 @@ class TestMudMcp(unittest.TestCase):
             s.recover()
             self.assertEqual(s.client.sent, ["eat danish"])
             self.assertFalse(s.hungry)
+
+    def test_parse_score_stats_extracts_movement(self) -> None:
+        score = "You have 34(45) hit, 100(100) mana and 81(87) movement points."
+        self.assertEqual(parse_score_stats(score)["mv"], 81)
+        self.assertEqual(parse_score_stats(score)["max_mv"], 87)
+        self.assertEqual(parse_score_stats("12H 100M 10V >")["mv"], 10)
+
+    def test_low_hp_or_stamina_recovery_and_stand(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "You go to sleep.",
+                "40H 100M 75V >",
+                "You wake, and stand up.",
+            ])
+            s.last_output = "10H 100M 12V >"
+            self.assertEqual(s._prioritized_hint([], None, parse_score_stats(s.last_output), []), "Low HP/stamina -> use 'recover'")
+            s.recover()
+            self.assertEqual(s.client.sent, ["sleep", "stand"])
+            self.assertEqual(s.position, "standing")
+
+            s._sync_position_from_text("You sit down and rest your tired bones.")
+            self.assertEqual(s.position, "resting")
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 45, "mv": 80}, []), "Recovered -> use 'stand'")
 
 
 if __name__ == "__main__":

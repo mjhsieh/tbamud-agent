@@ -177,7 +177,26 @@ class MudSession:
         self.last_output: str = ""
         self.hungry: bool = False
         self.thirsty: bool = False
+        self.position: str = "standing"
         self.personality: str = DEFAULT_PERSONALITY
+
+    def _sync_position_from_text(self, text: str) -> None:
+        lower = text.lower()
+        if "you go to sleep" in lower or "you are sleeping" in lower:
+            self.position = "sleeping"
+        elif "you sit down and rest" in lower or "you are resting" in lower:
+            self.position = "resting"
+        elif any(m in lower for m in ("you wake, and stand up", "you stand up", "you are standing", "already standing")):
+            self.position = "standing"
+
+    def _needs_rest(self, stats: dict | None = None) -> bool:
+        s = stats if stats is not None else parse_score_stats(self.last_output)
+        hp = s.get("hp")
+        max_hp = s.get("max_hp")
+        mv = s.get("mv")
+        low_hp = hp is not None and (hp <= int(max_hp * 0.55) if max_hp else hp <= 14)
+        low_mv = mv is not None and mv <= 18
+        return low_hp or low_mv
 
     def _sync_needs_from_text(self, text: str) -> None:
         if "You are hungry." in text:
@@ -241,6 +260,7 @@ class MudSession:
             self.log_live(f"[OPENING]\n{opening}")
             self.last_output = opening
             self._sync_needs_from_text(opening)
+            self._sync_position_from_text(opening)
             self._sync_room_from_text(opening)
             self.memory.save()
             return self._format_turn_result(opening)
@@ -273,6 +293,7 @@ class MudSession:
         self.log_live(f"[SERVER]\n{out}")
         self.last_output = out
         self._sync_needs_from_text(out)
+        self._sync_position_from_text(out)
 
         move_dir = DIR_ALIASES.get(cmd_lower)
         self._sync_room_from_text(out, move_dir=move_dir)
@@ -339,7 +360,7 @@ class MudSession:
         return self._format_turn_result(f"Arrived at {self.current_room} via {','.join(dirs)}.\n\n{self.last_output}")
 
     def recover(self) -> str:
-        """Solve thirst > hunger using consolidated MemoryStore paths."""
+        """Solve thirst > hunger, then rest/sleep if HP or stamina is low."""
         if self.client is None or self.memory is None:
             raise RuntimeError("Not connected. Call mud_connect first.")
         actions_taken: list[str] = []
@@ -357,8 +378,13 @@ class MudSession:
                 actions_taken.append("bakery -> buy 2 danish -> eat danish")
             else:
                 actions_taken.append("eat danish")
+        if not is_in_combat(self.last_output) and self._needs_rest():
+            self.act("sleep")
+            self.act("wait", debounce=2.5)
+            self.act("stand")
+            actions_taken.append("sleep -> wait -> stand")
         if not actions_taken:
-            return self._format_turn_result("Neither thirsty nor hungry.")
+            return self._format_turn_result("Neither thirsty, hungry, nor low on HP/stamina.")
         return self._format_turn_result(f"Recovered ({', '.join(actions_taken)}).\n\n{self.last_output}")
 
     def _recovery_hint(self) -> str | None:
@@ -409,12 +435,16 @@ class MudSession:
             return "HP critical! Use 'flee'"
         if in_combat:
             return "In combat -> use 'kick' or 'wait'"
+        if self.position != "standing" and not self._needs_rest(stats):
+            return "Recovered -> use 'stand'"
         if "r.i.p." in lower:
             return "Loot corpse -> use 'get all corpse'"
         if (rec := self._recovery_hint()) is not None:
             if "eat danish" in failed and self.hungry and not self.thirsty:
                 return "No food in bag -> use 'recover'"
             return rec
+        if self._needs_rest(stats):
+            return "Low HP/stamina -> use 'recover'"
         last_dir = DIR_ALIASES.get(self.last_command.lower())
         if "the door seems to be closed." in lower and last_dir:
             return f"Door closed -> use 'open door {last_dir}'"

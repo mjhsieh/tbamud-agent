@@ -98,10 +98,14 @@ def parse_score_stats(text: str) -> dict:
     if hp_m:
         stats["hp"] = int(hp_m.group(1))
         stats["max_hp"] = int(hp_m.group(2))
-    else:
-        prompt_m = re.search(r"(\d+)H\s+\d+M\s+\d+V\b", text)
-        if prompt_m:
-            stats["hp"] = int(prompt_m.group(1))
+    mv_m = re.search(r"and (\d+)\((\d+)\) movement points", text)
+    if mv_m:
+        stats["mv"] = int(mv_m.group(1))
+        stats["max_mv"] = int(mv_m.group(2))
+    prompt_m = re.search(r"(\d+)H\s+\d+M\s+(\d+)V\b", text)
+    if prompt_m:
+        stats.setdefault("hp", int(prompt_m.group(1)))
+        stats.setdefault("mv", int(prompt_m.group(2)))
     xp_m = re.search(r"You have (\d+) exp,\s*(\d+) gold coins", text)
     if xp_m:
         stats["xp"] = int(xp_m.group(1))

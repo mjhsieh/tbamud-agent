@@ -23,7 +23,7 @@
 ## P1 — Medium Impact
 - **Simplify `APFEL_SYSTEM_PROMPT` & remove hardcoded Midgaard/mob knowledge**: Collapse conflicting hint fields into one prioritized `HINT` line backed by `find_path` and stored `consider` ratings.
 - [x] **Split `mud_agent.py` into `mud_lib/` + thin CLI frontends** (`telnet.py`, `parser.py`, `memory.py`).
-- **Low-HP & stamina recovery**: `rest` / `sleep` in a safe room when HP or movement (`V`) is low, then `stand`.
+- [x] **Low-HP & stamina recovery**: `rest` / `sleep` in a safe room when HP or movement (`V`) is low, then `stand` (`parse_score_stats` `mv` tracking, `MudSession.recover`, and `_prioritized_hint`).
 - [x] **Non-LLM baseline policies (`--policy random | script`)**: Fast deterministic/random modes for testing Telnet, login, map, and respawn without model latency.
 
 ## P2 — Longer-Term
