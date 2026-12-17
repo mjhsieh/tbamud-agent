@@ -46,7 +46,7 @@ EVAL_CASES = [
             f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
             "GOAL: hunt safe mobs for XP\n"
             "STATE: Room=The Temple Square | HP=35H | IN_COMBAT=no | Needs=hungry,thirsty | Unexplored=none\n"
-            "HINT: drink fountain (solve thirst first)\n"
+            "HINT: Solve thirst -> use 'drink fountain'\n"
             "SERVER:\nA large fountain carved from blue-streaked marble is here, bubbling merrily."
         ),
         "expected": {"drink fountain"},

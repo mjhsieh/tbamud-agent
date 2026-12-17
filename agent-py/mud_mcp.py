@@ -365,22 +365,12 @@ class MudSession:
         room = self.current_room or ""
         if self.thirsty:
             if "Temple Square" in room:
-                return "drink fountain (solve thirst first)"
-            if "The Temple Of Midgaard" in room:
-                return "d (go to Temple Square fountain to solve thirst)"
-            return "recall (return to Temple, then 'd' to fountain for thirst)"
+                return "Solve thirst -> use 'drink fountain'"
+            return "Solve thirst -> use 'recover'"
         if self.hungry:
             if "The Bakery" in room:
-                return "buy danish (or 'eat danish' if carrying one)"
-            if "Main Street" in room:
-                return "n (enter The Bakery for food)"
-            if "Market Square" in room:
-                return "w (head to Main Street -> Bakery for food)"
-            if "Temple Square" in room:
-                return "s (head to Market Square -> Bakery for food)"
-            if "The Temple Of Midgaard" in room:
-                return "d (head down to Temple Square -> Bakery for food)"
-            return "recall (return to Temple, then 'd,s,w,n' to Bakery for food)"
+                return "Solve hunger -> use 'buy 2 danish'"
+            return "Solve hunger -> use 'recover'"
         return None
 
     def _combat_hints(self) -> list[str]:
