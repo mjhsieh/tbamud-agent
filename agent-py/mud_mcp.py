@@ -116,11 +116,11 @@ Decision rules (in order):
 6. If a mob just died ('R.I.P.') -> 'get all corpse', then 'wear all'.
 7. If server says "door seems to be closed" -> 'open door <dir>' (using LAST_CMD).
 8. If in combat -> 'wait' (to let combat round resolve) or 'kill <mob>'.
-9. If a safe mob is here -> 'consider <mob>' or 'kill <mob>'.
+9. If a safe mob is here (and NOT in SKIP_MOBS) -> 'consider <mob>' or 'kill <mob>'.
 10. If room mentions an unread sign/note -> 'read sign' or 'read note' (save key fact in "note").
 11. At Armory or Weapon Shop with spare loot -> 'value <item>' or 'sell <item>'.
 12. Otherwise -> move to an Unexplored exit (n, s, e, w, u, d), 'goto <room>', or follow Suggested Path.
-Never repeat commands listed under Avoid. Leave note empty "" unless you learn a concrete room/item fact.
+Never repeat commands listed under Avoid, and ignore mobs listed under SKIP_MOBS. Leave note empty "" unless you learn a concrete room/item fact.
 
 Examples:
 State: Room=Temple [n,e], Unexplored=e -> {"command": "e", "thought": "Explore east exit", "note": ""}
@@ -293,6 +293,10 @@ class MudSession:
             if parse_score_stats(out):
                 self.memory.data["latest_score"] = truncate(out)
 
+        xp_m = re.search(r"^(?:The\s+)?(.+?)\s+is dead!\s+R\.I\.P\.\s+You receive (\d+) experience points\.", out, re.MULTILINE)
+        if xp_m:
+            self.memory.record_mob_xp(xp_m.group(1), int(xp_m.group(2)))
+
         if note.strip():
             self.memory.add_note(note)
 
@@ -401,6 +405,8 @@ class MudSession:
             lines.append(f"LAST_CMD: {self.last_command}")
         if hint and not unexplored:
             lines.append(f"SUGGESTED_PATH: {hint[0]} (toward {hint[1]})")
+        if (skip := self.memory.zero_xp_mobs()):
+            lines.append(f"SKIP_MOBS (0 XP): {', '.join(skip)}")
         if failed:
             lines.append(f"AVOID: {', '.join(failed)}")
         if recent:

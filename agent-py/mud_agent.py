@@ -188,6 +188,7 @@ class MemoryStore:
             "latest_score": "Not checked yet (run 'score' early to check level, XP, and gold).",
             "rooms": {},      # room_name -> {"exits": [...], "neighbors": {dir: room_name}, "failed": [...], "updated_at": float}
             "notes": [],      # list of {"text": str, "updated_at": float}
+            "mob_xp": {},     # mob_name -> last_xp (0 means skip)
         }
         if path.exists():
             try:
@@ -286,6 +287,14 @@ class MemoryStore:
         if len(notes) > 12:
             del notes[0]
 
+    def record_mob_xp(self, mob: str, xp: int):
+        clean = " ".join(mob.strip().lower().split())
+        if clean:
+            self.data.setdefault("mob_xp", {})[clean] = int(xp)
+
+    def zero_xp_mobs(self) -> list[str]:
+        return sorted(m for m, xp in self.data.get("mob_xp", {}).items() if xp <= 0)
+
     def next_step_to_unexplored(self, start_room: str) -> tuple[str, str] | None:
         """BFS over mapped neighbors to find (first_dir, target_room) with unexplored exits."""
         rooms = self.data["rooms"]
@@ -359,6 +368,8 @@ class MemoryStore:
                 lines.append(f"Mapped Neighbors: {nav}")
             if info["failed"]:
                 lines.append(f"Avoid repeating here: {', '.join(info['failed'])}")
+        if (skip := self.zero_xp_mobs()):
+            lines.append(f"Skip (0 XP): {', '.join(skip)}")
         if self.data["notes"]:
             lines.append("Learned Notes:")
             for n in self.data["notes"][-6:]:
