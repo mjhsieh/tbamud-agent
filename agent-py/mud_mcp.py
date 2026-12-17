@@ -12,6 +12,9 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
+import shutil
+import subprocess
 import sys
 import time
 from typing import Any
@@ -81,7 +84,79 @@ TOOLS = [
             "properties": {},
         },
     },
+    {
+        "name": "mud_autopilot",
+        "description": "Delegate N tactical turns to local apfel CLI (--schema --permissive) for a specific goal, pausing early if HP drops low or player dies.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "goal": {"type": "string", "description": "Short tactical goal (e.g. 'explore newbie zone and loot corpses')"},
+                "turns": {"type": "integer", "description": "Max turns to run (1-15, default: 5)"},
+                "stop_hp": {"type": "integer", "description": "Pause early if HP <= stop_hp (default: 8)"},
+            },
+            "required": ["goal"],
+        },
+    },
 ]
+
+APFEL_SCHEMA_PATH = HERE / "apfel_action_schema.json"
+APFEL_SYSTEM_PROMPT = """You are a tactical tbaMUD player. Pick ONE valid MUD command per turn.
+Decision rules (in order):
+1. If HP is critical in combat -> 'flee'.
+2. If a mob just died ('R.I.P.') -> 'get all corpse', then 'wear all'.
+3. If server says "door seems to be closed" -> 'open door <dir>' (using the direction you tried).
+4. If in combat -> 'kill <mob>' or 'look'.
+5. If a safe mob is here -> 'consider <mob>' or 'kill <mob>'.
+6. Otherwise -> move to an Unexplored exit (n, s, e, w, u, d) or follow Suggested Path.
+Never repeat commands listed under Avoid. Leave note empty "" unless you learn a concrete room/item fact.
+
+Examples:
+State: Room=Temple [n,e], Unexplored=e -> {"command": "e", "thought": "Explore east exit", "note": ""}
+State: Creepy crawler is dead! R.I.P. -> {"command": "get all corpse", "thought": "Loot gold and gear", "note": ""}
+"""
+
+
+def find_apfel_bin() -> str:
+    """Locate the apfel CLI executable."""
+    found = shutil.which("apfel")
+    if found:
+        return found
+    fallback = pathlib.Path.home() / "local" / "bin" / "apfel"
+    if fallback.exists():
+        return str(fallback)
+    raise RuntimeError("apfel CLI not found in PATH or ~/local/bin/apfel")
+
+
+def ask_apfel_cli(prompt: str, apfel_bin: str | None = None) -> tuple[str, str, str]:
+    """Run one-shot apfel CLI with --schema and --permissive (no --serve needed)."""
+    binary = apfel_bin or find_apfel_bin()
+    proc = subprocess.run(
+        [
+            binary,
+            "-s", APFEL_SYSTEM_PROMPT,
+            "--schema", str(APFEL_SCHEMA_PATH),
+            "--permissive",
+            "--temperature", "0.2",
+            "--max-tokens", "120",
+            "-q",
+            "-o", "json",
+            prompt,
+        ],
+        text=True,
+        capture_output=True,
+        timeout=30,
+    )
+    if proc.returncode != 0:
+        err = proc.stderr.strip() or proc.stdout.strip() or f"exit {proc.returncode}"
+        raise RuntimeError(f"apfel CLI failed ({proc.returncode}): {err}")
+
+    outer = json.loads(proc.stdout.strip())
+    inner = outer.get("content") if isinstance(outer, dict) and isinstance(outer.get("content"), str) else outer
+    obj = json.loads(inner) if isinstance(inner, str) else inner
+    cmd = str(obj.get("command", "")).strip().splitlines()[0].strip()
+    thought = str(obj.get("thought", "")).strip()
+    note = str(obj.get("note", "")).strip()
+    return thought, cmd or "look", note
 
 
 class MudSession:
@@ -94,6 +169,7 @@ class MudSession:
         self.memory: MemoryStore | None = None
         self.current_room: str | None = None
         self.char_name: str = ""
+        self.last_output: str = ""
 
     def log_live(self, text: str) -> None:
         self.runs_dir.mkdir(parents=True, exist_ok=True)
@@ -138,6 +214,7 @@ class MudSession:
                 self.client.send("look")
                 opening = self.client.read_turn(debounce=0.45, max_wait=3.5).strip()
             self.log_live(f"[OPENING]\n{opening}")
+            self.last_output = opening
             self._sync_room_from_text(opening)
             self.memory.save()
             return self._format_turn_result(opening)
@@ -157,6 +234,7 @@ class MudSession:
         self.client.send(cmd)
         out = self.client.read_turn(debounce=debounce, max_wait=4.5).strip()
         self.log_live(f"[SERVER]\n{out}")
+        self.last_output = out
 
         cmd_lower = cmd.lower()
         move_dir = DIR_ALIASES.get(cmd_lower)
@@ -179,6 +257,64 @@ class MudSession:
         if self.memory is None:
             return "Not connected yet (no active MemoryStore). Call mud_connect first."
         return self.memory.format_pinned_context(self.current_room)
+
+    def _build_apfel_prompt(self, goal: str, recent: list[str]) -> str:
+        assert self.memory is not None
+        room_info = self.memory.data["rooms"].get(self.current_room or "", {})
+        exits = room_info.get("exits", [])
+        neighbors = room_info.get("neighbors", {})
+        unexplored = [e for e in exits if e not in neighbors]
+        failed = room_info.get("failed", [])
+        hint = self.memory.next_step_to_unexplored(self.current_room or "")
+        stats = parse_score_stats(self.last_output)
+        hp_str = f"{stats['hp']}H" if "hp" in stats else "unknown"
+        lines = [
+            f"GOAL: {goal}",
+            f"STATE: Room={self.current_room or 'Unknown'} | HP={hp_str} | Unexplored={','.join(unexplored) or 'none'}",
+        ]
+        if hint and not unexplored:
+            lines.append(f"SUGGESTED_PATH: {hint[0]} (toward {hint[1]})")
+        if failed:
+            lines.append(f"AVOID: {', '.join(failed)}")
+        if recent:
+            lines.append("RECENT: " + " ; ".join(recent[-2:]))
+        lines.append(f"SERVER:\n{truncate(self.last_output, 450)}")
+        return "\n".join(lines)
+
+    def autopilot(self, goal: str, turns: int = 5, stop_hp: int = 8) -> str:
+        """Delegate N tactical turns to local apfel CLI, pausing early on low HP or death."""
+        if self.client is None or self.memory is None:
+            raise RuntimeError("Not connected. Call mud_connect first.")
+        max_turns = max(1, min(15, turns))
+        apfel_bin = find_apfel_bin()
+        self.log_live(f"=== AUTOPILOT START (turns={max_turns}, stop_hp={stop_hp}) goal={goal!r} ===")
+        trace: list[str] = []
+        recent: list[str] = []
+        stop_reason = f"completed {max_turns} turns"
+
+        for step in range(1, max_turns + 1):
+            prompt = self._build_apfel_prompt(goal, recent)
+            thought, cmd, note = ask_apfel_cli(prompt, apfel_bin=apfel_bin)
+            self.log_live(f"[APFEL #{step}] cmd={cmd!r} | thought={thought}")
+            self.act(cmd, note=note)
+            trace.append(f"{step}. {cmd} -> {self.current_room or '?'} ({thought})")
+            recent.append(f"{cmd} -> {truncate(self.last_output, 100)}")
+
+            if "You are dead!" in self.last_output:
+                stop_reason = "player died"
+                break
+            hp = parse_score_stats(self.last_output).get("hp")
+            if hp is not None and hp <= stop_hp:
+                stop_reason = f"low HP ({hp} <= {stop_hp})"
+                break
+
+        self.log_live(f"=== AUTOPILOT END ({stop_reason}) ===")
+        return (
+            f"[AUTOPILOT] Stopped: {stop_reason}\n"
+            f"Room: {self.current_room or 'Unknown'} | Known rooms: {len(self.memory.data['rooms'])}\n"
+            + "\n".join(trace)
+            + f"\n\nLast server output:\n{self.last_output}"
+        )
 
     def disconnect(self) -> str:
         if self.client is None:
@@ -239,6 +375,13 @@ def handle_tool_call(session: MudSession, name: str, args: dict[str, Any]) -> tu
             return session.map_summary(), False
         if name == "mud_disconnect":
             return session.disconnect(), False
+        if name == "mud_autopilot":
+            text = session.autopilot(
+                goal=str(args.get("goal", "explore")),
+                turns=int(args.get("turns", 5)),
+                stop_hp=int(args.get("stop_hp", 8)),
+            )
+            return text, False
         return f"Unknown tool: {name}", True
     except Exception as exc:
         return f"Error in {name}: {exc}", True

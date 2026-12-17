@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "command": {
+      "type": "string",
+      "description": "Single valid tbaMUD command"
+    },
+    "thought": {
+      "type": "string",
+      "description": "Short reason for the command"
+    },
+    "note": {
+      "type": "string",
+      "description": "Short concrete world fact to remember, or empty string"
+    }
+  },
+  "required": ["command", "thought", "note"],
+  "additionalProperties": false
+}
