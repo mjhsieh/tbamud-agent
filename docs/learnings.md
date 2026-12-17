@@ -21,4 +21,9 @@
 - **Unexplored-exit hints**: Injecting `Unexplored Exits Here` and `Avoid repeating here` into the pinned state keeps the ~3B model from pacing endlessly between the same two rooms.
 - **macOS system Python**: `/usr/bin/python3` is Python 3.9, so `from __future__ import annotations` is needed for `X | Y` union type hints.
 
+## 5. `apfel --mcp` & Minimal MCP Schemas (`agent-py/mud_mcp.py`)
+- **Direct CLI without `--serve`**: `apfel --mcp <path> --mcp-timeout 15 --permissive` attaches a local `stdio` MCP server directly without running a background HTTP server (`--mcp-timeout 15` prevents `mud_connect` login from hitting the default 5s timeout).
+- **Schema simplicity matters for ~3B models**: Extra optional parameters (`host`, `port`, `char_class`, `memory_ttl`, `debounce`) caused `apfel` to hallucinate parameter names (`username`, `action`). Trimming schemas to minimal properties (`{name}` for `mud_connect`, `{command, note}` for `mud_act`) with inline JSON examples fixed tool-calling immediately.
+
+
 

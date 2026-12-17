@@ -334,13 +334,13 @@ class MemoryStore:
         return "\n".join(lines)
 
 
-def login_tbamud(client: TelnetClient, name: str, password: str, char_class: str) -> str:
+def login_tbamud(client: TelnetClient, name: str, password: str, char_class: str, log_fn=print) -> str:
     sent_enter_game = False
     for _ in range(25):
         chunk = client.read_turn(debounce=0.5, max_wait=4.0).strip()
         if not chunk:
             continue
-        print(f"[SERVER]\n{chunk}\n", flush=True)
+        log_fn(f"[SERVER]\n{chunk}\n")
         if sent_enter_game:
             return chunk
         if "Reconnecting." in chunk:
@@ -370,7 +370,7 @@ def login_tbamud(client: TelnetClient, name: str, password: str, char_class: str
             sent_enter_game = True
 
         if reply is not None:
-            print(f"[LOGIN ->] {'********' if is_secret else reply}", flush=True)
+            log_fn(f"[LOGIN ->] {'********' if is_secret else reply}")
             client.send(reply)
 
     raise RuntimeError("Exceeded maximum login steps without entering the game.")
