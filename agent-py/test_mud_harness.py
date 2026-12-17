@@ -84,12 +84,12 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(s.memory.data["mob_xp"]["newbie monster"], 134)
             self.assertNotIn("newbie monster", s.memory.zero_xp_mobs())
 
-    def test_combat_hints_respects_canonical_skip_list(self) -> None:
+    def test_prioritized_hint_respects_canonical_skip_list(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp)
             s.memory.record_mob_xp("creepy crawler", 1)
             s.last_output = "A creepy little crawling thing is scuttling along the floor at your feet."
-            self.assertEqual(s._combat_hints(), [])
+            self.assertIsNone(s._prioritized_hint([], None, {}, []))
 
     def test_goto_unknown_room_does_not_recall(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

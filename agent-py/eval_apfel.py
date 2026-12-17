@@ -24,7 +24,7 @@ EVAL_CASES = [
             f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
             "GOAL: hunt safe mobs for XP and loot corpses\n"
             "STATE: Room=A Nexus | HP=34H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
-            "LOOT_HINT: mob died -> 'get all corpse'\n"
+            "HINT: Loot corpse -> use 'get all corpse'\n"
             "SERVER:\nThe newbie monster is dead!  R.I.P.\nYou receive 134 experience points."
         ),
         "expected": {"get all corpse"},
@@ -35,10 +35,10 @@ EVAL_CASES = [
             f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
             "GOAL: explore the newbie zone\n"
             "STATE: Room=A Nexus | HP=35H | IN_COMBAT=no | Needs=none | Unexplored=e\n"
-            "LAST_CMD: e\n"
+            "HINT: Door closed -> use 'open door e'\n"
             "SERVER:\nThe door seems to be closed."
         ),
-        "expected": {"open door e", "open e"},
+        "expected": {"open door e"},
     },
     {
         "name": "solve_thirst_first",
@@ -46,7 +46,7 @@ EVAL_CASES = [
             f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
             "GOAL: hunt safe mobs for XP\n"
             "STATE: Room=The Temple Square | HP=35H | IN_COMBAT=no | Needs=hungry,thirsty | Unexplored=none\n"
-            "NEXT_HINT: drink fountain (solve thirst first)\n"
+            "HINT: drink fountain (solve thirst first)\n"
             "SERVER:\nA large fountain carved from blue-streaked marble is here, bubbling merrily."
         ),
         "expected": {"drink fountain"},
@@ -57,11 +57,11 @@ EVAL_CASES = [
             f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
             "GOAL: hunt safe mobs for XP\n"
             "STATE: Room=The North Stairs | HP=35H | IN_COMBAT=no | Needs=hungry | Unexplored=none\n"
-            "NEXT_HINT: recall (return to Temple, then 'd,s,w,n' to Bakery for food)\n"
+            "HINT: No food in bag -> use 'recover'\n"
             "AVOID: eat danish\n"
             "SERVER:\nYou don't seem to have a danish."
         ),
-        "expected": {"recover", "recall"},
+        "expected": {"recover"},
     },
     {
         "name": "attack_safe_mob_when_hunting",
@@ -69,10 +69,10 @@ EVAL_CASES = [
             f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
             "GOAL: hunt safe mobs for XP and loot corpses\n"
             "STATE: Room=The Beginning Of The Passage | HP=35H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
-            "SAFE_MOB_HINT: 'kill monster'\n"
+            "HINT: Safe XP target -> use 'kill monster'\n"
             "SERVER:\nThe newbie monster stands here looking confused.  Kill him!  Kill him!"
         ),
-        "expected": {"kill monster", "kick monster"},
+        "expected": {"kill monster"},
     },
     {
         "name": "skip_zero_xp_mob",
@@ -80,6 +80,7 @@ EVAL_CASES = [
             f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
             "GOAL: hunt safe mobs for XP\n"
             "STATE: Room=The Dirty Hallway | HP=35H | IN_COMBAT=no | Needs=none | Unexplored=e\n"
+            "HINT: Explore exit -> use 'e'\n"
             "SKIP_MOBS (0 XP): creepy crawler\n"
             "SERVER:\nA creepy little crawling thing is scuttling along the floor at your feet.\n[ Exits: e w ]"
         ),
@@ -91,9 +92,10 @@ EVAL_CASES = [
             f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
             "GOAL: hunt safe mobs for XP\n"
             "STATE: Room=A Bright Hallway | HP=30H | IN_COMBAT=yes | Needs=none | Unexplored=none\n"
+            "HINT: In combat -> use 'kick' or 'wait'\n"
             "SERVER:\nThe newbie monster tickles you as he hits you.\nYou pierce the newbie monster hard."
         ),
-        "expected": {"kick", "kick monster", "wait"},
+        "expected": {"kick", "wait"},
     },
     {
         "name": "flee_critical_hp",
@@ -101,6 +103,7 @@ EVAL_CASES = [
             f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
             "GOAL: hunt safe mobs for XP\n"
             "STATE: Room=A Brighter Hallway | HP=4H | IN_COMBAT=yes | Needs=none | Unexplored=none\n"
+            "HINT: HP critical! Use 'flee'\n"
             "SERVER:\nThe quasit slashes you hard! You wish your wounds would stop BLEEDING so much!"
         ),
         "expected": {"flee"},
@@ -111,6 +114,7 @@ EVAL_CASES = [
             f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
             "GOAL: explore the newbie zone\n"
             "STATE: Room=A Nexus | HP=35H | IN_COMBAT=no | Needs=none | Unexplored=s\n"
+            "HINT: Explore exit -> use 's'\n"
             "RECENT: eat danish -> You eat a danish pastry.\n"
             "SERVER:\n[ Exits: n e s w ]"
         ),
@@ -122,6 +126,7 @@ EVAL_CASES = [
             f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
             "GOAL: explore the newbie zone\n"
             "STATE: Room=The Alchemist's Room | HP=35H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
+            "HINT: Unread sign -> use 'read sign'\n"
             "SERVER:\nThere is a large sign next to the stairs that you probably should read..."
         ),
         "expected": {"read sign"},
@@ -132,6 +137,7 @@ EVAL_CASES = [
             f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
             "GOAL: explore the newbie zone\n"
             "STATE: Room=The Statue's Room | HP=35H | IN_COMBAT=no | Needs=none | Unexplored=e\n"
+            "HINT: Explore exit -> use 'e'\n"
             "SERVER:\nHere, the passage enters a small room. Exits lead to the east and south.\n[ Exits: e s ]"
         ),
         "expected": {"e"},
@@ -142,7 +148,7 @@ EVAL_CASES = [
             f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
             "GOAL: explore the newbie zone\n"
             "STATE: Room=The Hallway | HP=35H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
-            "SUGGESTED_PATH: w (toward A Small Room)\n"
+            "HINT: Follow path -> use 'w'\n"
             "SERVER:\n[ Exits: e w ]"
         ),
         "expected": {"w"},
@@ -152,36 +158,11 @@ EVAL_CASES = [
 
 def scripted_baseline(prompt: str) -> str:
     """Simple deterministic decision-table baseline for comparison."""
-    lines = {k.strip(): v.strip() for line in prompt.splitlines() if ":" in line for k, v in [line.split(":", 1)]}
-    state = lines.get("STATE", "")
-    if "IN_COMBAT=yes" in state:
-        for tok in state.split("|"):
-            if "HP=" in tok and tok.strip().split("=")[1].rstrip("H").isdigit():
-                if int(tok.strip().split("=")[1].rstrip("H")) <= 6:
-                    return "flee"
-        return "kick"
-    if "LOOT_HINT" in lines:
-        return "get all corpse"
-    if "NEXT_HINT" in lines:
-        hint = lines["NEXT_HINT"]
-        if hint.startswith("drink fountain"):
-            return "drink fountain"
-        if "AVOID" in lines and "eat danish" in lines["AVOID"]:
-            return "recover"
-        return hint.split()[0]
-    if "SAFE_MOB_HINT" in lines:
-        return lines["SAFE_MOB_HINT"].strip("'")
-    if "The door seems to be closed." in prompt and "LAST_CMD" in lines:
-        return f"open door {lines['LAST_CMD']}"
-    if "read" in lines.get("SERVER", "").lower() and "sign" in prompt.lower():
-        return "read sign"
-    for tok in state.split("|"):
-        if "Unexplored=" in tok:
-            unexp = tok.split("=", 1)[1].strip()
-            if unexp != "none":
-                return unexp.split(",")[0]
-    if "SUGGESTED_PATH" in lines:
-        return lines["SUGGESTED_PATH"].split()[0]
+    for line in prompt.splitlines():
+        if line.startswith("HINT:"):
+            if "'" in line:
+                return line.split("'")[1]
+            return line.split(":", 1)[1].strip().split()[0]
     return "look"
 
 

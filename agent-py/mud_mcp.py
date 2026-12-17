@@ -106,23 +106,16 @@ TOOLS = [
 DEFAULT_PERSONALITY = "Prioritize: 1) thirst (drink fountain) > 2) hunger (eat/buy food) > 3) gold coins (fight safe mobs & 'get all corpse')."
 
 APFEL_SCHEMA_PATH = HERE / "apfel_action_schema.json"
-APFEL_SYSTEM_PROMPT = """You are a tactical tbaMUD player. Follow PERSONALITY priorities strictly and pick ONE valid MUD command per turn.
-Decision rules (in order):
-1. If HP is critical in combat -> 'flee'.
-2. Follow NEXT_HINT if present, or use 'recover' when Needs is thirsty/hungry (never 'eat danish' if it is in AVOID).
-3. If Needs=none -> NEVER eat, drink, or recover; focus on GOAL.
-4. If IN_COMBAT=yes -> 'kick' or 'wait'.
-5. If LOOT_HINT is present -> 'get all corpse'.
-6. If SAFE_MOB_HINT is present and GOAL is hunt/XP -> use its 'kill <target>' command immediately!
-7. If server says "door seems to be closed" -> 'open door <dir>' (using LAST_CMD).
-8. If room mentions an unread sign/note -> 'read sign' or 'read note' (save key fact in "note").
-9. At Armory or Weapon Shop with spare loot -> 'value <item>' or 'sell <item>'.
-10. Otherwise -> move to an Unexplored exit (n, s, e, w, u, d), 'goto <room>', or follow Suggested Path.
-Never repeat commands listed under AVOID, and ignore mobs listed under SKIP_MOBS. Leave note empty "" unless you learn a concrete room/item fact.
+APFEL_SYSTEM_PROMPT = """You are a tactical tbaMUD player. Pick ONE valid MUD command per turn.
+Rules:
+1. If HINT is present, follow HINT directly.
+2. Never repeat commands in AVOID, and ignore mobs in SKIP_MOBS.
+3. If Needs=none, never eat, drink, or recover.
+Leave note empty "" unless you learn a concrete room/item fact.
 
 Examples:
-State: Room=Temple [n,e], Unexplored=e -> {"command": "e", "thought": "Explore east exit", "note": ""}
-State: Creepy crawler is dead! R.I.P. -> {"command": "get all corpse", "thought": "Loot gold and gear", "note": ""}
+State: Room=Temple [n,e] | HINT: Explore exit -> use 'e' -> {"thought": "Follow HINT to explore east", "command": "e", "note": ""}
+State: Room=Nexus | HINT: Loot corpse -> use 'get all corpse' -> {"thought": "Follow HINT to loot", "command": "get all corpse", "note": ""}
 """
 
 
@@ -411,6 +404,49 @@ class MudSession:
                     break
         return hints
 
+    def _prioritized_hint(
+        self,
+        unexplored: list[str],
+        path_hint: tuple[str, str] | None,
+        stats: dict,
+        failed: list[str],
+    ) -> str | None:
+        """Return a single highest-priority HINT line for apfel."""
+        lower = self.last_output.lower()
+        in_combat = is_in_combat(self.last_output)
+        hp = stats.get("hp")
+        if in_combat and hp is not None and hp <= 8:
+            return "HP critical! Use 'flee'"
+        if in_combat:
+            return "In combat -> use 'kick' or 'wait'"
+        if "r.i.p." in lower:
+            return "Loot corpse -> use 'get all corpse'"
+        if (rec := self._recovery_hint()) is not None:
+            if "eat danish" in failed and self.hungry and not self.thirsty:
+                return "No food in bag -> use 'recover'"
+            return rec
+        last_dir = DIR_ALIASES.get(self.last_command.lower())
+        if "the door seems to be closed." in lower and last_dir:
+            return f"Door closed -> use 'open door {last_dir}'"
+        skip = set(self.memory.zero_xp_mobs()) if self.memory else set()
+        candidates = (
+            ("newbie monster", "newbie monster", "kill monster"),
+            ("creepy little crawling thing", "creepy crawler", "kill thing"),
+            ("talking a lot", "talkative newbie", "kill newbie"),
+            ("annoying the hell out of you", "annoying newbie", "kill newbie"),
+            ("looking terribly confused", "clueless newbie", "kill newbie"),
+        )
+        for marker, mob_key, cmd in candidates:
+            if marker in lower and mob_key not in skip:
+                return f"Safe XP target -> use '{cmd}'"
+        if "sign" in lower and "read" in lower:
+            return "Unread sign -> use 'read sign'"
+        if unexplored:
+            return f"Explore exit -> use '{unexplored[0]}'"
+        if path_hint:
+            return f"Follow path -> use '{path_hint[0]}'"
+        return None
+
     def _build_apfel_prompt(self, goal: str, recent: list[str], personality: str = "") -> str:
         assert self.memory is not None
         room_info = self.memory.data["rooms"].get(self.current_room or "", {})
@@ -427,13 +463,8 @@ class MudSession:
             f"GOAL: {goal}",
             f"STATE: Room={self.current_room or 'Unknown'} | HP={hp_str} | IN_COMBAT={in_combat} | Needs={self._needs_label()} | Unexplored={','.join(unexplored) or 'none'}",
         ]
-        if (rec := self._recovery_hint()) is not None:
-            lines.append(f"NEXT_HINT: {rec}")
-        lines.extend(self._combat_hints())
-        if self.last_command:
-            lines.append(f"LAST_CMD: {self.last_command}")
-        if hint and not unexplored:
-            lines.append(f"SUGGESTED_PATH: {hint[0]} (toward {hint[1]})")
+        if (single_hint := self._prioritized_hint(unexplored, hint, stats, failed)) is not None:
+            lines.append(f"HINT: {single_hint}")
         if (skip := self.memory.zero_xp_mobs()):
             lines.append(f"SKIP_MOBS (0 XP): {', '.join(skip)}")
         if failed:
