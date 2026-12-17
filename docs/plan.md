@@ -5,10 +5,8 @@
 - [x] **Goal priority (`XP > HP > Equipment > Coin > Exploration`)**: Updated `SYSTEM_PROMPT` and starter commands (`score`, `eq`, `i`).
 - [x] **Repeated `look <target>` guard**: Catch consecutive identical `look <dir/target>` commands (outside combat).
 - [x] **Door handling (`open door <dir>`)**: When movement returns `"The door seems to be closed."`, try `open door <dir>` once before marking `<dir>` as `failed`.
-- [x] **MUD MCP Server (`agent-py/mud_mcp.py`) + `runs/live.log` side-pane**: Stdlib-only `stdio` MCP server (`mud_connect`, `mud_act`, `mud_map`, `mud_disconnect`) registered in `~/.gemini/config/mcp_config.json`.
-
-## P0 — Next
-- **Live MCP playtest in `agy`**: Restart `agy`, watch `tail -f ~/Repos/MUD/agent-py/runs/live.log`, and play `tbamud` directly via MCP tool calls.
+- [x] **MUD MCP Server (`agent-py/mud_mcp.py`) + `runs/live.log` side-pane**: Stdlib-only `stdio` MCP server (`mud_connect`, `mud_act`, `mud_map`, `mud_autopilot`, `mud_disconnect`) registered in `~/.gemini/config/mcp_config.json` and restricted to `REPO_ROOT`.
+- [x] **Live MCP playtest in `agy`**: Verified live playtest, `mud_autopilot` (`apfel --schema`), and `tail -f ~/Repos/MUD/agent-py/runs/live.log`.
 
 ## P1 — Medium Impact (Next)
 - [x] **Thirst & hunger (in `mud_mcp.py`)**: Track `hungry`/`thirsty` state (`Needs: ...`), surface recovery hints (`recall` -> fountain / Bakery), and add `eat`/`drink`/`buy` rules to `APFEL_SYSTEM_PROMPT`. *(Still open for standalone `mud_agent.py` if needed.)*
