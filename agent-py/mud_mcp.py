@@ -143,6 +143,7 @@ def ask_apfel_cli(prompt: str, apfel_bin: str | None = None) -> tuple[str, str, 
             prompt,
         ],
         text=True,
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         timeout=30,
     )
