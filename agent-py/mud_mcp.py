@@ -93,23 +93,27 @@ TOOLS = [
                 "goal": {"type": "string", "description": "Short tactical goal (e.g. 'explore newbie zone and loot corpses')"},
                 "turns": {"type": "integer", "description": "Max turns to run (1-15, default: 5)"},
                 "stop_hp": {"type": "integer", "description": "Pause early if HP <= stop_hp (default: 8)"},
+                "personality": {"type": "string", "description": "Player personality/priorities (default: thirst > hunger > coins)"},
             },
             "required": ["goal"],
         },
     },
 ]
 
+DEFAULT_PERSONALITY = "Prioritize: 1) thirst (drink fountain) > 2) hunger (eat/buy food) > 3) gold coins (fight safe mobs & 'get all corpse')."
+
 APFEL_SCHEMA_PATH = HERE / "apfel_action_schema.json"
-APFEL_SYSTEM_PROMPT = """You are a tactical tbaMUD player. Pick ONE valid MUD command per turn.
+APFEL_SYSTEM_PROMPT = """You are a tactical tbaMUD player. Follow PERSONALITY priorities strictly and pick ONE valid MUD command per turn.
 Decision rules (in order):
 1. If HP is critical in combat -> 'flee'.
-2. If NEEDS includes 'hungry' -> 'eat danish' (or 'eat bread', or 'buy danish' in Bakery).
-3. If NEEDS includes 'thirsty' and fountain is here -> 'drink fountain' (otherwise 'recall' -> 'd' to Temple Square).
-4. If a mob just died ('R.I.P.') -> 'get all corpse', then 'wear all'.
-5. If server says "door seems to be closed" -> 'open door <dir>' (using the direction you tried).
-6. If in combat -> 'wait' (to let combat round resolve) or 'kill <mob>'.
-7. If a safe mob is here -> 'consider <mob>' or 'kill <mob>'.
-8. Otherwise -> move to an Unexplored exit (n, s, e, w, u, d) or follow Suggested Path.
+2. Follow NEXT_HINT if present (e.g. to solve thirst before hunger, and hunger before coins).
+3. If NEEDS includes 'thirsty' -> 'drink fountain' if here, else 'recall' -> 'd'.
+4. If NEEDS includes 'hungry' -> 'eat danish' (or 'buy danish' in Bakery).
+5. If a mob just died ('R.I.P.') -> 'get all corpse', then 'wear all'.
+6. If server says "door seems to be closed" -> 'open door <dir>' (using LAST_CMD).
+7. If in combat -> 'wait' (to let combat round resolve) or 'kill <mob>'.
+8. If a safe mob is here -> 'consider <mob>' or 'kill <mob>'.
+9. Otherwise -> move to an Unexplored exit (n, s, e, w, u, d) or follow Suggested Path.
 Never repeat commands listed under Avoid. Leave note empty "" unless you learn a concrete room/item fact.
 
 Examples:
@@ -176,6 +180,7 @@ class MudSession:
         self.last_output: str = ""
         self.hungry: bool = False
         self.thirsty: bool = False
+        self.personality: str = DEFAULT_PERSONALITY
 
     def _sync_needs_from_text(self, text: str) -> None:
         if "You are hungry." in text:
@@ -286,7 +291,29 @@ class MudSession:
             return "Not connected yet (no active MemoryStore). Call mud_connect first."
         return self.memory.format_pinned_context(self.current_room)
 
-    def _build_apfel_prompt(self, goal: str, recent: list[str]) -> str:
+    def _recovery_hint(self) -> str | None:
+        room = self.current_room or ""
+        if self.thirsty:
+            if "Temple Square" in room:
+                return "drink fountain (solve thirst first)"
+            if "The Temple Of Midgaard" in room:
+                return "d (go to Temple Square fountain to solve thirst)"
+            return "recall (return to Temple, then 'd' to fountain for thirst)"
+        if self.hungry:
+            if "The Bakery" in room:
+                return "buy danish (or 'eat danish' if carrying one)"
+            if "Main Street" in room:
+                return "n (enter The Bakery for food)"
+            if "Market Square" in room:
+                return "w (head to Main Street -> Bakery for food)"
+            if "Temple Square" in room:
+                return "s (head to Market Square -> Bakery for food)"
+            if "The Temple Of Midgaard" in room:
+                return "d (head down to Temple Square -> Bakery for food)"
+            return "recall (return to Temple, then 'd,s,w,n' to Bakery for food)"
+        return None
+
+    def _build_apfel_prompt(self, goal: str, recent: list[str], personality: str = "") -> str:
         assert self.memory is not None
         room_info = self.memory.data["rooms"].get(self.current_room or "", {})
         exits = room_info.get("exits", [])
@@ -297,11 +324,12 @@ class MudSession:
         stats = parse_score_stats(self.last_output)
         hp_str = f"{stats['hp']}H" if "hp" in stats else "unknown"
         lines = [
+            f"PERSONALITY: {personality or self.personality}",
             f"GOAL: {goal}",
             f"STATE: Room={self.current_room or 'Unknown'} | HP={hp_str} | Needs={self._needs_label()} | Unexplored={','.join(unexplored) or 'none'}",
         ]
-        if self.hungry or self.thirsty:
-            lines.append("RECOVERY_HINT: 'recall' -> Temple -> 'd' (fountain), 's,w,n' (Bakery)")
+        if (rec := self._recovery_hint()) is not None:
+            lines.append(f"NEXT_HINT: {rec}")
         if self.last_command:
             lines.append(f"LAST_CMD: {self.last_command}")
         if hint and not unexplored:
@@ -313,10 +341,12 @@ class MudSession:
         lines.append(f"SERVER:\n{truncate(self.last_output, 450)}")
         return "\n".join(lines)
 
-    def autopilot(self, goal: str, turns: int = 5, stop_hp: int = 8) -> str:
+    def autopilot(self, goal: str, turns: int = 5, stop_hp: int = 8, personality: str = "") -> str:
         """Delegate N tactical turns to local apfel CLI, pausing early on low HP or death."""
         if self.client is None or self.memory is None:
             raise RuntimeError("Not connected. Call mud_connect first.")
+        if personality.strip():
+            self.personality = personality.strip()
         max_turns = max(1, min(15, turns))
         apfel_bin = find_apfel_bin()
         self.log_live(f"=== AUTOPILOT START (turns={max_turns}, stop_hp={stop_hp}) goal={goal!r} ===")
@@ -325,7 +355,7 @@ class MudSession:
         stop_reason = f"completed {max_turns} turns"
 
         for step in range(1, max_turns + 1):
-            prompt = self._build_apfel_prompt(goal, recent)
+            prompt = self._build_apfel_prompt(goal, recent, personality=self.personality)
             thought, cmd, note = ask_apfel_cli(prompt, apfel_bin=apfel_bin)
             self.log_live(f"[APFEL #{step}] cmd={cmd!r} | thought={thought}")
             self.act(cmd, note=note)
@@ -413,6 +443,7 @@ def handle_tool_call(session: MudSession, name: str, args: dict[str, Any]) -> tu
                 goal=str(args.get("goal", "explore")),
                 turns=int(args.get("turns", 5)),
                 stop_hp=int(args.get("stop_hp", 8)),
+                personality=str(args.get("personality", "")),
             )
             return text, False
         return f"Unknown tool: {name}", True
