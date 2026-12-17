@@ -303,6 +303,31 @@ class MemoryStore:
                     queue.append((dst, first_dir or d))
         return None
 
+    def find_path(self, start_room: str, target_query: str) -> tuple[str, list[str]] | None:
+        """BFS over mapped neighbors to find (matched_room, [dirs]) for a room-name query."""
+        rooms = self.data["rooms"]
+        needle = target_query.strip().lower()
+        if not needle or start_room not in rooms:
+            return None
+        if needle in start_room.lower():
+            return start_room, []
+        visited = {start_room}
+        queue: collections.deque[tuple[str, list[str]]] = collections.deque([(start_room, [])])
+        while queue:
+            room, path = queue.popleft()
+            info = rooms.get(room)
+            if not info:
+                continue
+            for d, dst in sorted(info["neighbors"].items()):
+                if dst in visited or dst not in rooms:
+                    continue
+                next_path = path + [d]
+                if needle in dst.lower():
+                    return dst, next_path
+                visited.add(dst)
+                queue.append((dst, next_path))
+        return None
+
     def format_pinned_context(self, current_room: str | None) -> str:
         lines = [
             f"Discovered rooms: {len(self.data['rooms'])}",

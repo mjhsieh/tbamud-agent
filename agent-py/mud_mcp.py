@@ -28,6 +28,7 @@ from mud_agent import (  # noqa: E402
     REVERSE_DIR,
     MemoryStore,
     TelnetClient,
+    is_in_combat,
     login_tbamud,
     parse_room,
     parse_score_stats,
@@ -62,7 +63,7 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "command": {"type": "string", "description": "Single MUD command (e.g. look, score, eq, i, n, s, e, w, u, d, consider <mob>, kill <mob>, get all corpse, wear all, flee)"},
+                "command": {"type": "string", "description": "Single MUD command or macro (e.g. look, score, eq, n/s/e/w/u/d, wait, goto <room>, recover, consider <mob>, kill <mob>, get all corpse, wear all, flee)"},
                 "note": {"type": "string", "description": "Optional short world fact to remember"},
             },
             "required": ["command"],
@@ -106,14 +107,14 @@ APFEL_SCHEMA_PATH = HERE / "apfel_action_schema.json"
 APFEL_SYSTEM_PROMPT = """You are a tactical tbaMUD player. Follow PERSONALITY priorities strictly and pick ONE valid MUD command per turn.
 Decision rules (in order):
 1. If HP is critical in combat -> 'flee'.
-2. Follow NEXT_HINT if present (e.g. to solve thirst before hunger, and hunger before coins).
-3. If NEEDS includes 'thirsty' -> 'drink fountain' if here, else 'recall' -> 'd'.
-4. If NEEDS includes 'hungry' -> 'eat danish' (or 'buy danish' in Bakery).
+2. Follow NEXT_HINT if present, or use 'recover' when thirsty/hungry.
+3. If NEEDS includes 'thirsty' -> 'drink fountain' if here, else 'recover'.
+4. If NEEDS includes 'hungry' -> 'eat danish' or 'recover'.
 5. If a mob just died ('R.I.P.') -> 'get all corpse', then 'wear all'.
 6. If server says "door seems to be closed" -> 'open door <dir>' (using LAST_CMD).
 7. If in combat -> 'wait' (to let combat round resolve) or 'kill <mob>'.
 8. If a safe mob is here -> 'consider <mob>' or 'kill <mob>'.
-9. Otherwise -> move to an Unexplored exit (n, s, e, w, u, d) or follow Suggested Path.
+9. Otherwise -> move to an Unexplored exit (n, s, e, w, u, d), 'goto <room>', or follow Suggested Path.
 Never repeat commands listed under Avoid. Leave note empty "" unless you learn a concrete room/item fact.
 
 Examples:
@@ -257,6 +258,10 @@ class MudSession:
             raise ValueError("command must not be empty.")
 
         cmd_lower = cmd.lower()
+        if cmd_lower.startswith("goto "):
+            return self.goto(cmd[5:].strip())
+        if cmd_lower == "recover":
+            return self.recover()
         if cmd_lower == "wait":
             wait_sec = max(debounce, 2.0)
             self.log_live(f"[WAIT {wait_sec:.1f}s]")
@@ -290,6 +295,55 @@ class MudSession:
         if self.memory is None:
             return "Not connected yet (no active MemoryStore). Call mud_connect first."
         return self.memory.format_pinned_context(self.current_room)
+
+    def goto(self, target: str) -> str:
+        """Navigate along shortest mapped BFS path in MemoryStore to a room matching target."""
+        if self.client is None or self.memory is None:
+            raise RuntimeError("Not connected. Call mud_connect first.")
+        found = self.memory.find_path(self.current_room or "", target)
+        if found is None:
+            # Try recalling to Temple if target isn't connected to current component
+            self.act("recall")
+            found = self.memory.find_path(self.current_room or "", target)
+            if found is None:
+                return self._format_turn_result(f"No mapped path found to {target!r}.")
+        matched_room, dirs = found
+        if not dirs:
+            return self._format_turn_result(f"Already at {matched_room}.")
+
+        self.log_live(f"=== GOTO {target!r} -> {matched_room} ({','.join(dirs)}) ===")
+        for step_dir in dirs:
+            self.act(step_dir)
+            if "The door seems to be closed." in self.last_output:
+                self.act(f"open door {step_dir}")
+                self.act(step_dir)
+            if is_in_combat(self.last_output):
+                return self._format_turn_result(f"Stopped goto {target!r} due to combat!\n\n{self.last_output}")
+            if any(err in self.last_output for err in FAILURE_MARKERS):
+                return self._format_turn_result(f"Stopped goto {target!r} at blocked step {step_dir!r}.\n\n{self.last_output}")
+        return self._format_turn_result(f"Arrived at {self.current_room} via {','.join(dirs)}.\n\n{self.last_output}")
+
+    def recover(self) -> str:
+        """Solve thirst > hunger using consolidated MemoryStore paths."""
+        if self.client is None or self.memory is None:
+            raise RuntimeError("Not connected. Call mud_connect first.")
+        actions_taken: list[str] = []
+        if self.thirsty:
+            self.goto("Temple Square")
+            self.act("drink fountain")
+            actions_taken.append("drink fountain")
+        if self.hungry:
+            self.act("eat danish")
+            if "do not see" in self.last_output.lower() or "don't have" in self.last_output.lower() or "what" in self.last_output.lower():
+                self.goto("Bakery")
+                self.act("buy 2 danish")
+                self.act("eat danish")
+                actions_taken.append("bakery -> buy 2 danish -> eat danish")
+            else:
+                actions_taken.append("eat danish")
+        if not actions_taken:
+            return self._format_turn_result("Neither thirsty nor hungry.")
+        return self._format_turn_result(f"Recovered ({', '.join(actions_taken)}).\n\n{self.last_output}")
 
     def _recovery_hint(self) -> str | None:
         room = self.current_room or ""
