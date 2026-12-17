@@ -173,6 +173,15 @@ class TestMudMcp(unittest.TestCase):
             s.act("get all corpse")
             self.assertIn("Top Yield Mobs: quasit (~337xp/30g)", s.map_summary())
 
+    def test_unknown_npc_suggests_consider(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            s.last_output = (
+                "The Beginning Of The Passage\n   A long corridor.\n[ Exits: e s ]\n"
+                "A creepy little crawling thing is scuttling along the floor at your feet."
+            )
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Unknown NPC -> use 'consider thing'")
+
 
 if __name__ == "__main__":
     unittest.main()

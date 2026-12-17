@@ -45,6 +45,8 @@ FAILURE_MARKERS = (
     "They aren't here",
     "Consider killing who?",
     "You don't seem to have",
+    "It seems to be locked",
+    "The grate seems to be closed",
     "blocks your way",
     "Huh?!",
 )
@@ -335,6 +337,8 @@ class MudSession:
             raw_xp = xp_m.group(2)
             xp_val = 1 if raw_xp == "one lousy" else (0 if raw_xp == "no" else int(raw_xp))
             self.memory.record_mob_xp(xp_m.group(1), xp_val, room=self.current_room)
+            if xp_val > 1:
+                self.memory.record_consider(xp_m.group(1), "The perfect match!", level=self.level)
 
         gold_m = re.search(r"from the corpse of (?:the\s+)?(.+?)\.\s+There were (\d+) coins\.", out)
         if gold_m:
@@ -459,6 +463,29 @@ class MudSession:
                     break
         return hints
 
+    def _unknown_npc_keyword(self) -> str | None:
+        """Extract a target keyword for the first un-considered NPC line in last_output."""
+        m = re.search(r"\[\s*Exits:[^\]]*\]", self.last_output)
+        if not m:
+            return None
+        skip_words = ("corpse", "fountain", "board", "teleporter", "teller machine", "sign", "note", "chest")
+        considered = self.memory.data.get("mob_consider", {}) if self.memory else {}
+        for line in self.last_output[m.end():].splitlines():
+            s = line.strip()
+            low = s.lower()
+            if not s or re.match(r"^\d+H\s+\d+M\s+\d+V\b", s) or any(w in low for w in skip_words):
+                continue
+            subj = re.split(r"\s+(?:is|stands|sits|lies|watches|looks)\b", low, maxsplit=1)[0]
+            words = re.findall(r"[a-z]{3,}", subj)
+            if not words:
+                continue
+            kw = words[-1]
+            if f"consider {kw}" in self.memory.data.get("rooms", {}).get(self.current_room or "", {}).get("failed", []):
+                continue
+            if kw not in considered:
+                return kw
+        return None
+
     def _prioritized_hint(
         self,
         unexplored: list[str],
@@ -502,6 +529,9 @@ class MudSession:
                         return f"Re-check target -> use 'consider {mob_key}'"
         if "kill him!" in lower and not any("newbie monster" in s for s in skip):
             return "Hostile cue -> use 'kill monster'"
+        if (npc_kw := self._unknown_npc_keyword()) is not None:
+            if not any(npc_kw in s or s in npc_kw for s in skip):
+                return f"Unknown NPC -> use 'consider {npc_kw}'"
         if "sign" in lower and "read" in lower:
             return "Unread sign -> use 'read sign'"
         if unexplored:
