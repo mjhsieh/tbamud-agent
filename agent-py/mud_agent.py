@@ -216,7 +216,11 @@ class MemoryStore:
             kept_rooms[name] = info
 
         for info in kept_rooms.values():
-            info["neighbors"] = {d: dst for d, dst in info["neighbors"].items() if dst in kept_rooms}
+            exits_set = set(info["exits"])
+            info["neighbors"] = {
+                d: dst for d, dst in info["neighbors"].items()
+                if dst in kept_rooms and (not exits_set or d in exits_set)
+            }
         self.data["rooms"] = kept_rooms
 
         # Normalize & prune notes

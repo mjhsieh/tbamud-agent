@@ -213,7 +213,7 @@ class MudSession:
             if move_dir and self.current_room and new_room != self.current_room:
                 self.memory.record_move(self.current_room, move_dir, new_room)
                 rev = REVERSE_DIR.get(move_dir)
-                if rev:
+                if rev and rev in exits:
                     self.memory.record_move(new_room, rev, self.current_room)
             self.current_room = new_room
 
@@ -320,6 +320,9 @@ class MudSession:
             if is_in_combat(self.last_output):
                 return self._format_turn_result(f"Stopped goto {target!r} due to combat!\n\n{self.last_output}")
             if any(err in self.last_output for err in FAILURE_MARKERS):
+                room_entry = self.memory.data["rooms"].get(self.current_room or "", {})
+                room_entry.get("neighbors", {}).pop(step_dir, None)
+                self.memory.save()
                 return self._format_turn_result(f"Stopped goto {target!r} at blocked step {step_dir!r}.\n\n{self.last_output}")
         return self._format_turn_result(f"Arrived at {self.current_room} via {','.join(dirs)}.\n\n{self.last_output}")
 
@@ -377,10 +380,11 @@ class MudSession:
         hint = self.memory.next_step_to_unexplored(self.current_room or "")
         stats = parse_score_stats(self.last_output)
         hp_str = f"{stats['hp']}H" if "hp" in stats else "unknown"
+        in_combat = "yes" if is_in_combat(self.last_output) else "no"
         lines = [
             f"PERSONALITY: {personality or self.personality}",
             f"GOAL: {goal}",
-            f"STATE: Room={self.current_room or 'Unknown'} | HP={hp_str} | Needs={self._needs_label()} | Unexplored={','.join(unexplored) or 'none'}",
+            f"STATE: Room={self.current_room or 'Unknown'} | HP={hp_str} | IN_COMBAT={in_combat} | Needs={self._needs_label()} | Unexplored={','.join(unexplored) or 'none'}",
         ]
         if (rec := self._recovery_hint()) is not None:
             lines.append(f"NEXT_HINT: {rec}")
