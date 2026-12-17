@@ -26,17 +26,24 @@ DIR_ALIASES = {
     "d": "d", "down": "d",
 }
 
+PREFERRED_EXPLORE = {
+    "The Temple Of Midgaard [d,e,n,s,w]": "n",
+    "The Great Field Of Midgaard [e,n,s,w]": "e",
+}
+
 SYSTEM_PROMPT = """You are an autonomous player in a classic text MUD (tbaMUD).
-Your goal: explore new rooms, gain XP, collect gold coins, and level up.
+Your goal: explore the world, find safe beginner areas (like the Newbie Zone), earn XP, collect gold coins, and level up.
 Respond with a single JSON object and nothing else:
-{"thought": "<short reasoning>", "command": "<one valid MUD command>", "note": "<optional short reusable fact to remember, or empty string>"}
+{"command": "<one valid MUD command>", "thought": "<short reasoning>", "note": "<optional short reusable fact to remember, or empty string>"}
 
 Rules:
 - Prefer unexplored exits listed in PINNED STATE instead of revisiting the same rooms.
-- Good starter commands: look, read sign, score, inventory, n, s, e, w, u, d.
-- Before fighting an unfamiliar NPC/monster, use 'consider <target>' or fight clearly weak ones (e.g. 'kill rat').
-- After defeating a monster, use 'get all corpse' to loot gold/items.
-- If an exit is closed, try 'open <direction>' or pick another exit.
+- Only retreat if the server explicitly warns a zone is too high level, or use 'flee' if HP gets low / combat goes badly.
+- Good starter commands: look, read sign, score, inventory, consider <mob>, kill <mob>, get all corpse, wear all, flee, n, s, e, w, u, d.
+- Be curious, not reckless: when you see an interesting object, sign, door, or NPC, inspect/interact with it ('examine <item>', 'read <sign>', 'open <dir>', 'look <target>', 'say hello', 'consider <mob>') rather than attacking unprovoked.
+- Hostile mobs & combat: if a mob is hostile (attacks you or acts aggressively) or the room text explicitly tells you to kill it (e.g. "Kill him!"), engage aggressively with 'kill <target>' (use 'flee' only if HP gets critically low). Outside of those, only 'kill <target>' if 'consider <target>' says it is easy/safe.
+- After defeating a monster, use 'get all corpse' to loot gold/items, and 'wear all' for gear.
+- For "note", leave it "" (empty) on most turns. Only write a short concrete world fact (e.g. "The Reading Room has a teleporter and bulletin board"), never generic strategy advice.
 - Never repeat a command listed under 'Avoid repeating here'.
 """
 
@@ -130,7 +137,7 @@ def parse_room(text: str) -> tuple[str | None, list[str]]:
     if not match:
         return None, []
 
-    exits = [e.strip().lower() for e in match.group(1).split() if e.strip()]
+    exits = [e.strip("() \t").lower() for e in match.group(1).split() if e.strip("() \t")]
     before = text[:match.start()].splitlines()
 
     # Collect the contiguous room block above [ Exits: ... ], stopping at blank lines,
@@ -155,30 +162,71 @@ def parse_room(text: str) -> tuple[str | None, list[str]]:
         return None, exits
 
     block.reverse()
+    title = block[0].strip()
     for idx, line in enumerate(block):
         if not line.startswith("   ") and idx + 1 < len(block) and block[idx + 1].startswith("   "):
-            return line.strip(), exits
+            title = line.strip()
+            break
 
-    return block[0].strip(), exits
+    key = f"{title} [{','.join(sorted(exits))}]" if exits else title
+    return key, exits
 
 
 class MemoryStore:
     """Persistent long-term map + learned facts stored as JSON."""
 
-    def __init__(self, path: pathlib.Path):
+    def __init__(self, path: pathlib.Path, ttl_hours: float = 24.0):
         self.path = path
+        self.ttl_seconds = max(0.0, ttl_hours) * 3600.0
         self.data = {
             "latest_score": "Not checked yet (run 'score' early to check level, XP, and gold).",
-            "rooms": {},      # room_name -> {"exits": [...], "neighbors": {dir: room_name}, "failed": [...]}
-            "notes": [],      # list of short learned facts
+            "rooms": {},      # room_name -> {"exits": [...], "neighbors": {dir: room_name}, "failed": [...], "updated_at": float}
+            "notes": [],      # list of {"text": str, "updated_at": float}
         }
         if path.exists():
             try:
                 loaded = json.loads(path.read_text(encoding="utf-8"))
                 if isinstance(loaded, dict):
                     self.data.update({k: loaded[k] for k in self.data if k in loaded})
+                    # Drop legacy room entries keyed without [exits] so multi-room areas stay distinct.
+                    if any(info.get("exits") and not k.endswith("]") for k, info in self.data["rooms"].items()):
+                        self.data["rooms"] = {}
+                    self._normalize_and_prune()
             except (OSError, json.JSONDecodeError):
                 pass
+
+    def _normalize_and_prune(self):
+        now = time.time()
+        cutoff = (now - self.ttl_seconds) if self.ttl_seconds > 0 else None
+
+        # Normalize & prune rooms
+        kept_rooms = {}
+        for name, info in self.data["rooms"].items():
+            if not isinstance(info, dict):
+                continue
+            ts = float(info.get("updated_at", now))
+            if cutoff is not None and ts < cutoff:
+                continue
+            info.setdefault("exits", [])
+            info.setdefault("neighbors", {})
+            info.setdefault("failed", [])
+            info["updated_at"] = ts
+            kept_rooms[name] = info
+
+        for info in kept_rooms.values():
+            info["neighbors"] = {d: dst for d, dst in info["neighbors"].items() if dst in kept_rooms}
+        self.data["rooms"] = kept_rooms
+
+        # Normalize & prune notes
+        kept_notes = []
+        for item in self.data["notes"]:
+            if isinstance(item, str):
+                kept_notes.append({"text": item, "updated_at": now})
+            elif isinstance(item, dict) and item.get("text"):
+                ts = float(item.get("updated_at", now))
+                if cutoff is None or ts >= cutoff:
+                    kept_notes.append({"text": str(item["text"]), "updated_at": ts})
+        self.data["notes"] = kept_notes
 
     def save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -186,7 +234,8 @@ class MemoryStore:
 
     def ensure_room(self, room: str, exits: list[str] | None = None):
         rooms = self.data["rooms"]
-        entry = rooms.setdefault(room, {"exits": [], "neighbors": {}, "failed": []})
+        entry = rooms.setdefault(room, {"exits": [], "neighbors": {}, "failed": [], "updated_at": time.time()})
+        entry["updated_at"] = time.time()
         if exits:
             for ex in exits:
                 if ex not in entry["exits"]:
@@ -213,11 +262,19 @@ class MemoryStore:
         clean = " ".join(note.strip().split())
         if not clean or len(clean) < 6:
             return
+        lower = clean.lower()
+        # Skip generic meta-advice so notes stay concrete world facts.
+        if any(p in lower for p in ("prioritize", "pinned state", "unexplored exit", "exploration priority", "non-combat")):
+            return
         notes = self.data["notes"]
-        if clean not in notes:
-            notes.append(clean[:160])
-            if len(notes) > 12:
-                del notes[0]
+        now = time.time()
+        for existing in notes:
+            if existing["text"] == clean:
+                existing["updated_at"] = now
+                return
+        notes.append({"text": clean[:160], "updated_at": now})
+        if len(notes) > 12:
+            del notes[0]
 
     def next_step_to_unexplored(self, start_room: str) -> tuple[str, str] | None:
         """BFS over mapped neighbors to find (first_dir, target_room) with unexplored exits."""
@@ -270,7 +327,8 @@ class MemoryStore:
         if self.data["notes"]:
             lines.append("Learned Notes:")
             for n in self.data["notes"][-6:]:
-                lines.append(f"- {n}")
+                text = n["text"] if isinstance(n, dict) else str(n)
+                lines.append(f"- {text}")
         return "\n".join(lines)
 
 
@@ -283,6 +341,9 @@ def login_tbamud(client: TelnetClient, name: str, password: str, char_class: str
         print(f"[SERVER]\n{chunk}\n", flush=True)
         if sent_enter_game:
             return chunk
+        if "Reconnecting." in chunk:
+            client.send("look")
+            return client.read_turn(debounce=0.45, max_wait=3.5).strip()
 
         reply = None
         is_secret = False
@@ -313,22 +374,29 @@ def login_tbamud(client: TelnetClient, name: str, password: str, char_class: str
     raise RuntimeError("Exceeded maximum login steps without entering the game.")
 
 
-def ask_apfel(api_url: str, model: str, user_prompt: str) -> tuple[str, str, str]:
+def ask_apfel(api_url: str, model: str, user_prompt: str, api_key: str = "") -> tuple[str, str, str]:
+    endpoint = api_url.rstrip("/")
+    if not endpoint.endswith("/chat/completions"):
+        endpoint = f"{endpoint}/chat/completions"
     payload = {
         "model": model,
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": user_prompt},
         ],
-        "temperature": 0.4,
+        "temperature": 0.65,
+        "max_tokens": 180,
     }
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
     req = urllib.request.Request(
-        api_url,
+        endpoint,
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers=headers,
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:
+    with urllib.request.urlopen(req, timeout=60) as resp:
         body = json.loads(resp.read().decode("utf-8"))
 
     content = body["choices"][0]["message"]["content"].strip()
@@ -344,8 +412,56 @@ def ask_apfel(api_url: str, model: str, user_prompt: str) -> tuple[str, str, str
         except (json.JSONDecodeError, IndexError):
             pass
 
+    cmd_match = re.search(r'"command"\s*:\s*"([^"\n]+)"', content)
+    if cmd_match:
+        return "(partial json)", cmd_match.group(1).strip(), ""
+
     fallback = content.splitlines()[0].strip() if content else "look"
-    return "(unparsed response)", fallback or "look", ""
+    if not fallback or fallback.startswith("{") or len(fallback) > 40:
+        fallback = "look"
+    return "(unparsed response)", fallback, ""
+
+
+def room_needs_llm(text: str, turn: int) -> bool:
+    """Return True if the server output has combat, NPCs, items, or it's turn 1."""
+    if turn == 1:
+        return True
+    lower = text.lower()
+    if any(k in lower for k in ("fighting for your life", "dead! r.i.p.", "hits you", "pierces you", "crushes you", "strikes you", "misses you")):
+        return True
+    match = EXITS_RE.search(text)
+    if not match:
+        return True
+    after = text[match.end():].splitlines()
+    for line in after:
+        s = line.strip()
+        if not s:
+            continue
+        if re.match(r"^\d+H\s+\d+M\s+\d+V\b", s):
+            continue
+        # Non-prompt line after [ Exits: ... ] means an NPC, item, or event is present.
+        return True
+    return False
+
+
+def choose_navigation_step(memory: MemoryStore, current_room: str | None) -> str:
+    """Pick the next exploration move deterministically using MemoryStore + BFS."""
+    if not current_room or current_room not in memory.data["rooms"]:
+        return "look"
+    info = memory.data["rooms"][current_room]
+    unexplored = [
+        e for e in info["exits"]
+        if e not in info["neighbors"] and e not in info["failed"]
+    ]
+    if unexplored:
+        pref = PREFERRED_EXPLORE.get(current_room)
+        return pref if pref in unexplored else unexplored[0]
+    if (hint := memory.next_step_to_unexplored(current_room)) is not None:
+        return hint[0]
+    for e in info["exits"]:
+        if e not in info["failed"]:
+            return e
+    return "look"
 
 
 def truncate(text: str, max_chars: int = 450) -> str:
@@ -366,13 +482,16 @@ def main():
     parser.add_argument("--delay", type=float, default=1.0)
     parser.add_argument("--api-url", default="http://127.0.0.1:11434/v1/chat/completions")
     parser.add_argument("--model", default="apple-foundationmodel")
+    parser.add_argument("--api-key", default="", help="Optional Bearer API key")
     parser.add_argument("--memory", default="", help="Path to JSON memory file")
+    parser.add_argument("--memory-ttl", type=float, default=24.0, help="Expire rooms/notes older than N hours (0 to disable)")
+    parser.add_argument("--no-hybrid", action="store_true", help="Let the LLM decide every turn instead of deterministic transit")
     args = parser.parse_args()
 
     mem_path = pathlib.Path(args.memory) if args.memory else (
         pathlib.Path(__file__).resolve().parent / f"memory_{args.name.lower()}.json"
     )
-    memory = MemoryStore(mem_path)
+    memory = MemoryStore(mem_path, ttl_hours=args.memory_ttl)
     print(f"Connecting to {args.host}:{args.port} as {args.name} (memory={mem_path})...", flush=True)
 
     client = TelnetClient(args.host, args.port)
@@ -385,27 +504,98 @@ def main():
         history = collections.deque(maxlen=args.window)
         history.append((0, "<enter game>", truncate(initial)))
 
+        last_output = initial
         turn = 1
+        dark_idx = 0
         while args.turns == 0 or turn <= args.turns:
-            parts = [
-                f"=== PINNED STATE (Turn {turn}) ===",
-                memory.format_pinned_context(current_room),
-                "",
-                f"=== RECENT HISTORY (Last {len(history)} turns) ===",
-            ]
-            for t, cmd, out in history:
-                parts.append(f"[Turn {t}] Command: {cmd}\nOutput:\n{out}\n---")
-            parts.append("Choose your next single MUD command.")
-            prompt = "\n".join(parts)
+            if "Make your choice:" in last_output:
+                print("[RESPAWN ->] 1", flush=True)
+                client.send("1")
+                respawn_out = client.read_turn(debounce=0.5, max_wait=4.0).strip()
+                if respawn_out:
+                    print(f"[SERVER]\n{respawn_out}\n", flush=True)
+                    new_room, new_exits = parse_room(respawn_out)
+                    if new_room:
+                        current_room = new_room
+                        memory.ensure_room(current_room, new_exits)
+                    last_output = respawn_out
+                    history.append((turn, "<respawn>", truncate(respawn_out)))
+                continue
 
-            try:
-                thought, command, note = ask_apfel(args.api_url, args.model, prompt)
-            except (urllib.error.URLError, TimeoutError, KeyError) as exc:
-                print(f"[AI ERROR turn {turn}] {exc}. Falling back to 'look'.", flush=True)
-                thought, command, note = "API fallback", "look", ""
+            if not args.no_hybrid and not room_needs_llm(last_output, turn):
+                command = choose_navigation_step(memory, current_room)
+                thought = "(hybrid nav: empty room -> next unexplored)"
+                note = ""
+            else:
+                parts = [
+                    f"=== PINNED STATE (Turn {turn}) ===",
+                    memory.format_pinned_context(current_room),
+                    "",
+                    f"=== RECENT HISTORY (Last {len(history)} turns) ===",
+                ]
+                for t, cmd, out in history:
+                    parts.append(f"[Turn {t}] Command: {cmd}\nOutput:\n{out}\n---")
+                parts.append("Choose your next single MUD command.")
+                prompt = "\n".join(parts)
+
+                try:
+                    thought, command, note = ask_apfel(args.api_url, args.model, prompt, args.api_key)
+                except (urllib.error.URLError, socket.timeout, TimeoutError, OSError, json.JSONDecodeError, KeyError) as exc:
+                    print(f"[AI ERROR turn {turn}] {exc}. Falling back to 'look'.", flush=True)
+                    thought, command, note = "API fallback", "look", ""
 
             if note:
                 memory.add_note(note)
+
+            command = command.replace("<", "").replace(">", "").strip() or "look"
+            # Hard guard: never repeat a known-failed command, or (outside combat)
+            # loop on 'look' or backtrack into an already-mapped neighbor.
+            in_combat = any(
+                k in last_output.lower()
+                for k in ("fighting for your life", "fighting you!", "hits you", "pierces you", "crushes you", "strikes you", "misses you")
+            )
+            if current_room and current_room in memory.data["rooms"]:
+                room_info = memory.data["rooms"][current_room]
+                failed_norm = {f.lower() for f in room_info["failed"]}
+                cmd_norm = DIR_ALIASES.get(command.lower(), command.lower())
+                last_cmd = history[-1][1].lower() if history else ""
+                repeated_look = (not in_combat) and cmd_norm in ("look", "l") and last_cmd in ("look", "l")
+                unexplored = [
+                    e for e in room_info["exits"]
+                    if e not in room_info["neighbors"] and e not in room_info["failed"]
+                ]
+                redundant_backtrack = (not in_combat) and bool(unexplored) and (cmd_norm in room_info["neighbors"])
+                if command.lower() in failed_norm or cmd_norm in failed_norm or repeated_look or redundant_backtrack:
+                    if unexplored:
+                        pref = PREFERRED_EXPLORE.get(current_room)
+                        command = pref if pref in unexplored else unexplored[0]
+                    elif (hint := memory.next_step_to_unexplored(current_room)) is not None:
+                        command = hint[0]
+                    elif room_info["exits"]:
+                        command = room_info["exits"][0]
+                    else:
+                        command = "look"
+                    thought = f"(overrode '{cmd_norm}' -> '{command}')"
+            elif current_room is None and not in_combat:
+                cmd_norm = DIR_ALIASES.get(command.lower(), command.lower())
+                last_cmd = history[-1][1].lower() if history else ""
+                is_dark = "It is pitch black" in last_output
+                if (is_dark and (cmd_norm == "l" or cmd_norm.startswith("look"))) or (
+                    cmd_norm in ("look", "l") and last_cmd in ("look", "l")
+                ):
+                    recent_failed = {
+                        DIR_ALIASES.get(c.lower(), c.lower())
+                        for _, c, o in history
+                        if "Alas, you cannot go that way" in o
+                    }
+                    dirs = ("n", "e", "s", "w", "u", "d")
+                    for offset in range(len(dirs)):
+                        d = dirs[(dark_idx + offset) % len(dirs)]
+                        if d not in recent_failed:
+                            dark_idx = (dark_idx + offset + 1) % len(dirs)
+                            command = d
+                            thought = f"(dark room search -> '{d}')"
+                            break
 
             print(f"[TURN {turn}] thought: {thought}", flush=True)
             if note:
@@ -427,11 +617,41 @@ def main():
                         memory.record_move(current_room, move_dir, new_room)
                     current_room = new_room
                     memory.ensure_room(current_room, new_exits)
+                elif "It is pitch black" in out:
+                    current_room = None
 
-                if any(err in out for err in ("Alas, you cannot go that way", "You do not see that here", "Huh?!")):
+                if cmd_lower.startswith("consider ") and "Consider killing who?" not in out:
+                    first_line = out.splitlines()[0].strip()
+                    if first_line:
+                        memory.add_note(f"{current_room or 'Unknown'}: {command} -> {first_line}")
+
+                if "You receive" in out and "experience" in out.lower():
+                    xp_line = next((l.strip() for l in out.splitlines() if "You receive" in l), "")
+                    if xp_line:
+                        memory.add_note(f"{current_room or 'Combat'}: {xp_line}")
+
+                if "You are dead!" in out:
+                    memory.add_note(f"Died in {current_room or 'combat'} — avoid or prepare better.")
+
+                if "This zone is above your recommended level" in out and new_room:
+                    memory.add_note(f"Warning: {new_room} is above recommended level; retreat back toward Temple.")
+
+                if any(err in out for err in (
+                    "Alas, you cannot go that way",
+                    "You do not see that here",
+                    "You see nothing special.",
+                    "Read what?",
+                    "Consider killing who?",
+                    "They aren't here",
+                    "blocks your way",
+                    "is closed",
+                    "seems to be closed",
+                    "Huh!",
+                )):
                     memory.record_failure(current_room, command)
 
             memory.save()
+            last_output = out
             history.append((turn, command, truncate(out or "(no output)")))
             if args.delay > 0:
                 time.sleep(args.delay)
