@@ -26,20 +26,22 @@ DIR_ALIASES = {
     "d": "d", "down": "d",
 }
 
+REVERSE_DIR = {"n": "s", "s": "n", "e": "w", "w": "e", "u": "d", "d": "u"}
+
 PREFERRED_EXPLORE = {
     "The Temple Of Midgaard [d,e,n,s,w]": "n",
     "The Great Field Of Midgaard [e,n,s,w]": "e",
 }
 
 SYSTEM_PROMPT = """You are an autonomous player in a classic text MUD (tbaMUD).
-Your goal: explore the world, find safe beginner areas (like the Newbie Zone), earn XP, collect gold coins, and level up.
+Priority order: XP > HP > Equipment > Coin > Exploration.
 Respond with a single JSON object and nothing else:
 {"command": "<one valid MUD command>", "thought": "<short reasoning>", "note": "<optional short reusable fact to remember, or empty string>"}
 
 Rules:
 - Prefer unexplored exits listed in PINNED STATE instead of revisiting the same rooms.
 - Only retreat if the server explicitly warns a zone is too high level, or use 'flee' if HP gets low / combat goes badly.
-- Good starter commands: look, read sign, score, inventory, consider <mob>, kill <mob>, get all corpse, wear all, flee, n, s, e, w, u, d.
+- Good starter commands: score, eq, i, look, read sign, consider <mob>, kill <mob>, get all corpse, wear all, open <dir>, flee, n, s, e, w, u, d.
 - Be curious, not reckless: when you see an interesting object, sign, door, or NPC, inspect/interact with it ('examine <item>', 'read <sign>', 'open <dir>', 'look <target>', 'say hello', 'consider <mob>') rather than attacking unprovoked.
 - Hostile mobs & combat: if a mob is hostile (attacks you or acts aggressively) or the room text explicitly tells you to kill it (e.g. "Kill him!"), engage aggressively with 'kill <target>' (use 'flee' only if HP gets critically low). Outside of those, only 'kill <target>' if 'consider <target>' says it is easy/safe.
 - After defeating a monster, use 'get all corpse' to loot gold/items, and 'wear all' for gear.
@@ -422,12 +424,37 @@ def ask_apfel(api_url: str, model: str, user_prompt: str, api_key: str = "") -> 
     return "(unparsed response)", fallback, ""
 
 
+COMBAT_MARKERS = (
+    "fighting for your life",
+    "fighting you!",
+    "dead! r.i.p.",
+    "hits you",
+    "pierces you",
+    "crushes you",
+    "slashes you",
+    "tickles you",
+    "strikes you",
+    "misses you",
+    "tries to hit you",
+    "you lunge at",
+    "you barely",
+    "you pierce",
+    "you slash",
+    "you hit",
+    "you miss",
+    "you try to",
+)
+
+
+def is_in_combat(text: str) -> bool:
+    """Return True if server output indicates active combat."""
+    lower = text.lower()
+    return any(m in lower for m in COMBAT_MARKERS)
+
+
 def room_needs_llm(text: str, turn: int) -> bool:
     """Return True if the server output has combat, NPCs, items, or it's turn 1."""
-    if turn == 1:
-        return True
-    lower = text.lower()
-    if any(k in lower for k in ("fighting for your life", "dead! r.i.p.", "hits you", "pierces you", "crushes you", "strikes you", "misses you")):
+    if turn == 1 or is_in_combat(text):
         return True
     match = EXITS_RE.search(text)
     if not match:
@@ -464,6 +491,27 @@ def choose_navigation_step(memory: MemoryStore, current_room: str | None) -> str
     return "look"
 
 
+def parse_score_stats(text: str) -> dict:
+    """Extract hp, max_hp, xp, gold, and level from tbaMUD score/prompt output."""
+    stats = {}
+    hp_m = re.search(r"You have (\d+)\((\d+)\) hit", text)
+    if hp_m:
+        stats["hp"] = int(hp_m.group(1))
+        stats["max_hp"] = int(hp_m.group(2))
+    else:
+        prompt_m = re.search(r"(\d+)H\s+\d+M\s+\d+V\b", text)
+        if prompt_m:
+            stats["hp"] = int(prompt_m.group(1))
+    xp_m = re.search(r"You have (\d+) exp,\s*(\d+) gold coins", text)
+    if xp_m:
+        stats["xp"] = int(xp_m.group(1))
+        stats["gold"] = int(xp_m.group(2))
+    lvl_m = re.search(r"\(level (\d+)\)", text)
+    if lvl_m:
+        stats["level"] = int(lvl_m.group(1))
+    return stats
+
+
 def truncate(text: str, max_chars: int = 450) -> str:
     if len(text) <= max_chars:
         return text
@@ -485,14 +533,28 @@ def main():
     parser.add_argument("--api-key", default="", help="Optional Bearer API key")
     parser.add_argument("--memory", default="", help="Path to JSON memory file")
     parser.add_argument("--memory-ttl", type=float, default=24.0, help="Expire rooms/notes older than N hours (0 to disable)")
+    parser.add_argument("--runs-dir", default="", help="Directory for episode summary JSONL logs")
     parser.add_argument("--no-hybrid", action="store_true", help="Let the LLM decide every turn instead of deterministic transit")
     args = parser.parse_args()
 
     mem_path = pathlib.Path(args.memory) if args.memory else (
         pathlib.Path(__file__).resolve().parent / f"memory_{args.name.lower()}.json"
     )
+    runs_dir = pathlib.Path(args.runs_dir) if args.runs_dir else (
+        pathlib.Path(__file__).resolve().parent / "runs"
+    )
     memory = MemoryStore(mem_path, ttl_hours=args.memory_ttl)
     print(f"Connecting to {args.host}:{args.port} as {args.name} (memory={mem_path})...", flush=True)
+
+    run_start_ts = time.monotonic()
+    start_stats: dict = {}
+    final_stats: dict = {}
+    kills = 0
+    deaths = 0
+    llm_calls = 0
+    commands_sent = 0
+    steps_run = 0
+    current_room: str | None = None
 
     client = TelnetClient(args.host, args.port)
     try:
@@ -501,12 +563,24 @@ def main():
         if current_room:
             memory.ensure_room(current_room, exits)
 
+        # Query initial score once for accurate episode telemetry.
+        client.send("score")
+        init_score = client.read_turn(debounce=0.35, max_wait=2.0).strip()
+        if init_score:
+            memory.data["latest_score"] = truncate(init_score)
+            start_stats = parse_score_stats(init_score)
+            final_stats = dict(start_stats)
+        if current_room:
+            start_stats["room"] = current_room
+            final_stats["room"] = current_room
+
         history = collections.deque(maxlen=args.window)
         history.append((0, "<enter game>", truncate(initial)))
 
         last_output = initial
         turn = 1
         dark_idx = 0
+        pending_actions: collections.deque[tuple[str, str]] = collections.deque()
         while args.turns == 0 or turn <= args.turns:
             if "Make your choice:" in last_output:
                 print("[RESPAWN ->] 1", flush=True)
@@ -522,7 +596,10 @@ def main():
                     history.append((turn, "<respawn>", truncate(respawn_out)))
                 continue
 
-            if not args.no_hybrid and not room_needs_llm(last_output, turn):
+            if pending_actions:
+                command, thought = pending_actions.popleft()
+                note = ""
+            elif not args.no_hybrid and not room_needs_llm(last_output, turn):
                 command = choose_navigation_step(memory, current_room)
                 thought = "(hybrid nav: empty room -> next unexplored)"
                 note = ""
@@ -538,6 +615,7 @@ def main():
                 parts.append("Choose your next single MUD command.")
                 prompt = "\n".join(parts)
 
+                llm_calls += 1
                 try:
                     thought, command, note = ask_apfel(args.api_url, args.model, prompt, args.api_key)
                 except (urllib.error.URLError, socket.timeout, TimeoutError, OSError, json.JSONDecodeError, KeyError) as exc:
@@ -550,16 +628,18 @@ def main():
             command = command.replace("<", "").replace(">", "").strip() or "look"
             # Hard guard: never repeat a known-failed command, or (outside combat)
             # loop on 'look' or backtrack into an already-mapped neighbor.
-            in_combat = any(
-                k in last_output.lower()
-                for k in ("fighting for your life", "fighting you!", "hits you", "pierces you", "crushes you", "strikes you", "misses you")
-            )
+            in_combat = is_in_combat(last_output)
             if current_room and current_room in memory.data["rooms"]:
                 room_info = memory.data["rooms"][current_room]
                 failed_norm = {f.lower() for f in room_info["failed"]}
                 cmd_norm = DIR_ALIASES.get(command.lower(), command.lower())
                 last_cmd = history[-1][1].lower() if history else ""
-                repeated_look = (not in_combat) and cmd_norm in ("look", "l") and last_cmd in ("look", "l")
+                is_look = cmd_norm == "l" or cmd_norm.startswith("look")
+                last_is_look = last_cmd == "l" or last_cmd.startswith("look")
+                same_look_repeat = is_look and last_is_look and (
+                    cmd_norm == last_cmd or (cmd_norm in ("look", "l") and last_cmd in ("look", "l"))
+                )
+                repeated_look = (not in_combat) and same_look_repeat
                 unexplored = [
                     e for e in room_info["exits"]
                     if e not in room_info["neighbors"] and e not in room_info["failed"]
@@ -602,11 +682,14 @@ def main():
                 print(f"[LEARNED] {note}", flush=True)
             print(f"[TURN {turn} ->] {command}", flush=True)
             client.send(command)
+            commands_sent += 1
+            steps_run = turn
 
             out = client.read_turn(debounce=0.45, max_wait=3.5).strip()
             if out:
                 print(f"[SERVER]\n{out}\n", flush=True)
                 cmd_lower = command.lower()
+                final_stats.update(parse_score_stats(out))
                 if cmd_lower.startswith("sc"):
                     memory.data["latest_score"] = truncate(out)
 
@@ -616,8 +699,13 @@ def main():
                     if move_dir:
                         memory.record_move(current_room, move_dir, new_room)
                     current_room = new_room
+                    final_stats["room"] = current_room
                     memory.ensure_room(current_room, new_exits)
                 elif "It is pitch black" in out:
+                    move_dir = DIR_ALIASES.get(cmd_lower)
+                    if move_dir and move_dir in REVERSE_DIR and "Alas, you cannot go that way" not in out:
+                        rev = REVERSE_DIR[move_dir]
+                        pending_actions.append((rev, f"(retreat from pitch-black room via '{rev}')"))
                     current_room = None
 
                 if cmd_lower.startswith("consider ") and "Consider killing who?" not in out:
@@ -626,17 +714,43 @@ def main():
                         memory.add_note(f"{current_room or 'Unknown'}: {command} -> {first_line}")
 
                 if "You receive" in out and "experience" in out.lower():
+                    kills += 1
                     xp_line = next((l.strip() for l in out.splitlines() if "You receive" in l), "")
                     if xp_line:
                         memory.add_note(f"{current_room or 'Combat'}: {xp_line}")
+                    if "R.I.P." in out:
+                        pending_actions.append(("get all corpse", "(loot defeated mob)"))
+                        pending_actions.append(("wear all", "(equip any looted gear)"))
+
+                if "kill him!" in out.lower() and "You are dead!" not in out and not pending_actions:
+                    if final_stats.get("hp", 20) > 6:
+                        pending_actions.append(("kill monster", "(engage mob per 'Kill him!' cue)"))
 
                 if "You are dead!" in out:
+                    deaths += 1
                     memory.add_note(f"Died in {current_room or 'combat'} — avoid or prepare better.")
 
                 if "This zone is above your recommended level" in out and new_room:
                     memory.add_note(f"Warning: {new_room} is above recommended level; retreat back toward Temple.")
 
-                if any(err in out for err in (
+                move_dir = DIR_ALIASES.get(cmd_lower)
+                if move_dir and ("seems to be closed" in out or "is closed" in out):
+                    open_cmd = f"open door {move_dir}"
+                    failed_here = memory.data["rooms"].get(current_room, {}).get("failed", []) if current_room else []
+                    if open_cmd not in failed_here:
+                        pending_actions.append((open_cmd, f"(auto-open closed door '{move_dir}')"))
+                        pending_actions.append((move_dir, f"(retry '{move_dir}' after opening door)"))
+                    else:
+                        memory.record_failure(current_room, move_dir)
+                elif cmd_lower.startswith("open ") and any(err in out for err in (
+                    "locked", "There is no", "There doesn't seem to be", "can't", "You see no"
+                )):
+                    memory.record_failure(current_room, command)
+                    dir_part = cmd_lower.split()[-1] if " " in cmd_lower else ""
+                    if dir_part in DIR_ALIASES:
+                        memory.record_failure(current_room, DIR_ALIASES[dir_part])
+                        pending_actions.clear()
+                elif any(err in out for err in (
                     "Alas, you cannot go that way",
                     "You do not see that here",
                     "You see nothing special.",
@@ -644,8 +758,6 @@ def main():
                     "Consider killing who?",
                     "They aren't here",
                     "blocks your way",
-                    "is closed",
-                    "seems to be closed",
                     "Huh!",
                 )):
                     memory.record_failure(current_room, command)
@@ -658,11 +770,43 @@ def main():
             turn += 1
 
         print(f"[AGENT] Reached max turns ({args.turns}). Saving and quitting...", flush=True)
+        client.send("score")
+        end_score = client.read_turn(debounce=0.35, max_wait=1.5).strip()
+        if end_score:
+            final_stats.update(parse_score_stats(end_score))
+            memory.data["latest_score"] = truncate(end_score)
         client.send("save")
         client.read_turn(debounce=0.3, max_wait=1.0)
         client.send("quit")
         client.read_turn(debounce=0.3, max_wait=1.0)
     finally:
+        wall_seconds = round(time.monotonic() - run_start_ts, 2)
+        xp_gain = final_stats.get("xp", 0) - start_stats.get("xp", 0)
+        gold_gain = final_stats.get("gold", 0) - start_stats.get("gold", 0)
+        level_gain = final_stats.get("level", 1) - start_stats.get("level", 1)
+        summary = {
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "name": args.name,
+            "model": args.model,
+            "hybrid": not args.no_hybrid,
+            "steps_run": steps_run,
+            "commands_sent": commands_sent,
+            "llm_calls": llm_calls,
+            "start": start_stats,
+            "final": final_stats,
+            "xp_gain": xp_gain,
+            "gold_gain": gold_gain,
+            "level_gain": level_gain,
+            "kills": kills,
+            "deaths": deaths,
+            "rooms_known": len(memory.data["rooms"]),
+            "wall_seconds": wall_seconds,
+            "xp_per_min": round((xp_gain / wall_seconds) * 60.0, 2) if wall_seconds > 0 else 0.0,
+        }
+        runs_dir.mkdir(parents=True, exist_ok=True)
+        with (runs_dir / "summaries.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(summary) + "\n")
+        print(f"[TELEMETRY] xp_gain={xp_gain} gold_gain={gold_gain} kills={kills} deaths={deaths} wall={wall_seconds}s", flush=True)
         memory.save()
         client.close()
 

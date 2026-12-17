@@ -9,5 +9,6 @@ agent/.swiftpm/
 __pycache__/
 *.py[cod]
 
-# Agent runtime memory
+# Agent runtime memory & logs
 agent-py/memory_*.json
+agent-py/runs/
