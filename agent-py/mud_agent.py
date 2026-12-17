@@ -165,12 +165,16 @@ def parse_room(text: str) -> tuple[str | None, list[str]]:
 
     block.reverse()
     title = block[0].strip()
+    desc_idx = 1
     for idx, line in enumerate(block):
         if not line.startswith("   ") and idx + 1 < len(block) and block[idx + 1].startswith("   "):
             title = line.strip()
+            desc_idx = idx + 1
             break
 
-    key = f"{title} [{','.join(sorted(exits))}]" if exits else title
+    desc_line = " ".join(block[desc_idx].split())[:36] if desc_idx < len(block) else ""
+    label = f"{title} | {desc_line}" if desc_line else title
+    key = f"{label} [{','.join(sorted(exits))}]" if exits else label
     return key, exits
 
 
