@@ -19,6 +19,7 @@ class MemoryStore:
             "rooms": {},
             "notes": [],
             "mob_xp": {},
+            "mob_consider": {},
         }
         if path.exists():
             try:
@@ -112,6 +113,50 @@ class MemoryStore:
         notes.append({"text": clean[:160], "updated_at": now})
         if len(notes) > 12:
             del notes[0]
+
+    SAFE_CONSIDER = (
+        "now where did that chicken go",
+        "kill it with a needle",
+        "easy.",
+        "fairly easy",
+        "the perfect match",
+    )
+    UNSAFE_CONSIDER = (
+        "need some luck",
+        "need a lot of luck",
+        "feel lucky, punk",
+        "you are mad",
+    )
+
+    def record_consider(self, target: str, verdict_text: str, level: int = 1) -> bool | None:
+        clean = " ".join(target.strip().lower().split())
+        if "." in clean and clean.split(".", 1)[0].isdigit():
+            clean = clean.split(".", 1)[1]
+        lower = verdict_text.lower()
+        safe: bool | None = None
+        if any(m in lower for m in self.SAFE_CONSIDER):
+            safe = True
+        elif any(m in lower for m in self.UNSAFE_CONSIDER):
+            safe = False
+        if clean and safe is not None:
+            self.data.setdefault("mob_consider", {})[clean] = {
+                "verdict": verdict_text.splitlines()[0].strip()[:80],
+                "safe": safe,
+                "level": int(level),
+            }
+        return safe
+
+    def is_mob_safe(self, target: str, level: int = 1) -> bool | None:
+        clean = " ".join(target.strip().lower().split())
+        entry = self.data.get("mob_consider", {}).get(clean)
+        if not entry:
+            return None
+        if entry["safe"]:
+            return True
+        # Re-evaluate unsafe mobs after leveling up.
+        if level > int(entry.get("level", 1)):
+            return None
+        return False
 
     def record_mob_xp(self, mob: str, xp: int):
         clean = " ".join(mob.strip().lower().split())

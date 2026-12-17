@@ -87,9 +87,22 @@ class TestMudMcp(unittest.TestCase):
     def test_prioritized_hint_respects_canonical_skip_list(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp)
+            s.memory.record_consider("crawler", "The perfect match!", level=1)
+            s.last_output = "A creepy crawler is scuttling along the floor."
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Safe XP target -> use 'kill crawler'")
             s.memory.record_mob_xp("creepy crawler", 1)
-            s.last_output = "A creepy little crawling thing is scuttling along the floor at your feet."
             self.assertIsNone(s._prioritized_hint([], None, {}, []))
+
+    def test_consider_rating_rechecks_after_level_up(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, ["You would need some luck!"])
+            s.level = 1
+            s.act("consider quasit")
+            self.assertFalse(s.memory.is_mob_safe("quasit", level=1))
+            self.assertIsNone(s.memory.is_mob_safe("quasit", level=2))
+            s.level = 2
+            s.last_output = "A funny little imp-like thing (a quasit perhaps?) is sneaking about here."
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Re-check target -> use 'consider quasit'")
 
     def test_goto_unknown_room_does_not_recall(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -178,6 +178,7 @@ class MudSession:
         self.hungry: bool = False
         self.thirsty: bool = False
         self.position: str = "standing"
+        self.level: int = 1
         self.personality: str = DEFAULT_PERSONALITY
 
     def _sync_position_from_text(self, text: str) -> None:
@@ -302,8 +303,15 @@ class MudSession:
             self.memory.record_failure(self.current_room, cmd)
 
         if "You have " in out and ("exp," in out or "hit," in out):
-            if parse_score_stats(out):
+            parsed = parse_score_stats(out)
+            if parsed:
                 self.memory.data["latest_score"] = truncate(out)
+                if "level" in parsed:
+                    self.level = parsed["level"]
+
+        if cmd_lower.startswith("consider ") and " " in cmd_lower:
+            target = cmd_lower.split(None, 1)[1].strip()
+            self.memory.record_consider(target, out, level=self.level)
 
         xp_m = re.search(
             r"^(?:The\s+)?(.+?)\s+is dead!\s+R\.I\.P\.\s+You receive (\d+|one lousy|no) experience points?\.",
@@ -449,16 +457,16 @@ class MudSession:
         if "the door seems to be closed." in lower and last_dir:
             return f"Door closed -> use 'open door {last_dir}'"
         skip = set(self.memory.zero_xp_mobs()) if self.memory else set()
-        candidates = (
-            ("newbie monster", "newbie monster", "kill monster"),
-            ("creepy little crawling thing", "creepy crawler", "kill thing"),
-            ("talking a lot", "talkative newbie", "kill newbie"),
-            ("annoying the hell out of you", "annoying newbie", "kill newbie"),
-            ("looking terribly confused", "clueless newbie", "kill newbie"),
-        )
-        for marker, mob_key, cmd in candidates:
-            if marker in lower and mob_key not in skip:
-                return f"Safe XP target -> use '{cmd}'"
+        if self.memory:
+            for mob_key in sorted(self.memory.data.get("mob_consider", {})):
+                if mob_key in lower and not any(mob_key in s or s in mob_key for s in skip):
+                    safety = self.memory.is_mob_safe(mob_key, level=self.level)
+                    if safety is True:
+                        return f"Safe XP target -> use 'kill {mob_key}'"
+                    if safety is None:
+                        return f"Re-check target -> use 'consider {mob_key}'"
+        if "kill him!" in lower and not any("newbie monster" in s for s in skip):
+            return "Hostile cue -> use 'kill monster'"
         if "sign" in lower and "read" in lower:
             return "Unread sign -> use 'read sign'"
         if unexplored:
