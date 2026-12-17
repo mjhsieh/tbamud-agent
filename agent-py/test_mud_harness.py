@@ -12,7 +12,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from mud_lib import MemoryStore, is_in_combat, parse_room, parse_score_stats  # noqa: E402
+from mud_lib import MemoryStore, is_in_combat, parse_room, parse_score_stats, parse_zones  # noqa: E402
 from mud_mcp import MudSession  # noqa: E402
 
 
@@ -141,6 +141,37 @@ class TestMudMcp(unittest.TestCase):
             s._sync_position_from_text("You sit down and rest your tired bones.")
             self.assertEqual(s.position, "resting")
             self.assertEqual(s._prioritized_hint([], None, {"hp": 45, "mv": 80}, []), "Recovered -> use 'stand'")
+
+    def test_parse_zones_and_recommend_zone(self) -> None:
+        sample = "  74 Newbie GRAVEyard                   -- Jojen                       3- 5\n"
+        zones = parse_zones(sample)
+        self.assertEqual(len(zones), 1)
+        self.assertEqual(zones[0]["keyword"], "grave")
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [sample])
+            s.act("help zones")
+            self.assertEqual(s.memory.recommend_zone(3)["keyword"], "grave")
+            self.assertIsNone(s.memory.recommend_zone(1))
+
+    def test_light_out_hint_and_recover(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, ["It is pitch black...", "You hold a torch."])
+            s.act("n")
+            self.assertTrue(s.light_out)
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Pitch black -> use 'hold torch'")
+            s.recover()
+            self.assertEqual(s.client.sent, ["n", "hold torch"])
+            self.assertFalse(s.light_out)
+
+    def test_mob_yield_and_gold_tracking(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "The quasit is dead!  R.I.P.\nYou receive 337 experience points.",
+                "You get a little pile of gold coins from the corpse of the quasit.\nThere were 30 coins.",
+            ])
+            s.act("wait")
+            s.act("get all corpse")
+            self.assertIn("Top Yield Mobs: quasit (~337xp/30g)", s.map_summary())
 
 
 if __name__ == "__main__":

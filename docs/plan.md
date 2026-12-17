@@ -12,13 +12,8 @@
 - [x] **Gear compare & trade pattern**: Armor AC comparison via `remove`/`wear`/`score`, weapon comparison via `value <item>`, and `sell <item>` at Armory / Weapon Shop.
 
 ## P0 — Next (Per `docs/review.md`)
-- **Reorder `apfel_action_schema.json` (`thought` -> `command` -> `note`) + offline `apfel` eval set**: Pull 20–30 real game states from `runs/live.log`, score `ask_apfel_cli` before/after schema & prompt changes, and compare against a scripted baseline.
-- **Fix 5 harness bugs & add `unittest` replay tests**:
-  1. Handle `"You receive one lousy experience point."` in XP regex (`record_mob_xp`).
-  2. Align `mob_xp` names with `_combat_hints` so 0-XP mobs aren't still suggested.
-  3. Tighten overly broad `COMBAT_MARKERS` (`"you try to"`, `"you hit"`) and `FAILURE_MARKERS` (`"Huh!"`).
-  4. Replace `"what"` in `MudSession.recover` with `"You don't seem to have"`.
-  5. Check `find_path` feasibility before calling `recall` in `goto` (or clarify fallback).
+- [x] **Reorder `apfel_action_schema.json` (`thought` -> `command` -> `note`) + offline `apfel` eval set**: `eval_apfel.py` (`11/12` on `apfel`, `12/12` baseline).
+- [x] **Fix 5 harness bugs & add `unittest` replay tests**: Fixed XP regex (`one lousy`), canonical skip names, `COMBAT_MARKERS`/`FAILURE_MARKERS`, `recover` check, and `goto` pre-check (`test_mud_harness.py`).
 
 ## P1 — Medium Impact
 - [x] **Simplify `APFEL_SYSTEM_PROMPT` & remove hardcoded Midgaard/mob knowledge**: Single prioritized `HINT` line backed by `find_path`, `_recovery_hint`, and stored `mob_consider` ratings (`11/12` on `eval_apfel.py`).
@@ -27,6 +22,6 @@
 - [x] **Non-LLM baseline policies (`--policy random | script`)**: Fast deterministic/random modes for testing Telnet, login, map, and respawn without model latency.
 
 ## P2 — Longer-Term
-- **Item inspection & `teleporter` / `help zones`**: Automate inspecting/taking `the teleporter` and choosing capitalized zones by level.
-- **Light sources**: Prioritize looting/holding a `torch` / `lantern` to avoid pitch-black rooms.
-- **Structured entity/combat memory & post-session reflection (v2)**: Track mobs, `consider` results, and XP/gold yield per room across sessions.
+- [x] **Item inspection & `teleporter` / `help zones`**: `parse_zones`, `MemoryStore.update_zones` / `recommend_zone`, and `teleporter` hint.
+- [x] **Light sources**: `light_out` tracking, `'hold torch'` hint, and `hold torch` / `buy torch` recovery in `MudSession.recover()`.
+- [x] **Structured entity/combat memory & post-session reflection (v2)**: `mob_yield` (kills, XP, gold, rooms) surfaced in `mud_map` (`Top Yield Mobs`).

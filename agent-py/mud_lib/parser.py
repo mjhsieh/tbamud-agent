@@ -116,6 +116,26 @@ def parse_score_stats(text: str) -> dict:
     return stats
 
 
+def parse_zones(text: str) -> list[dict]:
+    """Extract capitalized teleportable zones and level ranges from `help zones` output."""
+    zones = []
+    for line in text.splitlines():
+        m = re.match(r"^\s*\d+\s+(.+?)\s+--\s+.+?\s+(\d+)\s*-\s*(\d+)\s*$", line)
+        if not m:
+            continue
+        area = m.group(1).strip()
+        min_lvl, max_lvl = int(m.group(2)), int(m.group(3))
+        caps = re.findall(r"[A-Z]{3,}", area)
+        if caps:
+            zones.append({
+                "area": area,
+                "keyword": caps[0].lower(),
+                "min_level": min_lvl,
+                "max_level": max_lvl,
+            })
+    return zones
+
+
 def truncate(text: str, max_chars: int = 450) -> str:
     if len(text) <= max_chars:
         return text

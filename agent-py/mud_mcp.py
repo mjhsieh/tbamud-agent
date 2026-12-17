@@ -33,6 +33,7 @@ from mud_lib import (  # noqa: E402
     login_tbamud,
     parse_room,
     parse_score_stats,
+    parse_zones,
     truncate,
 )
 
@@ -179,7 +180,15 @@ class MudSession:
         self.thirsty: bool = False
         self.position: str = "standing"
         self.level: int = 1
+        self.light_out: bool = False
         self.personality: str = DEFAULT_PERSONALITY
+
+    def _sync_light_from_text(self, text: str) -> None:
+        lower = text.lower()
+        if "it is pitch black" in lower or "flickers and goes out" in lower:
+            self.light_out = True
+        elif "you light " in lower or "you hold " in lower or parse_room(text)[0] is not None:
+            self.light_out = False
 
     def _sync_position_from_text(self, text: str) -> None:
         lower = text.lower()
@@ -262,6 +271,7 @@ class MudSession:
             self.last_output = opening
             self._sync_needs_from_text(opening)
             self._sync_position_from_text(opening)
+            self._sync_light_from_text(opening)
             self._sync_room_from_text(opening)
             self.memory.save()
             return self._format_turn_result(opening)
@@ -295,6 +305,7 @@ class MudSession:
         self.last_output = out
         self._sync_needs_from_text(out)
         self._sync_position_from_text(out)
+        self._sync_light_from_text(out)
 
         move_dir = DIR_ALIASES.get(cmd_lower)
         self._sync_room_from_text(out, move_dir=move_dir)
@@ -312,6 +323,8 @@ class MudSession:
         if cmd_lower.startswith("consider ") and " " in cmd_lower:
             target = cmd_lower.split(None, 1)[1].strip()
             self.memory.record_consider(target, out, level=self.level)
+        if (zones := parse_zones(out)):
+            self.memory.update_zones(zones)
 
         xp_m = re.search(
             r"^(?:The\s+)?(.+?)\s+is dead!\s+R\.I\.P\.\s+You receive (\d+|one lousy|no) experience points?\.",
@@ -321,7 +334,11 @@ class MudSession:
         if xp_m:
             raw_xp = xp_m.group(2)
             xp_val = 1 if raw_xp == "one lousy" else (0 if raw_xp == "no" else int(raw_xp))
-            self.memory.record_mob_xp(xp_m.group(1), xp_val)
+            self.memory.record_mob_xp(xp_m.group(1), xp_val, room=self.current_room)
+
+        gold_m = re.search(r"from the corpse of (?:the\s+)?(.+?)\.\s+There were (\d+) coins\.", out)
+        if gold_m:
+            self.memory.record_loot_gold(gold_m.group(1), int(gold_m.group(2)))
 
         if note.strip():
             self.memory.add_note(note)
@@ -386,6 +403,16 @@ class MudSession:
                 actions_taken.append("bakery -> buy 2 danish -> eat danish")
             else:
                 actions_taken.append("eat danish")
+        if self.light_out:
+            self.act("hold torch")
+            lower_out = self.last_output.lower()
+            if "don't" in lower_out or "do not" in lower_out:
+                self.goto("General Store")
+                self.act("buy torch")
+                self.act("hold torch")
+                actions_taken.append("general store -> buy torch -> hold torch")
+            else:
+                actions_taken.append("hold torch")
         if not is_in_combat(self.last_output) and self._needs_rest():
             self.act("sleep")
             self.act("wait", debounce=2.5)
@@ -412,6 +439,10 @@ class MudSession:
         hints: list[str] = []
         lower = self.last_output.lower()
         skip = set(self.memory.zero_xp_mobs()) if self.memory else set()
+        if self.light_out:
+            return "Pitch black -> use 'hold torch'"
+        if 'labeled "teleporter"' in lower:
+            return "Useful item -> use 'get teleporter'"
         if "r.i.p." in lower:
             hints.append("LOOT_HINT: mob died -> 'get all corpse'")
         if not is_in_combat(self.last_output):
@@ -445,6 +476,10 @@ class MudSession:
             return "In combat -> use 'kick' or 'wait'"
         if self.position != "standing" and not self._needs_rest(stats):
             return "Recovered -> use 'stand'"
+        if self.light_out:
+            return "Pitch black -> use 'hold torch'"
+        if 'labeled "teleporter"' in lower:
+            return "Useful item -> use 'get teleporter'"
         if "r.i.p." in lower:
             return "Loot corpse -> use 'get all corpse'"
         if (rec := self._recovery_hint()) is not None:

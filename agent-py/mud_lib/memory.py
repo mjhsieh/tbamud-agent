@@ -20,6 +20,8 @@ class MemoryStore:
             "notes": [],
             "mob_xp": {},
             "mob_consider": {},
+            "mob_yield": {},
+            "zones": [],
         }
         if path.exists():
             try:
@@ -158,10 +160,38 @@ class MemoryStore:
             return None
         return False
 
-    def record_mob_xp(self, mob: str, xp: int):
+    def update_zones(self, zones: list[dict]):
+        if not zones:
+            return
+        by_kw = {z["keyword"]: z for z in self.data.get("zones", []) if isinstance(z, dict) and "keyword" in z}
+        for z in zones:
+            by_kw[z["keyword"]] = z
+        self.data["zones"] = sorted(by_kw.values(), key=lambda z: (z["min_level"], z["keyword"]))
+
+    def recommend_zone(self, level: int) -> dict | None:
+        matches = [
+            z for z in self.data.get("zones", [])
+            if int(z.get("min_level", 99)) <= level <= int(z.get("max_level", 0))
+        ]
+        return matches[0] if matches else None
+
+    def record_mob_xp(self, mob: str, xp: int, room: str | None = None):
         clean = " ".join(mob.strip().lower().split())
-        if clean:
-            self.data.setdefault("mob_xp", {})[clean] = int(xp)
+        if not clean:
+            return
+        self.data.setdefault("mob_xp", {})[clean] = int(xp)
+        y = self.data.setdefault("mob_yield", {}).setdefault(clean, {"kills": 0, "total_xp": 0, "total_gold": 0, "rooms": []})
+        y["kills"] += 1
+        y["total_xp"] += int(xp)
+        if room and room not in y["rooms"]:
+            y["rooms"].append(room)
+
+    def record_loot_gold(self, mob: str, gold: int):
+        clean = " ".join(mob.strip().lower().split())
+        if not clean:
+            return
+        y = self.data.setdefault("mob_yield", {}).setdefault(clean, {"kills": 0, "total_xp": 0, "total_gold": 0, "rooms": []})
+        y["total_gold"] += int(gold)
 
     def zero_xp_mobs(self) -> list[str]:
         return sorted(m for m, xp in self.data.get("mob_xp", {}).items() if xp <= 1)
@@ -241,6 +271,14 @@ class MemoryStore:
                 lines.append(f"Avoid repeating here: {', '.join(info['failed'])}")
         if (skip := self.zero_xp_mobs()):
             lines.append(f"Skip (0 XP): {', '.join(skip)}")
+        if (yields := self.data.get("mob_yield")):
+            top = sorted(
+                ((m, v["total_xp"] // max(1, v["kills"]), v["total_gold"] // max(1, v["kills"])) for m, v in yields.items() if v.get("kills", 0) > 0),
+                key=lambda item: item[1],
+                reverse=True,
+            )[:3]
+            if top:
+                lines.append("Top Yield Mobs: " + ", ".join(f"{m} (~{xp}xp/{g}g)" for m, xp, g in top))
         if self.data["notes"]:
             lines.append("Learned Notes:")
             for n in self.data["notes"][-6:]:

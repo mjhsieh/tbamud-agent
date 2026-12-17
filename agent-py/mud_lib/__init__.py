@@ -9,6 +9,7 @@ from mud_lib.parser import (
     is_in_combat,
     parse_room,
     parse_score_stats,
+    parse_zones,
     truncate,
 )
 from mud_lib.telnet import ANSI_RE, TelnetClient, login_tbamud, strip_telnet_iac
