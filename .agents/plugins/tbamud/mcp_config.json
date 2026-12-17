@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "tbamud": {
+      "command": "python3",
+      "args": ["~/Repos/MUD/agent-py/mud_mcp.py"]
+    }
+  }
+}
