@@ -178,6 +178,7 @@ class MudSession:
         self.char_name: str = ""
         self.last_command: str = ""
         self.last_output: str = ""
+        self._just_considered_safe: str | None = None
         self.hungry: bool = False
         self.thirsty: bool = False
         self.position: str = "standing"
@@ -324,7 +325,13 @@ class MudSession:
 
         if cmd_lower.startswith("consider ") and " " in cmd_lower:
             target = cmd_lower.split(None, 1)[1].strip()
-            self.memory.record_consider(target, out, level=self.level)
+            safe = self.memory.record_consider(target, out, level=self.level)
+            if safe and not any(target in s or s in target for s in self.memory.zero_xp_mobs()):
+                self._just_considered_safe = target
+            else:
+                self._just_considered_safe = None
+        else:
+            self._just_considered_safe = None
         if (zones := parse_zones(out)):
             self.memory.update_zones(zones)
 
@@ -442,6 +449,8 @@ class MudSession:
         """Return compact LOOT_HINT / SAFE_MOB_HINT lines for the current output."""
         hints: list[str] = []
         lower = self.last_output.lower()
+        if getattr(self, "_just_considered_safe", None):
+            return f"Safe XP target -> use 'kill {self._just_considered_safe}'"
         skip = set(self.memory.zero_xp_mobs()) if self.memory else set()
         if self.light_out:
             return "Pitch black -> use 'hold torch'"
@@ -518,6 +527,8 @@ class MudSession:
         last_dir = DIR_ALIASES.get(self.last_command.lower())
         if "the door seems to be closed." in lower and last_dir:
             return f"Door closed -> use 'open door {last_dir}'"
+        if getattr(self, "_just_considered_safe", None):
+            return f"Safe XP target -> use 'kill {self._just_considered_safe}'"
         skip = set(self.memory.zero_xp_mobs()) if self.memory else set()
         if self.memory:
             for mob_key in sorted(self.memory.data.get("mob_consider", {})):
