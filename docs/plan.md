@@ -12,6 +12,8 @@
 
 ## P1 — Medium Impact (Next)
 - [x] **Thirst & hunger (in `mud_mcp.py`)**: Track `hungry`/`thirsty` state (`Needs: ...`), surface recovery hints (`recall` -> fountain / Bakery), and add `eat`/`drink`/`buy` rules to `APFEL_SYSTEM_PROMPT`. *(Still open for standalone `mud_agent.py` if needed.)*
+- [x] **Memory-consolidated skills (`goto <room>`, `recover`) & room-key disambiguation**: BFS `MemoryStore.find_path`, asymmetric exit pruning, `title | first_desc [exits]` keys, and `thirst > hunger > coins` preference (`GEMINI.md` + `mud_mcp.py`).
+- [x] **Gear compare & trade pattern**: Armor AC comparison via `remove`/`wear`/`score`, weapon comparison via `value <item>`, and `sell <item>` at Armory / Weapon Shop.
 - **Low-HP & stamina recovery**: `rest` / `sleep` in a safe room when HP or movement (`V`) is low, then `stand`.
   - *Why*: Prevents getting stranded at `5V` or dying from entering fights at low HP.
 - **Generic macro skills (`goto <room>`, `heal`, `loot`)**: Let the LLM pick high-level skills while Python executes multi-step mechanics via `MemoryStore` BFS.
