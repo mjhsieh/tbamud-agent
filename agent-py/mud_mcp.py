@@ -117,8 +117,9 @@ Decision rules (in order):
 7. If server says "door seems to be closed" -> 'open door <dir>' (using LAST_CMD).
 8. If in combat -> 'wait' (to let combat round resolve) or 'kill <mob>'.
 9. If a safe mob is here -> 'consider <mob>' or 'kill <mob>'.
-10. At Armory or Weapon Shop with spare loot -> 'value <item>' or 'sell <item>'.
-11. Otherwise -> move to an Unexplored exit (n, s, e, w, u, d), 'goto <room>', or follow Suggested Path.
+10. If room mentions an unread sign/note -> 'read sign' or 'read note' (save key fact in "note").
+11. At Armory or Weapon Shop with spare loot -> 'value <item>' or 'sell <item>'.
+12. Otherwise -> move to an Unexplored exit (n, s, e, w, u, d), 'goto <room>', or follow Suggested Path.
 Never repeat commands listed under Avoid. Leave note empty "" unless you learn a concrete room/item fact.
 
 Examples:
