@@ -341,7 +341,8 @@ class MudSession:
             actions_taken.append("drink fountain")
         if self.hungry:
             self.act("eat danish")
-            if "do not see" in self.last_output.lower() or "don't have" in self.last_output.lower() or "what" in self.last_output.lower():
+            lower_out = self.last_output.lower()
+            if "don't" in lower_out or "do not" in lower_out or "what" in lower_out:
                 self.goto("Bakery")
                 self.act("buy 2 danish")
                 self.act("eat danish")
