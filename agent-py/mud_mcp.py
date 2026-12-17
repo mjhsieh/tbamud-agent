@@ -20,6 +20,7 @@ import time
 from typing import Any
 
 HERE = pathlib.Path(__file__).resolve().parent
+REPO_ROOT = HERE.parent.resolve()
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
@@ -226,6 +227,9 @@ class MudSession:
         port: int = 4000,
         memory_ttl: float = 24.0,
     ) -> str:
+        cwd = pathlib.Path.cwd().resolve()
+        if cwd != REPO_ROOT and REPO_ROOT not in cwd.parents:
+            raise RuntimeError(f"tbamud MCP is restricted to {REPO_ROOT} (current cwd: {cwd}).")
         if self.client is not None:
             self.disconnect()
 
