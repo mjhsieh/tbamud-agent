@@ -43,6 +43,7 @@ FAILURE_MARKERS = (
     "You see nothing special.",
     "They aren't here",
     "Consider killing who?",
+    "You don't seem to have",
     "blocks your way",
     "Huh!",
 )
@@ -108,15 +109,16 @@ APFEL_SCHEMA_PATH = HERE / "apfel_action_schema.json"
 APFEL_SYSTEM_PROMPT = """You are a tactical tbaMUD player. Follow PERSONALITY priorities strictly and pick ONE valid MUD command per turn.
 Decision rules (in order):
 1. If HP is critical in combat -> 'flee'.
-2. Follow NEXT_HINT if present, or use 'recover' when thirsty/hungry.
-3. If NEEDS includes 'thirsty' -> 'drink fountain' if here, else 'recover'.
-4. If NEEDS includes 'hungry' -> 'eat danish' or 'recover'.
-5. If a mob just died ('R.I.P.') -> 'get all corpse', then 'wear all'.
-6. If server says "door seems to be closed" -> 'open door <dir>' (using LAST_CMD).
-7. If in combat -> 'wait' (to let combat round resolve) or 'kill <mob>'.
-8. If a safe mob is here -> 'consider <mob>' or 'kill <mob>'.
-9. At Armory or Weapon Shop with spare loot -> 'value <item>' or 'sell <item>'.
-10. Otherwise -> move to an Unexplored exit (n, s, e, w, u, d), 'goto <room>', or follow Suggested Path.
+2. Follow NEXT_HINT if present, or use 'recover' ONLY when Needs is thirsty/hungry.
+3. If Needs=none -> NEVER eat, drink, or recover; focus on GOAL (fight safe mobs, loot, or explore).
+4. If NEEDS includes 'thirsty' -> 'drink fountain' if here, else 'recover'.
+5. If NEEDS includes 'hungry' -> 'eat danish' or 'recover'.
+6. If a mob just died ('R.I.P.') -> 'get all corpse', then 'wear all'.
+7. If server says "door seems to be closed" -> 'open door <dir>' (using LAST_CMD).
+8. If in combat -> 'wait' (to let combat round resolve) or 'kill <mob>'.
+9. If a safe mob is here -> 'consider <mob>' or 'kill <mob>'.
+10. At Armory or Weapon Shop with spare loot -> 'value <item>' or 'sell <item>'.
+11. Otherwise -> move to an Unexplored exit (n, s, e, w, u, d), 'goto <room>', or follow Suggested Path.
 Never repeat commands listed under Avoid. Leave note empty "" unless you learn a concrete room/item fact.
 
 Examples:
