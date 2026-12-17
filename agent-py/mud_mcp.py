@@ -105,7 +105,7 @@ Decision rules (in order):
 1. If HP is critical in combat -> 'flee'.
 2. If a mob just died ('R.I.P.') -> 'get all corpse', then 'wear all'.
 3. If server says "door seems to be closed" -> 'open door <dir>' (using the direction you tried).
-4. If in combat -> 'kill <mob>' or 'look'.
+4. If in combat -> 'wait' (to let combat round resolve) or 'kill <mob>'.
 5. If a safe mob is here -> 'consider <mob>' or 'kill <mob>'.
 6. Otherwise -> move to an Unexplored exit (n, s, e, w, u, d) or follow Suggested Path.
 Never repeat commands listed under Avoid. Leave note empty "" unless you learn a concrete room/item fact.
@@ -169,6 +169,7 @@ class MudSession:
         self.memory: MemoryStore | None = None
         self.current_room: str | None = None
         self.char_name: str = ""
+        self.last_command: str = ""
         self.last_output: str = ""
 
     def log_live(self, text: str) -> None:
@@ -230,13 +231,19 @@ class MudSession:
         if not cmd:
             raise ValueError("command must not be empty.")
 
-        self.log_live(f"[CMD ->] {cmd}")
-        self.client.send(cmd)
-        out = self.client.read_turn(debounce=debounce, max_wait=4.5).strip()
+        cmd_lower = cmd.lower()
+        if cmd_lower == "wait":
+            wait_sec = max(debounce, 2.0)
+            self.log_live(f"[WAIT {wait_sec:.1f}s]")
+            out = self.client.read_turn(debounce=wait_sec, max_wait=max(wait_sec + 1.5, 4.5)).strip()
+        else:
+            self.last_command = cmd
+            self.log_live(f"[CMD ->] {cmd}")
+            self.client.send(cmd)
+            out = self.client.read_turn(debounce=debounce, max_wait=4.5).strip()
         self.log_live(f"[SERVER]\n{out}")
         self.last_output = out
 
-        cmd_lower = cmd.lower()
         move_dir = DIR_ALIASES.get(cmd_lower)
         self._sync_room_from_text(out, move_dir=move_dir)
 
@@ -272,6 +279,8 @@ class MudSession:
             f"GOAL: {goal}",
             f"STATE: Room={self.current_room or 'Unknown'} | HP={hp_str} | Unexplored={','.join(unexplored) or 'none'}",
         ]
+        if self.last_command:
+            lines.append(f"LAST_CMD: {self.last_command}")
         if hint and not unexplored:
             lines.append(f"SUGGESTED_PATH: {hint[0]} (toward {hint[1]})")
         if failed:
