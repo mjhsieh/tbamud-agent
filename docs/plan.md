@@ -11,8 +11,7 @@
 - **Live MCP playtest in `agy`**: Restart `agy`, watch `tail -f ~/Repos/MUD/agent-py/runs/live.log`, and play `tbamud` directly via MCP tool calls.
 
 ## P1 — Medium Impact (Next)
-- **Thirst & hunger**: `drink from fountain` when thirsty and eat/buy food when hungry.
-  - *Why*: In tbaMUD, thirst/hunger block HP and movement regeneration.
+- [x] **Thirst & hunger (in `mud_mcp.py`)**: Track `hungry`/`thirsty` state (`Needs: ...`), surface recovery hints (`recall` -> fountain / Bakery), and add `eat`/`drink`/`buy` rules to `APFEL_SYSTEM_PROMPT`. *(Still open for standalone `mud_agent.py` if needed.)*
 - **Low-HP & stamina recovery**: `rest` / `sleep` in a safe room when HP or movement (`V`) is low, then `stand`.
   - *Why*: Prevents getting stranded at `5V` or dying from entering fights at low HP.
 - **Generic macro skills (`goto <room>`, `heal`, `loot`)**: Let the LLM pick high-level skills while Python executes multi-step mechanics via `MemoryStore` BFS.

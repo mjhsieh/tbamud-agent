@@ -103,11 +103,13 @@ APFEL_SCHEMA_PATH = HERE / "apfel_action_schema.json"
 APFEL_SYSTEM_PROMPT = """You are a tactical tbaMUD player. Pick ONE valid MUD command per turn.
 Decision rules (in order):
 1. If HP is critical in combat -> 'flee'.
-2. If a mob just died ('R.I.P.') -> 'get all corpse', then 'wear all'.
-3. If server says "door seems to be closed" -> 'open door <dir>' (using the direction you tried).
-4. If in combat -> 'wait' (to let combat round resolve) or 'kill <mob>'.
-5. If a safe mob is here -> 'consider <mob>' or 'kill <mob>'.
-6. Otherwise -> move to an Unexplored exit (n, s, e, w, u, d) or follow Suggested Path.
+2. If NEEDS includes 'hungry' -> 'eat danish' (or 'eat bread', or 'buy danish' in Bakery).
+3. If NEEDS includes 'thirsty' and fountain is here -> 'drink fountain' (otherwise 'recall' -> 'd' to Temple Square).
+4. If a mob just died ('R.I.P.') -> 'get all corpse', then 'wear all'.
+5. If server says "door seems to be closed" -> 'open door <dir>' (using the direction you tried).
+6. If in combat -> 'wait' (to let combat round resolve) or 'kill <mob>'.
+7. If a safe mob is here -> 'consider <mob>' or 'kill <mob>'.
+8. Otherwise -> move to an Unexplored exit (n, s, e, w, u, d) or follow Suggested Path.
 Never repeat commands listed under Avoid. Leave note empty "" unless you learn a concrete room/item fact.
 
 Examples:
@@ -172,6 +174,22 @@ class MudSession:
         self.char_name: str = ""
         self.last_command: str = ""
         self.last_output: str = ""
+        self.hungry: bool = False
+        self.thirsty: bool = False
+
+    def _sync_needs_from_text(self, text: str) -> None:
+        if "You are hungry." in text:
+            self.hungry = True
+        if "You eat " in text or "You are full." in text:
+            self.hungry = False
+        if "You are thirsty." in text:
+            self.thirsty = True
+        if "You don't feel thirsty any more." in text or "You drink " in text:
+            self.thirsty = False
+
+    def _needs_label(self) -> str:
+        needs = [n for n, active in (("hungry", self.hungry), ("thirsty", self.thirsty)) if active]
+        return ",".join(needs) if needs else "none"
 
     def log_live(self, text: str) -> None:
         self.runs_dir.mkdir(parents=True, exist_ok=True)
@@ -217,6 +235,7 @@ class MudSession:
                 opening = self.client.read_turn(debounce=0.45, max_wait=3.5).strip()
             self.log_live(f"[OPENING]\n{opening}")
             self.last_output = opening
+            self._sync_needs_from_text(opening)
             self._sync_room_from_text(opening)
             self.memory.save()
             return self._format_turn_result(opening)
@@ -244,6 +263,7 @@ class MudSession:
             out = self.client.read_turn(debounce=debounce, max_wait=4.5).strip()
         self.log_live(f"[SERVER]\n{out}")
         self.last_output = out
+        self._sync_needs_from_text(out)
 
         move_dir = DIR_ALIASES.get(cmd_lower)
         self._sync_room_from_text(out, move_dir=move_dir)
@@ -278,8 +298,10 @@ class MudSession:
         hp_str = f"{stats['hp']}H" if "hp" in stats else "unknown"
         lines = [
             f"GOAL: {goal}",
-            f"STATE: Room={self.current_room or 'Unknown'} | HP={hp_str} | Unexplored={','.join(unexplored) or 'none'}",
+            f"STATE: Room={self.current_room or 'Unknown'} | HP={hp_str} | Needs={self._needs_label()} | Unexplored={','.join(unexplored) or 'none'}",
         ]
+        if self.hungry or self.thirsty:
+            lines.append("RECOVERY_HINT: 'recall' -> Temple -> 'd' (fountain), 's,w,n' (Bakery)")
         if self.last_command:
             lines.append(f"LAST_CMD: {self.last_command}")
         if hint and not unexplored:
@@ -356,6 +378,7 @@ class MudSession:
             f"[STATE] Room: {self.current_room or 'Unknown'} | "
             f"Exits: {','.join(exits) or '-'} | "
             f"Unexplored: {','.join(unexplored) or 'none'} | "
+            f"Needs: {self._needs_label()} | "
             f"Known rooms: {len(self.memory.data['rooms'])}"
         )
         return f"{header}\n\n{server_text}"
