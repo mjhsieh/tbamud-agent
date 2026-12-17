@@ -1,0 +1,13 @@
+# macOS
+.DS_Store
+
+# Swift
+agent/.build/
+agent/.swiftpm/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Agent runtime memory
+agent-py/memory_*.json

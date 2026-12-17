@@ -1,0 +1,24 @@
+# Tech Notes & Learnings
+
+## 1. tbaMUD in Docker (ARM64 macOS / Colima)
+- **Build layout**: `configure` lives at the repo root (`/opt/tbamud/configure`), while `Makefile` is generated in `src/`—so the Dockerfile runs `./configure && make -C src -j"$(nproc)"` and launches `/opt/tbamud/bin/circle 4000` in the foreground.
+- **Dependencies**: On Debian Bookworm (`debian:bookworm-slim`), `libcrypt-dev` is required alongside `build-essential` because `crypt()` is provided by `libxcrypt`.
+- **Character names**: tbaMUD rejects digits in character names (`Invalid name, please try another.`); use letters only (e.g., `Mudge`, `AppleBot`).
+- **Telnet & ANSI noise**: tbaMUD sends Telnet `IAC` (`0xFF`) negotiation bytes on connect and ANSI color sequences throughout. Stripping `IAC` sequences at the byte level and ANSI CSI sequences (`\x1B\[...`) before feeding text to the model keeps prompts clean and saves tokens.
+
+## 2. Apple FoundationModels (`FoundationModels` framework)
+- **Native macOS requirement**: `FoundationModels` (`SystemLanguageModel.default`) runs natively on Apple Silicon macOS (macOS 26+), so the Swift agent runs on the host and connects to the Dockerized MUD over `localhost:4000`.
+- **Context window management**: Creating a fresh `LanguageModelSession` per turn with a pinned state block (goal + latest `score` snapshot) and a bounded sliding window (e.g., last 8 turns, truncated per turn) prevents the session transcript from overflowing the 4,096-token limit.
+- **Structured output**: `@Generable` (`MudAction` with `thought` + `command`) reliably constrains the ~3B on-device model to emit a single valid MUD command per turn.
+- **Turn batching**: A ~450ms silence debounce in `TelnetClient.readTurn` ensures multi-line room descriptions arrive completely before the model decides its next move.
+
+## 3. `apfel --serve` (v1.16.0)
+- **Model ID**: The OpenAI-compatible endpoint requires `"model": "apple-foundationmodel"` (not `apple-foundation-model`); `/v1/models` and `/health` report `context_window: 8192` and `supported_parameters` including `response_format`.
+- **Guardrails**: Starting `apfel --serve --permissive` avoids false-positive content guardrail blocks on normal MUD combat/looting text (`kill`, `corpse`).
+
+## 4. Persistent Map & Learning Memory (`agent-py`)
+- **Room graph**: Parsing `[ Exits: ... ]` and the room title above the indented description lets the Python agent build a persistent `rooms` graph (`exits`, `neighbors`, and `failed` commands per room) saved to `memory_<name>.json`.
+- **Unexplored-exit hints**: Injecting `Unexplored Exits Here` and `Avoid repeating here` into the pinned state keeps the ~3B model from pacing endlessly between the same two rooms.
+- **macOS system Python**: `/usr/bin/python3` is Python 3.9, so `from __future__ import annotations` is needed for `X | Y` union type hints.
+
+
