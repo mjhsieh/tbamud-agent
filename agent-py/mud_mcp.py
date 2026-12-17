@@ -109,18 +109,16 @@ APFEL_SCHEMA_PATH = HERE / "apfel_action_schema.json"
 APFEL_SYSTEM_PROMPT = """You are a tactical tbaMUD player. Follow PERSONALITY priorities strictly and pick ONE valid MUD command per turn.
 Decision rules (in order):
 1. If HP is critical in combat -> 'flee'.
-2. Follow NEXT_HINT if present, or use 'recover' ONLY when Needs is thirsty/hungry.
-3. If Needs=none -> NEVER eat, drink, or recover; focus on GOAL (fight safe mobs, loot, or explore).
-4. If NEEDS includes 'thirsty' -> 'drink fountain' if here, else 'recover'.
-5. If NEEDS includes 'hungry' -> 'eat danish' or 'recover'.
-6. If a mob just died ('R.I.P.') -> 'get all corpse', then 'wear all'.
+2. Follow NEXT_HINT if present, or use 'recover' when Needs is thirsty/hungry (never 'eat danish' if it is in AVOID).
+3. If Needs=none -> NEVER eat, drink, or recover; focus on GOAL.
+4. If IN_COMBAT=yes -> 'kick' or 'wait'.
+5. If LOOT_HINT is present -> 'get all corpse'.
+6. If SAFE_MOB_HINT is present and GOAL is hunt/XP -> use its 'kill <target>' command immediately!
 7. If server says "door seems to be closed" -> 'open door <dir>' (using LAST_CMD).
-8. If in combat -> 'wait' (to let combat round resolve) or 'kill <mob>'.
-9. If a safe mob is here (and NOT in SKIP_MOBS) -> 'consider <mob>' or 'kill <mob>'.
-10. If room mentions an unread sign/note -> 'read sign' or 'read note' (save key fact in "note").
-11. At Armory or Weapon Shop with spare loot -> 'value <item>' or 'sell <item>'.
-12. Otherwise -> move to an Unexplored exit (n, s, e, w, u, d), 'goto <room>', or follow Suggested Path.
-Never repeat commands listed under Avoid, and ignore mobs listed under SKIP_MOBS. Leave note empty "" unless you learn a concrete room/item fact.
+8. If room mentions an unread sign/note -> 'read sign' or 'read note' (save key fact in "note").
+9. At Armory or Weapon Shop with spare loot -> 'value <item>' or 'sell <item>'.
+10. Otherwise -> move to an Unexplored exit (n, s, e, w, u, d), 'goto <room>', or follow Suggested Path.
+Never repeat commands listed under AVOID, and ignore mobs listed under SKIP_MOBS. Leave note empty "" unless you learn a concrete room/item fact.
 
 Examples:
 State: Room=Temple [n,e], Unexplored=e -> {"command": "e", "thought": "Explore east exit", "note": ""}
@@ -383,6 +381,27 @@ class MudSession:
             return "recall (return to Temple, then 'd,s,w,n' to Bakery for food)"
         return None
 
+    def _combat_hints(self) -> list[str]:
+        """Return compact LOOT_HINT / SAFE_MOB_HINT lines for the current output."""
+        hints: list[str] = []
+        lower = self.last_output.lower()
+        skip = set(self.memory.zero_xp_mobs()) if self.memory else set()
+        if "r.i.p." in lower:
+            hints.append("LOOT_HINT: mob died -> 'get all corpse'")
+        if not is_in_combat(self.last_output):
+            candidates = (
+                ("newbie monster", "kill monster"),
+                ("creepy little crawling thing", "kill thing"),
+                ("talking a lot", "kill newbie"),
+                ("annoying the hell out of you", "kill newbie"),
+                ("looking terribly confused", "kill newbie"),
+            )
+            for marker, cmd in candidates:
+                if marker in lower and not any(s in marker for s in skip):
+                    hints.append(f"SAFE_MOB_HINT: '{cmd}'")
+                    break
+        return hints
+
     def _build_apfel_prompt(self, goal: str, recent: list[str], personality: str = "") -> str:
         assert self.memory is not None
         room_info = self.memory.data["rooms"].get(self.current_room or "", {})
@@ -401,6 +420,7 @@ class MudSession:
         ]
         if (rec := self._recovery_hint()) is not None:
             lines.append(f"NEXT_HINT: {rec}")
+        lines.extend(self._combat_hints())
         if self.last_command:
             lines.append(f"LAST_CMD: {self.last_command}")
         if hint and not unexplored:
