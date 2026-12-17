@@ -7,22 +7,26 @@
 - [x] **Door handling (`open door <dir>`)**: When movement returns `"The door seems to be closed."`, try `open door <dir>` once before marking `<dir>` as `failed`.
 - [x] **MUD MCP Server (`agent-py/mud_mcp.py`) + `runs/live.log` side-pane**: Stdlib-only `stdio` MCP server (`mud_connect`, `mud_act`, `mud_map`, `mud_autopilot`, `mud_disconnect`) registered in `~/.gemini/config/mcp_config.json` and restricted to `REPO_ROOT`.
 - [x] **Live MCP playtest in `agy`**: Verified live playtest, `mud_autopilot` (`apfel --schema`), and `tail -f ~/Repos/MUD/agent-py/runs/live.log`.
-
-## P1 — Medium Impact (Next)
-- [x] **Thirst & hunger (in `mud_mcp.py`)**: Track `hungry`/`thirsty` state (`Needs: ...`), surface recovery hints (`recall` -> fountain / Bakery), and add `eat`/`drink`/`buy` rules to `APFEL_SYSTEM_PROMPT`. *(Still open for standalone `mud_agent.py` if needed.)*
+- [x] **Thirst & hunger (`mud_mcp.py`)**: Track `hungry`/`thirsty` state (`Needs: ...`), surface recovery hints, and add `recover` / `goto <room>`.
 - [x] **Memory-consolidated skills (`goto <room>`, `recover`) & room-key disambiguation**: BFS `MemoryStore.find_path`, asymmetric exit pruning, `title | first_desc [exits]` keys, and `thirst > hunger > coins` preference (`GEMINI.md` + `mud_mcp.py`).
 - [x] **Gear compare & trade pattern**: Armor AC comparison via `remove`/`wear`/`score`, weapon comparison via `value <item>`, and `sell <item>` at Armory / Weapon Shop.
-- **Low-HP & stamina recovery**: `rest` / `sleep` in a safe room when HP or movement (`V`) is low, then `stand`.
-  - *Why*: Prevents getting stranded at `5V` or dying from entering fights at low HP.
-- **Generic macro skills (`goto <room>`, `heal`, `loot`)**: Let the LLM pick high-level skills while Python executes multi-step mechanics via `MemoryStore` BFS.
-  - *Why*: Reduces cognitive load on 3B–8B models and avoids multi-turn navigation drift.
-- **Non-LLM baseline policies (`--policy random | script`)**: Fast deterministic/random modes for testing Telnet, login, map, and respawn without model latency.
-  - *Why*: Speeds up regression testing when changing harness mechanics.
 
-## P2 — Lower Priority / Longer-Term
-- **Item inspection & `teleporter`**: Inspect/take useful items (e.g. `the teleporter` in `The Reading Room`) to recall to Midgaard when stuck/low HP, and check `help zones`.
-  - *Why*: Big quality-of-life boost for recovery and zone selection, but depends on reliable item/inventory handling first.
+## P0 — Next (Per `docs/review.md`)
+- **Reorder `apfel_action_schema.json` (`thought` -> `command` -> `note`) + offline `apfel` eval set**: Pull 20–30 real game states from `runs/live.log`, score `ask_apfel_cli` before/after schema & prompt changes, and compare against a scripted baseline.
+- **Fix 5 harness bugs & add `unittest` replay tests**:
+  1. Handle `"You receive one lousy experience point."` in XP regex (`record_mob_xp`).
+  2. Align `mob_xp` names with `_combat_hints` so 0-XP mobs aren't still suggested.
+  3. Tighten overly broad `COMBAT_MARKERS` (`"you try to"`, `"you hit"`) and `FAILURE_MARKERS` (`"Huh!"`).
+  4. Replace `"what"` in `MudSession.recover` with `"You don't seem to have"`.
+  5. Check `find_path` feasibility before calling `recall` in `goto` (or clarify fallback).
+
+## P1 — Medium Impact
+- **Simplify `APFEL_SYSTEM_PROMPT` & remove hardcoded Midgaard/mob knowledge**: Collapse conflicting hint fields into one prioritized `HINT` line backed by `find_path` and stored `consider` ratings.
+- **Split `mud_agent.py` into a small library + thin CLI frontends** (telnet, parsing, memory).
+- **Low-HP & stamina recovery**: `rest` / `sleep` in a safe room when HP or movement (`V`) is low, then `stand`.
+- **Non-LLM baseline policies (`--policy random | script`)**: Fast deterministic/random modes for testing Telnet, login, map, and respawn without model latency.
+
+## P2 — Longer-Term
+- **Item inspection & `teleporter` / `help zones`**: Automate inspecting/taking `the teleporter` and choosing capitalized zones by level.
 - **Light sources**: Prioritize looting/holding a `torch` / `lantern` to avoid pitch-black rooms.
-  - *Why*: Nice safeguard, though dark-room rotation already helps recover.
-- **Structured entity/combat memory & post-session reflection (v2)**: Track mobs, `consider` results, and XP/gold yield per room, and consolidate facts between sessions.
-  - *Why*: Cleaner long-term RAG once the single-episode loop and telemetry are solid.
+- **Structured entity/combat memory & post-session reflection (v2)**: Track mobs, `consider` results, and XP/gold yield per room across sessions.

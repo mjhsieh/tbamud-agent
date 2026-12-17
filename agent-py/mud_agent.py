@@ -293,7 +293,7 @@ class MemoryStore:
             self.data.setdefault("mob_xp", {})[clean] = int(xp)
 
     def zero_xp_mobs(self) -> list[str]:
-        return sorted(m for m, xp in self.data.get("mob_xp", {}).items() if xp <= 0)
+        return sorted(m for m, xp in self.data.get("mob_xp", {}).items() if xp <= 1)
 
     def next_step_to_unexplored(self, start_room: str) -> tuple[str, str] | None:
         """BFS over mapped neighbors to find (first_dir, target_room) with unexplored exits."""
@@ -482,11 +482,14 @@ COMBAT_MARKERS = (
     "tries to hit you",
     "you lunge at",
     "you barely",
-    "you pierce",
-    "you slash",
-    "you hit",
-    "you miss",
-    "you try to",
+    "you pierce ",
+    "you slash ",
+    "you hit the ",
+    "you hit a ",
+    "you miss ",
+    "you try to pierce",
+    "you try to slash",
+    "you try to hit",
 )
 
 

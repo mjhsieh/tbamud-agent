@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Unit and replay tests for mud_agent.py and mud_mcp.py."""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+import tempfile
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from mud_agent import MemoryStore, is_in_combat, parse_room  # noqa: E402
+from mud_mcp import MudSession  # noqa: E402
+
+
+class FakeClient:
+    """Minimal TelnetClient stand-in for testing MudSession without a socket."""
+
+    def __init__(self, responses: list[str] | None = None):
+        self.sent: list[str] = []
+        self._responses = list(responses or [])
+
+    def send(self, line: str) -> None:
+        self.sent.append(line)
+
+    def read_turn(self, debounce: float = 0.45, max_wait: float = 4.0) -> str:
+        return self._responses.pop(0) if self._responses else ""
+
+    def close(self) -> None:
+        pass
+
+
+class TestMudAgent(unittest.TestCase):
+    def test_parse_room_disambiguates_same_title(self) -> None:
+        r1, ex1 = parse_room("Main Street\n   You are on the main street passing through the City of Midgaard.\n[ Exits: n e s w ]")
+        r2, ex2 = parse_room("Main Street\n   You are on the main street crossing through town.\n[ Exits: n e s w ]")
+        self.assertEqual(ex1, ["n", "e", "s", "w"])
+        self.assertEqual(ex2, ["n", "e", "s", "w"])
+        self.assertNotEqual(r1, r2)
+
+    def test_is_in_combat_avoids_false_positives(self) -> None:
+        self.assertTrue(is_in_combat("You pierce the creepy crawler hard."))
+        self.assertTrue(is_in_combat("The newbie monster tickles you as he hits you."))
+        self.assertFalse(is_in_combat("You try to open the door."))
+        self.assertFalse(is_in_combat("You hit upon a clever idea."))
+
+    def test_memory_prunes_asymmetric_reverse_edges(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp) / "mem.json"
+            m = MemoryStore(p)
+            m.ensure_room("Temple [d,n]", ["n", "d"])
+            m.ensure_room("Temple Square [e,n,s,w]", ["n", "s", "e", "w"])
+            m.record_move("Temple [d,n]", "d", "Temple Square [e,n,s,w]")
+            m.record_move("Temple Square [e,n,s,w]", "u", "Temple [d,n]")  # bogus asymmetric edge
+            m.save()
+
+            reloaded = MemoryStore(p)
+            self.assertNotIn("u", reloaded.data["rooms"]["Temple Square [e,n,s,w]"]["neighbors"])
+
+
+class TestMudMcp(unittest.TestCase):
+    def _make_session(self, tmp: str, responses: list[str] | None = None) -> MudSession:
+        s = MudSession(runs_dir=pathlib.Path(tmp) / "runs")
+        s.memory = MemoryStore(pathlib.Path(tmp) / "mem.json")
+        s.client = FakeClient(responses)
+        s.current_room = "A Nexus [e,n,s,w]"
+        s.memory.ensure_room(s.current_room, ["n", "e", "s", "w"])
+        return s
+
+    def test_xp_regex_handles_numeric_and_one_lousy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "The creepy crawler is dead!  R.I.P.\nYou receive one lousy experience point.",
+                "The newbie monster is dead!  R.I.P.\nYou receive 134 experience points.",
+            ])
+            s.act("wait")
+            self.assertEqual(s.memory.data["mob_xp"]["creepy crawler"], 1)
+            self.assertIn("creepy crawler", s.memory.zero_xp_mobs())
+
+            s.act("wait")
+            self.assertEqual(s.memory.data["mob_xp"]["newbie monster"], 134)
+            self.assertNotIn("newbie monster", s.memory.zero_xp_mobs())
+
+    def test_combat_hints_respects_canonical_skip_list(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            s.memory.record_mob_xp("creepy crawler", 1)
+            s.last_output = "A creepy little crawling thing is scuttling along the floor at your feet."
+            self.assertEqual(s._combat_hints(), [])
+
+    def test_goto_unknown_room_does_not_recall(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            out = s.goto("nonexistent room")
+            self.assertIn("No mapped path found", out)
+            self.assertEqual(s.client.sent, [])
+
+    def test_recover_only_triggers_bakery_on_exact_missing_food(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, ["What a delicious danish! You eat a danish pastry."])
+            s.hungry = True
+            s.recover()
+            self.assertEqual(s.client.sent, ["eat danish"])
+            self.assertFalse(s.hungry)
+
+
+if __name__ == "__main__":
+    unittest.main()

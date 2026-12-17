@@ -45,7 +45,7 @@ FAILURE_MARKERS = (
     "Consider killing who?",
     "You don't seem to have",
     "blocks your way",
-    "Huh!",
+    "Huh?!",
 )
 
 TOOLS = [
@@ -291,9 +291,15 @@ class MudSession:
             if parse_score_stats(out):
                 self.memory.data["latest_score"] = truncate(out)
 
-        xp_m = re.search(r"^(?:The\s+)?(.+?)\s+is dead!\s+R\.I\.P\.\s+You receive (\d+) experience points\.", out, re.MULTILINE)
+        xp_m = re.search(
+            r"^(?:The\s+)?(.+?)\s+is dead!\s+R\.I\.P\.\s+You receive (\d+|one lousy|no) experience points?\.",
+            out,
+            re.MULTILINE,
+        )
         if xp_m:
-            self.memory.record_mob_xp(xp_m.group(1), int(xp_m.group(2)))
+            raw_xp = xp_m.group(2)
+            xp_val = 1 if raw_xp == "one lousy" else (0 if raw_xp == "no" else int(raw_xp))
+            self.memory.record_mob_xp(xp_m.group(1), xp_val)
 
         if note.strip():
             self.memory.add_note(note)
@@ -312,7 +318,10 @@ class MudSession:
             raise RuntimeError("Not connected. Call mud_connect first.")
         found = self.memory.find_path(self.current_room or "", target)
         if found is None:
-            # Try recalling to Temple if target isn't connected to current component
+            needle = target.strip().lower()
+            if not needle or not any(needle in r.lower() for r in self.memory.data["rooms"]):
+                return self._format_turn_result(f"No mapped path found to {target!r}.")
+            # Try recalling to Temple if target exists in MemoryStore but isn't connected here
             self.act("recall")
             found = self.memory.find_path(self.current_room or "", target)
             if found is None:
@@ -348,7 +357,7 @@ class MudSession:
         if self.hungry:
             self.act("eat danish")
             lower_out = self.last_output.lower()
-            if "don't" in lower_out or "do not" in lower_out or "what" in lower_out:
+            if "you don't seem to have" in lower_out or "you do not see" in lower_out:
                 self.goto("Bakery")
                 self.act("buy 2 danish")
                 self.act("eat danish")
@@ -390,14 +399,14 @@ class MudSession:
             hints.append("LOOT_HINT: mob died -> 'get all corpse'")
         if not is_in_combat(self.last_output):
             candidates = (
-                ("newbie monster", "kill monster"),
-                ("creepy little crawling thing", "kill thing"),
-                ("talking a lot", "kill newbie"),
-                ("annoying the hell out of you", "kill newbie"),
-                ("looking terribly confused", "kill newbie"),
+                ("newbie monster", "newbie monster", "kill monster"),
+                ("creepy little crawling thing", "creepy crawler", "kill thing"),
+                ("talking a lot", "talkative newbie", "kill newbie"),
+                ("annoying the hell out of you", "annoying newbie", "kill newbie"),
+                ("looking terribly confused", "clueless newbie", "kill newbie"),
             )
-            for marker, cmd in candidates:
-                if marker in lower and not any(s in marker for s in skip):
+            for marker, mob_key, cmd in candidates:
+                if marker in lower and mob_key not in skip:
                     hints.append(f"SAFE_MOB_HINT: '{cmd}'")
                     break
         return hints
