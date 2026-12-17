@@ -12,7 +12,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from mud_agent import MemoryStore, is_in_combat, parse_room  # noqa: E402
+from mud_lib import MemoryStore, is_in_combat, parse_room  # noqa: E402
 from mud_mcp import MudSession  # noqa: E402
 
 

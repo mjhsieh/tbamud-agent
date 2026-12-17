@@ -24,7 +24,7 @@ REPO_ROOT = HERE.parent.resolve()
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from mud_agent import (  # noqa: E402
+from mud_lib import (  # noqa: E402
     DIR_ALIASES,
     REVERSE_DIR,
     MemoryStore,

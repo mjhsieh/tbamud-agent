@@ -1,0 +1,118 @@
+"""tbaMUD text parsers for rooms, exits, combat state, and score stats."""
+
+from __future__ import annotations
+
+import re
+
+EXITS_RE = re.compile(r"\[\s*Exits:\s*([^\]]*)\]")
+
+DIR_ALIASES = {
+    "n": "n", "north": "n",
+    "s": "s", "south": "s",
+    "e": "e", "east": "e",
+    "w": "w", "west": "w",
+    "u": "u", "up": "u",
+    "d": "d", "down": "d",
+}
+
+REVERSE_DIR = {"n": "s", "s": "n", "e": "w", "w": "e", "u": "d", "d": "u"}
+
+COMBAT_MARKERS = (
+    "fighting for your life",
+    "fighting you!",
+    "dead! r.i.p.",
+    "hits you",
+    "pierces you",
+    "crushes you",
+    "slashes you",
+    "tickles you",
+    "strikes you",
+    "misses you",
+    "tries to hit you",
+    "you lunge at",
+    "you barely",
+    "you pierce ",
+    "you slash ",
+    "you hit the ",
+    "you hit a ",
+    "you miss ",
+    "you try to pierce",
+    "you try to slash",
+    "you try to hit",
+)
+
+
+def parse_room(text: str) -> tuple[str | None, list[str]]:
+    """Extract (room_key, exits) from a tbaMUD room block if present."""
+    match = EXITS_RE.search(text)
+    if not match:
+        return None, []
+
+    exits = [e.strip("() \t").lower() for e in match.group(1).split() if e.strip("() \t")]
+    before = text[:match.start()].splitlines()
+
+    block: list[str] = []
+    for line in reversed(before):
+        stripped = line.strip()
+        if not stripped:
+            if block:
+                break
+            continue
+        if ">" in stripped:
+            tail = stripped.split(">")[-1].strip()
+            if tail:
+                block.append(tail)
+            break
+        if stripped.startswith("Welcome to tbaMUD!") or stripped.startswith("Welcome."):
+            break
+        block.append(line)
+
+    if not block:
+        return None, exits
+
+    block.reverse()
+    title = block[0].strip()
+    desc_idx = 1
+    for idx, line in enumerate(block):
+        if not line.startswith("   ") and idx + 1 < len(block) and block[idx + 1].startswith("   "):
+            title = line.strip()
+            desc_idx = idx + 1
+            break
+
+    desc_line = " ".join(block[desc_idx].split())[:36] if desc_idx < len(block) else ""
+    label = f"{title} | {desc_line}" if desc_line else title
+    key = f"{label} [{','.join(sorted(exits))}]" if exits else label
+    return key, exits
+
+
+def is_in_combat(text: str) -> bool:
+    """Return True if server output indicates active combat."""
+    lower = text.lower()
+    return any(m in lower for m in COMBAT_MARKERS)
+
+
+def parse_score_stats(text: str) -> dict:
+    """Extract hp, max_hp, xp, gold, and level from tbaMUD score/prompt output."""
+    stats = {}
+    hp_m = re.search(r"You have (\d+)\((\d+)\) hit", text)
+    if hp_m:
+        stats["hp"] = int(hp_m.group(1))
+        stats["max_hp"] = int(hp_m.group(2))
+    else:
+        prompt_m = re.search(r"(\d+)H\s+\d+M\s+\d+V\b", text)
+        if prompt_m:
+            stats["hp"] = int(prompt_m.group(1))
+    xp_m = re.search(r"You have (\d+) exp,\s*(\d+) gold coins", text)
+    if xp_m:
+        stats["xp"] = int(xp_m.group(1))
+        stats["gold"] = int(xp_m.group(2))
+    lvl_m = re.search(r"\(level (\d+)\)", text)
+    if lvl_m:
+        stats["level"] = int(lvl_m.group(1))
+    return stats
+
+
+def truncate(text: str, max_chars: int = 450) -> str:
+    if len(text) <= max_chars:
+        return text
+    return text[:max_chars] + "\n...(truncated)"

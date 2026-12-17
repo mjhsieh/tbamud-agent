@@ -1,0 +1,137 @@
+"""Telnet client, IAC/ANSI stripping, and deterministic tbaMUD login."""
+
+from __future__ import annotations
+
+import re
+import socket
+import time
+
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
+def strip_telnet_iac(data: bytes, state: dict) -> bytes:
+    """Remove Telnet IAC (0xFF) negotiation and subnegotiation sequences."""
+    out = bytearray()
+    i = 0
+    n = len(data)
+    while i < n:
+        b = data[i]
+        if state["in_sb"]:
+            if b == 0xFF and i + 1 < n and data[i + 1] == 0xF0:
+                state["in_sb"] = False
+                i += 2
+            else:
+                i += 1
+            continue
+        if b == 0xFF:
+            if i + 1 >= n:
+                break
+            cmd = data[i + 1]
+            if cmd == 0xFA:
+                state["in_sb"] = True
+                i += 2
+            elif 0xFB <= cmd <= 0xFE:
+                i += 3
+            elif cmd == 0xFF:
+                out.append(0xFF)
+                i += 2
+            else:
+                i += 2
+        else:
+            out.append(b)
+            i += 1
+    return bytes(out)
+
+
+class TelnetClient:
+    """Non-blocking Telnet socket client with silence-debounced turn reading."""
+
+    def __init__(self, host: str, port: int):
+        self.sock = socket.create_connection((host, port), timeout=5)
+        self.sock.setblocking(False)
+        self.iac_state = {"in_sb": False}
+
+    def close(self):
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+    def send(self, line: str):
+        self.sock.sendall((line + "\r\n").encode("utf-8"))
+
+    def read_turn(self, debounce: float = 0.45, max_wait: float = 4.0) -> str:
+        start = time.monotonic()
+        last_data = None
+        chunks = []
+
+        while True:
+            got = False
+            while True:
+                try:
+                    data = self.sock.recv(8192)
+                    if not data:
+                        break
+                    cleaned = strip_telnet_iac(data, self.iac_state)
+                    if cleaned:
+                        chunks.append(cleaned)
+                        got = True
+                except BlockingIOError:
+                    break
+
+            now = time.monotonic()
+            if got:
+                last_data = now
+            elif chunks and last_data is not None and (now - last_data) >= debounce:
+                break
+
+            if (now - start) >= max_wait:
+                break
+            time.sleep(0.05)
+
+        text = b"".join(chunks).decode("utf-8", errors="replace")
+        text = ANSI_RE.sub("", text)
+        return text.replace("\r\n", "\n").replace("\r", "")
+
+
+def login_tbamud(client: TelnetClient, name: str, password: str, char_class: str, log_fn=print) -> str:
+    """Drive tbaMUD login/character-creation prompts deterministically."""
+    sent_enter_game = False
+    for _ in range(25):
+        chunk = client.read_turn(debounce=0.5, max_wait=4.0).strip()
+        if not chunk:
+            continue
+        log_fn(f"[SERVER]\n{chunk}\n")
+        if sent_enter_game:
+            return chunk
+        if "Reconnecting." in chunk:
+            client.send("look")
+            return client.read_turn(debounce=0.45, max_wait=3.5).strip()
+
+        reply = None
+        is_secret = False
+        if "By what name do you wish to be known?" in chunk:
+            reply = name
+        elif "Did I get that right" in chunk:
+            reply = "y"
+        elif "Give me a password for" in chunk or "Password:" in chunk:
+            reply = password
+            is_secret = True
+        elif "Please retype password:" in chunk:
+            reply = password
+            is_secret = True
+        elif "What is your sex" in chunk or "What IS your sex" in chunk:
+            reply = "m"
+        elif "Class:" in chunk:
+            reply = char_class
+        elif "*** PRESS RETURN:" in chunk:
+            reply = ""
+        elif "Make your choice:" in chunk:
+            reply = "1"
+            sent_enter_game = True
+
+        if reply is not None:
+            log_fn(f"[LOGIN ->] {'********' if is_secret else reply}")
+            client.send(reply)
+
+    raise RuntimeError("Exceeded maximum login steps without entering the game.")
