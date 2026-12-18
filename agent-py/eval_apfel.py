@@ -8,14 +8,17 @@ without requiring a running tbaMUD server.
 from __future__ import annotations
 
 import argparse
+import json
 import pathlib
+import re
 import sys
+import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from mud_mcp import DEFAULT_PERSONALITY, ask_apfel_cli  # noqa: E402
+from mud_mcp import APFEL_SCHEMA_PATH, APFEL_SYSTEM_PROMPT, DEFAULT_PERSONALITY, ask_apfel_cli  # noqa: E402
 
 EVAL_CASES = [
     {
@@ -166,13 +169,50 @@ def scripted_baseline(prompt: str) -> str:
     return "look"
 
 
+def ask_openai_compat(api_url: str, model: str, prompt: str, api_key: str = "") -> tuple[str, str, str]:
+    """Query an OpenAI-compatible /chat/completions endpoint with APFEL_SYSTEM_PROMPT."""
+    endpoint = api_url.rstrip("/")
+    if not endpoint.endswith("/chat/completions"):
+        endpoint = f"{endpoint}/chat/completions"
+    schema = json.loads(APFEL_SCHEMA_PATH.read_text(encoding="utf-8"))
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": APFEL_SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ],
+        "temperature": 0.2,
+        "max_tokens": 120,
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": "mud_action", "schema": schema, "strict": True},
+        },
+    }
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    req = urllib.request.Request(endpoint, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
+    content = body["choices"][0]["message"]["content"].strip()
+    m = re.search(r"\{.*\}", content, re.DOTALL)
+    if m:
+        obj = json.loads(m.group(0))
+        return str(obj.get("thought", "")).strip(), str(obj.get("command", "look")).strip(), str(obj.get("note", "")).strip()
+    return "(unparsed)", content.splitlines()[0].strip() if content else "look", ""
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Evaluate apfel CLI on offline MUD states.")
-    parser.add_argument("--baseline-only", action="store_true", help="Only run the scripted baseline (no apfel calls)")
+    parser = argparse.ArgumentParser(description="Evaluate apfel CLI or OpenAI-compatible models on offline MUD states.")
+    parser.add_argument("--baseline-only", action="store_true", help="Only run the scripted baseline (no LLM calls)")
+    parser.add_argument("--api-url", default="", help="OpenAI-compatible API URL (e.g. http://172.16.1.36:8080/v1)")
+    parser.add_argument("--model", default="lfm2-8b-a1b", help="Model name when --api-url is set")
+    parser.add_argument("--api-key", default="", help="Optional Bearer API key")
     args = parser.parse_args()
 
+    label = args.model if args.api_url else "Apfel"
     base_pass = 0
-    apfel_pass = 0
+    model_pass = 0
     for case in EVAL_CASES:
         base_cmd = scripted_baseline(case["prompt"]).lower()
         base_ok = base_cmd in case["expected"]
@@ -181,18 +221,21 @@ def main() -> None:
             print(f"[{'PASS' if base_ok else 'FAIL'}] {case['name']}: baseline={base_cmd!r} expected={sorted(case['expected'])}")
             continue
 
-        thought, apfel_cmd, _ = ask_apfel_cli(case["prompt"])
-        apfel_ok = apfel_cmd.lower() in case["expected"]
-        apfel_pass += int(apfel_ok)
+        if args.api_url:
+            thought, cmd, _ = ask_openai_compat(args.api_url, args.model, case["prompt"], args.api_key)
+        else:
+            thought, cmd, _ = ask_apfel_cli(case["prompt"])
+        ok = cmd.lower() in case["expected"]
+        model_pass += int(ok)
         print(
-            f"[{'PASS' if apfel_ok else 'FAIL'}] {case['name']}: "
-            f"apfel={apfel_cmd!r} (base={base_cmd!r}) | thought={thought!r}"
+            f"[{'PASS' if ok else 'FAIL'}] {case['name']}: "
+            f"{label}={cmd!r} (base={base_cmd!r}) | thought={thought!r}"
         )
 
     total = len(EVAL_CASES)
     print(f"\nBaseline: {base_pass}/{total}")
     if not args.baseline_only:
-        print(f"Apfel:    {apfel_pass}/{total}")
+        print(f"{label}: {model_pass}/{total}")
 
 
 if __name__ == "__main__":
