@@ -596,6 +596,17 @@ class MudSession:
             thought, cmd, note = ask_apfel_cli(prompt, apfel_bin=apfel_bin)
             self.log_live(f"[APFEL #{step}] cmd={cmd!r} | thought={thought}")
             self.act(cmd, note=note)
+            move_dir = DIR_ALIASES.get(cmd.strip().lower())
+            if move_dir and "The door seems to be closed." in self.last_output:
+                open_cmd = f"open door {move_dir}"
+                failed_here = self.memory.data["rooms"].get(self.current_room or "", {}).get("failed", [])
+                if open_cmd not in failed_here:
+                    self.act(open_cmd)
+                    if "Okay." in self.last_output:
+                        self.act(move_dir)
+                    else:
+                        self.memory.record_failure(self.current_room, open_cmd)
+                        self.memory.record_failure(self.current_room, move_dir)
             trace.append(f"{step}. {cmd} -> {self.current_room or '?'} ({thought})")
             recent.append(f"{cmd} -> {truncate(self.last_output, 100)}")
 
