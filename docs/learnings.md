@@ -7,7 +7,7 @@
 - **Telnet & ANSI noise**: tbaMUD sends Telnet `IAC` (`0xFF`) negotiation bytes on connect and ANSI color sequences throughout. Stripping `IAC` sequences at the byte level and ANSI CSI sequences (`\x1B\[...`) before feeding text to the model keeps prompts clean and saves tokens.
 
 ## 2. Apple FoundationModels (`FoundationModels` framework)
-- **Native macOS requirement**: `FoundationModels` (`SystemLanguageModel.default`) runs natively on Apple Silicon macOS (macOS 26+), so the Swift agent runs on the host and connects to the Dockerized MUD over `localhost:4000`.
+- **Native macOS requirement**: `FoundationModels` (`SystemLanguageModel.default`) runs natively on Apple Silicon macOS (macOS 26+), so the model runs on the host and connects to the Dockerized MUD over `localhost:4000`. (Notes in this section came from the retired Swift harness, removed 2026-12-17 per ADR-003; they still describe the model behind `apfel`.)
 - **Context window management**: Creating a fresh `LanguageModelSession` per turn with a pinned state block (goal + latest `score` snapshot) and a bounded sliding window (e.g., last 8 turns, truncated per turn) prevents the session transcript from overflowing the 4,096-token limit.
 - **Structured output**: `@Generable` (`MudAction` with `thought` + `command`) reliably constrains the ~3B on-device model to emit a single valid MUD command per turn.
 - **Turn batching**: A ~450ms silence debounce in `TelnetClient.readTurn` ensures multi-line room descriptions arrive completely before the model decides its next move.

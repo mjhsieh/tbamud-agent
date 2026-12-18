@@ -10,7 +10,7 @@
   - Tools: `mud_connect` (restricted to `REPO_ROOT`), `mud_act` (supports `wait`, `goto <room>`, `recover`), `mud_map`, `mud_autopilot` (delegates N turns to local `apfel --schema --permissive` CLI with `stdin=DEVNULL`, `thirst > hunger > coins` personality, `LAST_CMD`, `IN_COMBAT`, `Needs`, `SKIP_MOBS`, `SAFE_MOB_HINT`, `LOOT_HINT`), and `mud_disconnect`.
   - Registered globally in `~/.gemini/config/mcp_config.json` as `tbamud`, with repo-scoped preferences in `GEMINI.md`.
 - **Character Progress (`Agy`)**: Level 3 (`Agy the Sentry`, `4317` exp, `285` gold, `73` rooms in `agent-py/memory_agy.json`, `kick` learned).
-- **Swift Agent (`agent/`)**: Native macOS 26+ `FoundationModels` CLI (`@Generable` `MudAction` + `NWConnection` Telnet client).
+- **Runtime**: Python only. The original Swift `agent/` harness was retired on 2026-12-17 (ADR-003); `agent-py/` + `apfel` is the sole agent runtime.
 
 ## Key Learnings
 - Small local models (`apple-foundationmodel` ~3B, `lfm2-8b-a1b` ~1B active) struggle with open-ended MUD spatial reasoning, parameter schemas, and common-sense implications (`It is pitch black`, low HP `BLEEDING`, bare-handed combat).
