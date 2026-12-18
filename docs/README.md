@@ -1,0 +1,23 @@
+# MUD — Docs Index
+
+Long-lived documentation for the Dockerized tbaMUD + local-model agent project.
+Operational facts live in [`handoff.md`](handoff.md) (a root `README.md` is still
+to do); reasoning and background live here.
+
+| Doc | Description |
+| --- | --- |
+| [handoff.md](handoff.md) | Current state: server, Python agent, MCP server, character progress, next-session goals. |
+| [decisions.md](decisions.md) | Decision log (ADR-001..003): tbaMUD in Docker, Python harness, retirement of the Swift agent. |
+| [plan.md](plan.md) | Prioritized backlog with completed P0–P2 items. |
+| [learnings.md](learnings.md) | Gotchas and measurements: tbaMUD build, FoundationModels limits, apfel behaviour, memory design, MCP schemas. |
+| [review.md](review.md) | Review of the MCP harness (2026-12-17, Claude Opus): bugs, design concerns, where `apfel` fell short. |
+| [claude-deepseek-review.md](claude-deepseek-review.md) | Full-project review (2026-12-17, Claude Code / deepseek-v4.1-flash-cc): divergent engines, dead code, blind-eval proposal, sequencing. |
+| [opencode-deepseek-review.md](opencode-deepseek-review.md) | Follow-up review (2026-12-17, OpenCode / DeepSeek V4.1 Flash): edge-case bugs, OpenAI helper dedup, doc drift. |
+
+## Layout note
+
+The repo currently uses flat files (`decisions.md`, `plan.md`, …). The
+`claude_personal` convention is `docs/decisions/NNNN-kebab-title.md` with an
+append-only log, plus `docs/designs/` and a findings folder (`docs/learning/` or
+`docs/notes/`). Migrate before the decision log grows further; every new doc must
+be added to this index.

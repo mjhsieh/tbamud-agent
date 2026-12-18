@@ -4,20 +4,20 @@
 
 ## Current State
 - **MUD Server (`server/`)**: Docker image `tbamud:latest` running container `tbamud` on `127.0.0.1:4000` (tbaMUD compiled from source on `debian:bookworm-slim` ARM64).
-- **Python Agent (`agent-py/mud_agent.py`)**: Stdlib-only harness supporting both `apfel --serve` (`apple-foundationmodel`) and remote/local OpenAI-compatible endpoints (`--api-url`, `--model`, `--api-key`).
-  - Features: Telnet/ANSI stripping, deterministic login/respawn, hybrid navigation (`--no-hybrid` to disable), `MemoryStore` (`rooms` keyed by `title | first_desc [exits]` with auto-pruned asymmetric reverse edges, BFS `next_step_to_unexplored` & `find_path`, `mob_xp` / `zero_xp_mobs`, `--memory-ttl` expiration + reinforcement), `open door <dir>` handling, combat detection (`is_in_combat`), and episode telemetry in `agent-py/runs/summaries.jsonl`.
-- **MUD MCP Server (`agent-py/mud_mcp.py` + `agent-py/apfel_action_schema.json`)**: Stdlib-only `stdio` JSON-RPC 2.0 MCP server reusing `TelnetClient` + `MemoryStore`, appending a live transcript to `agent-py/runs/live.log` (`tail -f`).
-  - Tools: `mud_connect` (restricted to `REPO_ROOT`), `mud_act` (supports `wait`, `goto <room>`, `recover`), `mud_map`, `mud_autopilot` (delegates N turns to local `apfel --schema --permissive` CLI with `stdin=DEVNULL`, `thirst > hunger > coins` personality, `LAST_CMD`, `IN_COMBAT`, `Needs`, `SKIP_MOBS`, `SAFE_MOB_HINT`, `LOOT_HINT`), and `mud_disconnect`.
+- **Shared Library (`agent-py/mud_lib/`)**: `telnet.py` (`TelnetClient`, split-`IAC` stripping, fail-fast `login_tbamud`), `parser.py` (`parse_room`, `is_in_combat`, `parse_score_stats`, `parse_zones`), `memory.py` (`MemoryStore` with `title | first_desc [exits]` keys, asymmetric reverse-edge pruning, `unexplored_exits`, `find_path`, `mob_consider` level-aware safety, `mob_yield`, `recommend_zone`).
+- **MUD MCP Server (`agent-py/mud_mcp.py` + `agent-py/apfel_action_schema.json`)**: Stdlib-only `stdio` JSON-RPC 2.0 MCP server over `MudSession`, appending a live transcript to `agent-py/runs/live.log` (`tail -f`).
+  - Tools: `mud_connect` (restricted to `REPO_ROOT`, optional `password`), `mud_act` (supports `wait`, `goto <room>`, `recover`), `mud_map`, `mud_autopilot` (delegates N turns to local `apfel --schema --permissive` CLI with `stdin=DEVNULL`, `thought`-first schema, 3-rule `HINT` prompt, `thirst > hunger > coins` personality, `Needs`, `SKIP_MOBS`), and `mud_disconnect`.
   - Registered globally in `~/.gemini/config/mcp_config.json` as `tbamud`, with repo-scoped preferences in `GEMINI.md`.
-- **Character Progress (`Agy`)**: Level 3 (`Agy the Sentry`, `4317` exp, `285` gold, `73` rooms in `agent-py/memory_agy.json`, `kick` learned).
-- **Runtime**: Python only. The original Swift `agent/` harness was retired on 2026-12-17 (ADR-003); `agent-py/` + `apfel` is the sole agent runtime.
+- **CLI Runner (`agent-py/mud_agent.py`)**: Thin runner over `MudSession` supporting `--policy llm | random | script`, `--apfel-cli`, `--api-url`/`--model`/`--api-key`, and `agent-py/runs/summaries.jsonl` telemetry (`login_ok`, `error`).
+- **Tests & Offline Eval**: `agent-py/test_mud_harness.py` (`24/24` passing) and `agent-py/eval_apfel.py` (12-case eval with `--baseline-only`, `--blind`, and `--api-url`).
+- **Character Progress (`Agy`)**: Level 4 (`Agy the Fighter`, `8186` exp, `512` gold, `119` rooms in `agent-py/memory_agy.json`, `kick` fair, `autodoor`/`autokey`/`autoloot`/`autogold` enabled, `canteen` + `teleporter` + `torch` in bag).
 
 ## Key Learnings
-- Small local models (`apple-foundationmodel` ~3B, `lfm2-8b-a1b` ~1B active) struggle with open-ended MUD spatial reasoning, parameter schemas, and common-sense implications (`It is pitch black`, low HP `BLEEDING`, bare-handed combat).
-- Heavy Python reflexes prop up small models but interfere with capable thinking models. A thin **MCP server** (`mud_connect`, `mud_act`, `mud_map`, `mud_autopilot`, `mud_disconnect`) + `live.log` side-pane (`tail -f`) lets frontier models (`agy`, Gemini CLI, Claude) play directly with full agency while delegating/testing tactical sub-loops with `apfel --schema`.
-- **Prompt & MCP design lessons**: Keep MCP schemas minimal for ~3B models; pass `stdin=subprocess.DEVNULL` when spawning CLI tools from a `stdio` MCP server; disambiguate room keys with the first description line; prune asymmetric reverse edges (`d` → `n` at Temple Square).
+- Small local models (`apple-foundationmodel` ~3B, `lfm2-8b-a1b` ~1B active) score `10–11/12` when guided by a single prioritized `HINT` + `thought`-first schema, but drop to `3/12` on `--blind` (no hints).
+- The winning architecture is **MCP + deterministic reflex macros (`goto`, `recover`, `unexplored_exits`) + frontier model (`agy`)**, using `apfel` only for cheap tactical sub-loops.
+- Enabling tbaMUD's built-in `toggle autodoor`, `autokey`, `autoloot`, and `autogold` offloads door/looting mechanics to the server itself.
 
 ## Next Session Goals
-1. Review `agent-py/mud_mcp.py` and `agent-py/mud_agent.py` (architecture, edge cases, test coverage).
-2. Tackle remaining P1/P2 items in `docs/plan.md`: low-HP/stamina recovery (`rest`/`sleep`), `--policy random | script` regression baselines, or `teleporter` / `help zones` automation.
-3. In-game: practice Level 3 skills at Guild of Swordsmen and push **Agy** to Level 4 to explore `The Alchemist's Room (d)`.
+1. Explore Level 4+ areas with **Agy** (`The Alchemist's Room (d)` in the Newbie Zone, `Miden'Nir` `4-10`, or `River Island Of Minos` `4-25`).
+2. Add replay tests for `login_tbamud`, `read_turn` debounce, and `live.log` rotation if `live.log` grows too large.
+3. Optional: add a root `README.md` and migrate `docs/` layout per `docs/README.md`.

@@ -226,32 +226,44 @@ class MemoryStore:
                     queue.append((dst, first_dir or d))
         return None
 
+    @staticmethod
+    def _room_title(room: str) -> str:
+        return room.split(" | ", 1)[0].split(" [", 1)[0].strip().lower()
+
     def find_path(self, start_room: str, target_query: str) -> tuple[str, list[str]] | None:
         """BFS over mapped neighbors to find (matched_room, [dirs]) for a room-name query."""
         rooms = self.data["rooms"]
         needle = target_query.strip().lower()
         if not needle or start_room not in rooms:
             return None
-        if needle in start_room.lower():
-            return start_room, []
-        visited = {start_room}
-        queue: collections.deque[tuple[str, list[str]]] = collections.deque([(start_room, [])])
-        while queue:
-            room, path = queue.popleft()
-            info = rooms.get(room)
-            if not info:
-                continue
-            for d, dst in sorted(info["neighbors"].items()):
-                if dst in visited or dst not in rooms:
+
+        for exact in (True, False):
+            def _match(r: str) -> bool:
+                title = self._room_title(r)
+                if exact:
+                    return r.lower() == needle or title == needle or title.removeprefix("the ") == needle
+                return needle in title
+
+            if _match(start_room):
+                return start_room, []
+            visited = {start_room}
+            queue: collections.deque[tuple[str, list[str]]] = collections.deque([(start_room, [])])
+            while queue:
+                room, path = queue.popleft()
+                info = rooms.get(room)
+                if not info:
                     continue
-                next_path = path + [d]
-                if needle in dst.lower():
-                    return dst, next_path
-                visited.add(dst)
-                queue.append((dst, next_path))
+                for d, dst in sorted(info["neighbors"].items()):
+                    if dst in visited or dst not in rooms:
+                        continue
+                    next_path = path + [d]
+                    if _match(dst):
+                        return dst, next_path
+                    visited.add(dst)
+                    queue.append((dst, next_path))
         return None
 
-    def format_pinned_context(self, current_room: str | None) -> str:
+    def format_pinned_context(self, current_room: str | None, level: int = 1) -> str:
         lines = [
             f"Discovered rooms: {len(self.data['rooms'])}",
             f"Latest Score Snapshot:\n{self.data['latest_score']}",
@@ -284,6 +296,8 @@ class MemoryStore:
             )[:3]
             if top:
                 lines.append("Top Yield Mobs: " + ", ".join(f"{m} (~{xp}xp/{g}g)" for m, xp, g in top))
+        if (zone := self.recommend_zone(level)) is not None:
+            lines.append(f"Recommended Zone (L{level}): {zone['area']} (teleport {zone['keyword']}, {zone['min_level']}-{zone['max_level']})")
         if self.data["notes"]:
             lines.append("Learned Notes:")
             for n in self.data["notes"][-6:]:

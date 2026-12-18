@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.request
 from typing import Any
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -167,6 +168,67 @@ def ask_apfel_cli(prompt: str, apfel_bin: str | None = None) -> tuple[str, str, 
     return thought, cmd or "look", note
 
 
+def ask_openai(
+    api_url: str,
+    model: str,
+    user_prompt: str,
+    api_key: str = "",
+    max_tokens: int = 150,
+    timeout: int = 60,
+) -> tuple[str, str, str]:
+    """Query an OpenAI-compatible /chat/completions endpoint with APFEL_SYSTEM_PROMPT."""
+    endpoint = api_url.rstrip("/")
+    if not endpoint.endswith("/chat/completions"):
+        endpoint = f"{endpoint}/chat/completions"
+    schema = json.loads(APFEL_SCHEMA_PATH.read_text(encoding="utf-8"))
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": APFEL_SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": 0.2,
+        "max_tokens": max_tokens,
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": "mud_action", "schema": schema, "strict": True},
+        },
+    }
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    req = urllib.request.Request(
+        endpoint,
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
+
+    content = body["choices"][0]["message"]["content"].strip()
+    match = re.search(r"\{.*\}", content, re.DOTALL)
+    if match:
+        try:
+            obj = json.loads(match.group(0))
+            thought = str(obj.get("thought", "")).strip()
+            cmd = str(obj.get("command", "")).strip().splitlines()[0].strip()
+            note = str(obj.get("note", "")).strip()
+            if cmd:
+                return thought, cmd, note
+        except (json.JSONDecodeError, IndexError):
+            pass
+
+    cmd_match = re.search(r'"command"\s*:\s*"([^"\n]+)"', content)
+    if cmd_match:
+        return "(partial json)", cmd_match.group(1).strip(), ""
+
+    fallback = content.splitlines()[0].strip() if content else "look"
+    if not fallback or fallback.startswith("{") or len(fallback) > 40:
+        fallback = "look"
+    return "(unparsed response)", fallback, ""
+
+
 class MudSession:
     """Holds the active Telnet connection, MemoryStore, and live.log writer."""
 
@@ -184,6 +246,8 @@ class MudSession:
         self.thirsty: bool = False
         self.position: str = "standing"
         self.level: int = 1
+        self.max_hp: int | None = None
+        self.max_mv: int | None = None
         self.light_out: bool = False
         self.personality: str = DEFAULT_PERSONALITY
 
@@ -191,7 +255,7 @@ class MudSession:
         lower = text.lower()
         if "it is pitch black" in lower or "flickers and goes out" in lower:
             self.light_out = True
-        elif "you light " in lower or "you hold " in lower or parse_room(text)[0] is not None:
+        elif any(m in lower for m in ("you light ", "you hold a torch", "you hold a lantern", "used as light")):
             self.light_out = False
 
     def _sync_position_from_text(self, text: str) -> None:
@@ -206,7 +270,7 @@ class MudSession:
     def _needs_rest(self, stats: dict | None = None) -> bool:
         s = stats if stats is not None else parse_score_stats(self.last_output)
         hp = s.get("hp")
-        max_hp = s.get("max_hp")
+        max_hp = s.get("max_hp") or self.max_hp
         mv = s.get("mv")
         low_hp = hp is not None and (hp <= int(max_hp * 0.55) if max_hp else hp <= 14)
         low_mv = mv is not None and mv <= 18
@@ -327,6 +391,10 @@ class MudSession:
                 self.memory.data["latest_score"] = truncate(out)
                 if "level" in parsed:
                     self.level = parsed["level"]
+                if "max_hp" in parsed:
+                    self.max_hp = parsed["max_hp"]
+                if "max_mv" in parsed:
+                    self.max_mv = parsed["max_mv"]
 
         if cmd_lower.startswith("consider ") and " " in cmd_lower:
             target = cmd_lower.split(None, 1)[1].strip()
@@ -348,9 +416,10 @@ class MudSession:
         if xp_m:
             raw_xp = xp_m.group(2)
             xp_val = 1 if raw_xp == "one lousy" else (0 if raw_xp == "no" else int(raw_xp))
-            self.memory.record_mob_xp(xp_m.group(1), xp_val, room=self.current_room)
-            if xp_val > 1:
-                self.memory.record_consider(xp_m.group(1), "The perfect match!", level=self.level)
+            mob_name = xp_m.group(1)
+            self.memory.record_mob_xp(mob_name, xp_val, room=self.current_room)
+            if xp_val > 1 and self.memory.is_mob_safe(mob_name, level=self.level) is None:
+                self.memory.record_consider(mob_name, "The perfect match!", level=self.level)
 
         gold_m = re.search(r"from the corpse of (?:the\s+)?(.+?)\.\s+There were (\d+) coins\.", out)
         if gold_m:
@@ -365,7 +434,7 @@ class MudSession:
     def map_summary(self) -> str:
         if self.memory is None:
             return "Not connected yet (no active MemoryStore). Call mud_connect first."
-        return self.memory.format_pinned_context(self.current_room)
+        return self.memory.format_pinned_context(self.current_room, level=self.level)
 
     def goto(self, target: str) -> str:
         """Navigate along shortest mapped BFS path in MemoryStore to a room matching target."""
@@ -388,9 +457,9 @@ class MudSession:
         self.log_live(f"=== GOTO {target!r} -> {matched_room} ({','.join(dirs)}) ===")
         for step_dir in dirs:
             self.act(step_dir)
+            self.auto_open_door_if_closed(step_dir)
             if "The door seems to be closed." in self.last_output:
-                self.act(f"open door {step_dir}")
-                self.act(step_dir)
+                return self._format_turn_result(f"Stopped goto {target!r} at closed door {step_dir!r}.\n\n{self.last_output}")
             if is_in_combat(self.last_output):
                 return self._format_turn_result(f"Stopped goto {target!r} due to combat!\n\n{self.last_output}")
             if any(err in self.last_output for err in FAILURE_MARKERS):
@@ -455,12 +524,19 @@ class MudSession:
         m = re.search(r"\[\s*Exits:[^\]]*\]", self.last_output)
         if not m:
             return None
-        skip_words = ("corpse", "fountain", "board", "teleporter", "teller machine", "sign", "note", "chest")
+        skip_words = (
+            "corpse", "fountain", "board", "teleporter", "teller machine",
+            "sign", "note", "chest", "lying here", "dropped here",
+            "left here", "growing here", "babbles here",
+        )
+        mob_verbs = r"\s+(?:is here|stands here|sits here|is scuttling|is sneaking|is wandering|is roaming|is sniffing|is looking|is waiting)\b"
         considered = self.memory.data.get("mob_consider", {}) if self.memory else {}
         for line in self.last_output[m.end():].splitlines():
             s = line.strip()
             low = s.lower()
             if not s or re.match(r"^\d+H\s+\d+M\s+\d+V\b", s) or any(w in low for w in skip_words):
+                continue
+            if not re.search(mob_verbs, low):
                 continue
             subj = re.split(r"\s+(?:is|stands|sits|lies|watches|looks)\b", low, maxsplit=1)[0]
             words = re.findall(r"[a-z]{3,}", subj)

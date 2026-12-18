@@ -223,6 +223,57 @@ class TestMudMcp(unittest.TestCase):
             s.last_output = "A Nexus\n   Intersection.\n[ Exits: n e s w ]\nThe corpse of the newbie monster is lying here."
             self.assertIsNone(s._prioritized_hint([], None, {}, []))
 
+    def test_find_path_prefers_exact_title_over_substring(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            s.memory.ensure_room("The Temple Square | Square [n,s]", ["n", "s"])
+            s.memory.ensure_room("The Temple Of Midgaard | Temple [d,n]", ["d", "n"])
+            s.memory.record_move("The Temple Square | Square [n,s]", "n", "The Temple Of Midgaard | Temple [d,n]")
+            found = s.memory.find_path("The Temple Square | Square [n,s]", "The Temple Of Midgaard")
+            self.assertEqual(found, ("The Temple Of Midgaard | Temple [d,n]", ["n"]))
+
+    def test_goto_stops_on_unopenable_closed_door(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "The door seems to be closed.",
+                "It seems to be locked.",
+            ])
+            s.memory.ensure_room("Target Room [w]", ["w"])
+            s.memory.record_move(s.current_room, "e", "Target Room [w]")
+            out = s.goto("Target Room")
+            self.assertIn("Stopped goto", out)
+            self.assertIn("e", s.memory.data["rooms"][s.current_room]["failed"])
+
+    def test_light_out_does_not_clear_on_unrelated_hold(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, ["You hold a sword."])
+            s.light_out = True
+            s.act("look")
+            self.assertTrue(s.light_out)
+
+    def test_needs_rest_uses_cached_max_hp(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "You have 50(57) hit, 100(100) mana and 80(88) movement points.",
+                "20H 100M 80V >",
+            ])
+            s.act("score")
+            self.assertEqual(s.max_hp, 57)
+            s.act("look")
+            self.assertTrue(s._needs_rest())
+
+    def test_unknown_npc_skips_floor_items_and_kill_keeps_unsafe_consider(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "You would need a lot of luck!",
+                "The dragon is dead!  R.I.P.\nYou receive 500 experience points.",
+            ])
+            s.last_output = "Room\n   Desc.\n[ Exits: n ]\nA small dagger is lying here."
+            self.assertIsNone(s._unknown_npc_keyword())
+            s.act("consider dragon")
+            s.act("wait")
+            self.assertFalse(s.memory.is_mob_safe("dragon", level=1))
+
 
 if __name__ == "__main__":
     unittest.main()

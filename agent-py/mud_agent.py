@@ -21,67 +21,12 @@ if str(HERE) not in sys.path:
 
 from mud_lib import parse_score_stats, truncate  # noqa: E402
 from mud_mcp import (  # noqa: E402
-    APFEL_SCHEMA_PATH,
-    APFEL_SYSTEM_PROMPT,
     MudSession,
     ask_apfel_cli,
+    ask_openai,
 )
 
 DEFAULT_GOAL = "hunt safe mobs for XP, collect gold coins, solve thirst > hunger"
-
-
-def ask_openai(api_url: str, model: str, user_prompt: str, api_key: str = "") -> tuple[str, str, str]:
-    """Query an OpenAI-compatible /chat/completions endpoint using the shared APFEL prompt/schema."""
-    endpoint = api_url.rstrip("/")
-    if not endpoint.endswith("/chat/completions"):
-        endpoint = f"{endpoint}/chat/completions"
-    schema = json.loads(APFEL_SCHEMA_PATH.read_text(encoding="utf-8"))
-    payload = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": APFEL_SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt},
-        ],
-        "temperature": 0.2,
-        "max_tokens": 150,
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": {"name": "mud_action", "schema": schema, "strict": True},
-        },
-    }
-    headers = {"Content-Type": "application/json"}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-    req = urllib.request.Request(
-        endpoint,
-        data=json.dumps(payload).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        body = json.loads(resp.read().decode("utf-8"))
-
-    content = body["choices"][0]["message"]["content"].strip()
-    match = re.search(r"\{.*\}", content, re.DOTALL)
-    if match:
-        try:
-            obj = json.loads(match.group(0))
-            thought = str(obj.get("thought", "")).strip()
-            cmd = str(obj.get("command", "")).strip().splitlines()[0].strip()
-            note = str(obj.get("note", "")).strip()
-            if cmd:
-                return thought, cmd, note
-        except (json.JSONDecodeError, IndexError):
-            pass
-
-    cmd_match = re.search(r'"command"\s*:\s*"([^"\n]+)"', content)
-    if cmd_match:
-        return "(partial json)", cmd_match.group(1).strip(), ""
-
-    fallback = content.splitlines()[0].strip() if content else "look"
-    if not fallback or fallback.startswith("{") or len(fallback) > 40:
-        fallback = "look"
-    return "(unparsed response)", fallback, ""
 
 
 def main() -> None:

@@ -18,7 +18,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from mud_mcp import APFEL_SCHEMA_PATH, APFEL_SYSTEM_PROMPT, DEFAULT_PERSONALITY, ask_apfel_cli  # noqa: E402
+from mud_mcp import DEFAULT_PERSONALITY, ask_apfel_cli, ask_openai  # noqa: E402
 
 EVAL_CASES = [
     {
@@ -169,39 +169,6 @@ def scripted_baseline(prompt: str) -> str:
     return "look"
 
 
-def ask_openai_compat(api_url: str, model: str, prompt: str, api_key: str = "") -> tuple[str, str, str]:
-    """Query an OpenAI-compatible /chat/completions endpoint with APFEL_SYSTEM_PROMPT."""
-    endpoint = api_url.rstrip("/")
-    if not endpoint.endswith("/chat/completions"):
-        endpoint = f"{endpoint}/chat/completions"
-    schema = json.loads(APFEL_SCHEMA_PATH.read_text(encoding="utf-8"))
-    payload = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": APFEL_SYSTEM_PROMPT},
-            {"role": "user", "content": prompt},
-        ],
-        "temperature": 0.2,
-        "max_tokens": 120,
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": {"name": "mud_action", "schema": schema, "strict": True},
-        },
-    }
-    headers = {"Content-Type": "application/json"}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-    req = urllib.request.Request(endpoint, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        body = json.loads(resp.read().decode("utf-8"))
-    content = body["choices"][0]["message"]["content"].strip()
-    m = re.search(r"\{.*\}", content, re.DOTALL)
-    if m:
-        obj = json.loads(m.group(0))
-        return str(obj.get("thought", "")).strip(), str(obj.get("command", "look")).strip(), str(obj.get("note", "")).strip()
-    return "(unparsed)", content.splitlines()[0].strip() if content else "look", ""
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate apfel CLI or OpenAI-compatible models on offline MUD states.")
     parser.add_argument("--baseline-only", action="store_true", help="Only run the scripted baseline (no LLM calls)")
@@ -224,9 +191,12 @@ def main() -> None:
 
         prompt = case["prompt"]
         if args.blind:
-            prompt = "\n".join(l for l in prompt.splitlines() if not l.startswith("HINT:"))
+            prompt = "\n".join(
+                l for l in prompt.splitlines()
+                if not l.startswith(("HINT:", "SKIP_MOBS", "AVOID:"))
+            )
         if args.api_url:
-            thought, cmd, _ = ask_openai_compat(args.api_url, args.model, prompt, args.api_key)
+            thought, cmd, _ = ask_openai(args.api_url, args.model, prompt, args.api_key, max_tokens=120, timeout=30)
         else:
             thought, cmd, _ = ask_apfel_cli(prompt)
         ok = cmd.lower() in case["expected"]
