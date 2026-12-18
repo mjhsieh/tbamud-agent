@@ -10,6 +10,7 @@ Exposes:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import pathlib
 import re
@@ -39,6 +40,35 @@ from mud_lib import (  # noqa: E402
 )
 
 SUPPORTED_PROTOCOL_VERSION = "2024-11-05"
+DEFAULT_MAX_LOG_BYTES = 256 * 1024
+DEFAULT_LOG_BACKUPS = 5
+
+
+def _get_code_version(repo_root: pathlib.Path = REPO_ROOT) -> str:
+    """Return short git HEAD sha, plus a diff digest if agent-py has local edits."""
+    try:
+        head = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        sha = head.stdout.strip() if head.returncode == 0 else ""
+        if not sha:
+            return "unknown"
+        diff = subprocess.run(
+            ["git", "-C", str(repo_root), "diff", "HEAD", "--", "agent-py"],
+            capture_output=True,
+            timeout=2,
+            check=False,
+        )
+        if diff.returncode == 0 and diff.stdout:
+            digest = hashlib.sha256(diff.stdout).hexdigest()[:8]
+            return f"{sha}-dirty-{digest}"
+        return sha
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
 FAILURE_MARKERS = (
     "Alas, you cannot go that way",
     "You do not see that here",
@@ -232,9 +262,18 @@ def ask_openai(
 class MudSession:
     """Holds the active Telnet connection, MemoryStore, and live.log writer."""
 
-    def __init__(self, runs_dir: pathlib.Path | None = None):
+    def __init__(
+        self,
+        runs_dir: pathlib.Path | None = None,
+        max_log_bytes: int = DEFAULT_MAX_LOG_BYTES,
+        log_backups: int = DEFAULT_LOG_BACKUPS,
+        code_version: str | None = None,
+    ):
         self.runs_dir = runs_dir or (HERE / "runs")
         self.live_log = self.runs_dir / "live.log"
+        self.max_log_bytes = max_log_bytes
+        self.log_backups = max(0, log_backups)
+        self.code_version = code_version if code_version is not None else _get_code_version()
         self.client: TelnetClient | None = None
         self.memory: MemoryStore | None = None
         self.current_room: str | None = None
@@ -291,10 +330,47 @@ class MudSession:
         needs = [n for n, active in (("hungry", self.hungry), ("thirsty", self.thirsty)) if active]
         return ",".join(needs) if needs else "none"
 
+    def _live_log_version(self) -> str | None:
+        if not self.live_log.exists():
+            return None
+        try:
+            with self.live_log.open("r", encoding="utf-8", errors="replace") as fh:
+                first_line = fh.readline().strip()
+        except OSError:
+            return None
+        prefix = "# version: "
+        return first_line[len(prefix) :] if first_line.startswith(prefix) else ""
+
+    def _rotate_live_log(self) -> None:
+        if not self.live_log.exists():
+            return
+        if self.log_backups <= 0:
+            self.live_log.unlink()
+            return
+        for idx in range(self.log_backups - 1, 0, -1):
+            src = self.runs_dir / f"{self.live_log.name}.{idx}"
+            dst = self.runs_dir / f"{self.live_log.name}.{idx + 1}"
+            if src.exists():
+                src.replace(dst)
+        self.live_log.replace(self.runs_dir / f"{self.live_log.name}.1")
+
+    def _rotate_live_log_if_needed(self) -> None:
+        if not self.live_log.exists() or self.live_log.stat().st_size == 0:
+            return
+        log_version = self._live_log_version()
+        version_changed = bool(self.code_version) and log_version != self.code_version
+        size_exceeded = self.max_log_bytes > 0 and self.live_log.stat().st_size >= self.max_log_bytes
+        if version_changed or size_exceeded:
+            self._rotate_live_log()
+
     def log_live(self, text: str) -> None:
         self.runs_dir.mkdir(parents=True, exist_ok=True)
+        self._rotate_live_log_if_needed()
+        needs_header = not self.live_log.exists() or self.live_log.stat().st_size == 0
         ts = time.strftime("%H:%M:%S")
         with self.live_log.open("a", encoding="utf-8") as fh:
+            if needs_header and self.code_version:
+                fh.write(f"# version: {self.code_version}\n")
             for line in text.rstrip("\n").splitlines():
                 fh.write(f"[{ts}] {line}\n")
             fh.write("\n")

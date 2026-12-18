@@ -274,6 +274,48 @@ class TestMudMcp(unittest.TestCase):
             s.act("wait")
             self.assertFalse(s.memory.is_mob_safe("dragon", level=1))
 
+    def test_live_log_rotates_with_backup_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            runs = pathlib.Path(tmp) / "runs"
+            s = MudSession(runs_dir=runs, max_log_bytes=40, log_backups=2, code_version="test")
+            for i in range(6):
+                s.log_live(f"entry-{i:02d} " + ("x" * 35))
+            self.assertTrue(s.live_log.exists())
+            self.assertTrue((runs / "live.log.1").exists())
+            self.assertTrue((runs / "live.log.2").exists())
+            self.assertFalse((runs / "live.log.3").exists())
+            self.assertIn("entry-05", s.live_log.read_text(encoding="utf-8"))
+            self.assertIn("entry-04", (runs / "live.log.1").read_text(encoding="utf-8"))
+            self.assertIn("entry-03", (runs / "live.log.2").read_text(encoding="utf-8"))
+
+    def test_live_log_zero_backups_truncates_without_backup_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            runs = pathlib.Path(tmp) / "runs"
+            s = MudSession(runs_dir=runs, max_log_bytes=20, log_backups=0, code_version="test")
+            s.log_live("first entry that exceeds limit")
+            s.log_live("second entry")
+            self.assertFalse((runs / "live.log.1").exists())
+            content = s.live_log.read_text(encoding="utf-8")
+            self.assertNotIn("first entry", content)
+            self.assertIn("second entry", content)
+
+    def test_live_log_rotates_on_version_change(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            runs = pathlib.Path(tmp) / "runs"
+            s1 = MudSession(runs_dir=runs, max_log_bytes=1024 * 1024, log_backups=3, code_version="v1")
+            s1.log_live("run one")
+            s1.log_live("run one again")
+            self.assertFalse((runs / "live.log.1").exists())
+
+            s2 = MudSession(runs_dir=runs, max_log_bytes=1024 * 1024, log_backups=3, code_version="v2")
+            s2.log_live("run two")
+            self.assertTrue((runs / "live.log.1").exists())
+            self.assertIn("# version: v1", (runs / "live.log.1").read_text(encoding="utf-8"))
+            current = s2.live_log.read_text(encoding="utf-8")
+            self.assertTrue(current.startswith("# version: v2\n"))
+            self.assertIn("run two", current)
+            self.assertNotIn("run one", current)
+
 
 if __name__ == "__main__":
     unittest.main()
