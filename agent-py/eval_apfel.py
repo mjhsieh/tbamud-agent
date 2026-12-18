@@ -205,6 +205,7 @@ def ask_openai_compat(api_url: str, model: str, prompt: str, api_key: str = "") 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate apfel CLI or OpenAI-compatible models on offline MUD states.")
     parser.add_argument("--baseline-only", action="store_true", help="Only run the scripted baseline (no LLM calls)")
+    parser.add_argument("--blind", action="store_true", help="Strip HINT: lines to test raw model reasoning without harness hints")
     parser.add_argument("--api-url", default="", help="OpenAI-compatible API URL (e.g. http://172.16.1.36:8080/v1)")
     parser.add_argument("--model", default="lfm2-8b-a1b", help="Model name when --api-url is set")
     parser.add_argument("--api-key", default="", help="Optional Bearer API key")
@@ -221,10 +222,13 @@ def main() -> None:
             print(f"[{'PASS' if base_ok else 'FAIL'}] {case['name']}: baseline={base_cmd!r} expected={sorted(case['expected'])}")
             continue
 
+        prompt = case["prompt"]
+        if args.blind:
+            prompt = "\n".join(l for l in prompt.splitlines() if not l.startswith("HINT:"))
         if args.api_url:
-            thought, cmd, _ = ask_openai_compat(args.api_url, args.model, case["prompt"], args.api_key)
+            thought, cmd, _ = ask_openai_compat(args.api_url, args.model, prompt, args.api_key)
         else:
-            thought, cmd, _ = ask_apfel_cli(case["prompt"])
+            thought, cmd, _ = ask_apfel_cli(prompt)
         ok = cmd.lower() in case["expected"]
         model_pass += int(ok)
         print(

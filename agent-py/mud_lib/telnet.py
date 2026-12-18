@@ -16,30 +16,41 @@ def strip_telnet_iac(data: bytes, state: dict) -> bytes:
     n = len(data)
     while i < n:
         b = data[i]
-        if state["in_sb"]:
-            if b == 0xFF and i + 1 < n and data[i + 1] == 0xF0:
-                state["in_sb"] = False
-                i += 2
-            else:
-                i += 1
-            continue
-        if b == 0xFF:
-            if i + 1 >= n:
-                break
-            cmd = data[i + 1]
-            if cmd == 0xFA:
-                state["in_sb"] = True
-                i += 2
-            elif 0xFB <= cmd <= 0xFE:
-                i += 3
-            elif cmd == 0xFF:
-                out.append(0xFF)
-                i += 2
-            else:
-                i += 2
-        else:
-            out.append(b)
+        if state.get("in_sb"):
+            if state.get("sb_iac"):
+                state["sb_iac"] = False
+                if b == 0xF0:
+                    state["in_sb"] = False
+                elif b == 0xFF:
+                    state["sb_iac"] = True
+            elif b == 0xFF:
+                state["sb_iac"] = True
             i += 1
+            continue
+
+        if state.get("iac_skip", 0) > 0:
+            state["iac_skip"] -= 1
+            i += 1
+            continue
+
+        if state.get("pending_iac"):
+            state["pending_iac"] = False
+            if b == 0xFA:
+                state["in_sb"] = True
+            elif 0xFB <= b <= 0xFE:
+                state["iac_skip"] = 1
+            elif b == 0xFF:
+                out.append(0xFF)
+            i += 1
+            continue
+
+        if b == 0xFF:
+            state["pending_iac"] = True
+            i += 1
+            continue
+
+        out.append(b)
+        i += 1
     return bytes(out)
 
 
@@ -49,7 +60,7 @@ class TelnetClient:
     def __init__(self, host: str, port: int):
         self.sock = socket.create_connection((host, port), timeout=5)
         self.sock.setblocking(False)
-        self.iac_state = {"in_sb": False}
+        self.iac_state = {"in_sb": False, "sb_iac": False, "pending_iac": False, "iac_skip": 0}
 
     def close(self):
         try:
@@ -102,6 +113,8 @@ def login_tbamud(client: TelnetClient, name: str, password: str, char_class: str
         if not chunk:
             continue
         log_fn(f"[SERVER]\n{chunk}\n")
+        if "Wrong password." in chunk:
+            raise RuntimeError(f"Login failed for {name!r}: wrong password.")
         if sent_enter_game:
             return chunk
         if "Reconnecting." in chunk:

@@ -59,6 +59,7 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "name": {"type": "string", "description": "Character name (default: Agy)"},
+                "password": {"type": "string", "description": "Optional password (default: pass1234)"},
             },
         },
     },
@@ -212,14 +213,15 @@ class MudSession:
         return low_hp or low_mv
 
     def _sync_needs_from_text(self, text: str) -> None:
-        if "You are hungry." in text:
-            self.hungry = True
-        if "You eat " in text or "You are full." in text:
+        lower = text.lower()
+        if "you eat " in lower or "you are full." in lower or "you are no longer hungry." in lower:
             self.hungry = False
-        if "You are thirsty." in text:
-            self.thirsty = True
-        if "You don't feel thirsty any more." in text or "You drink " in text:
+        if "you are hungry." in lower:
+            self.hungry = True
+        if "you don't feel thirsty any more." in lower or "you drink " in lower:
             self.thirsty = False
+        if "you are thirsty." in lower:
+            self.thirsty = True
 
     def _needs_label(self) -> str:
         needs = [n for n, active in (("hungry", self.hungry), ("thirsty", self.thirsty)) if active]
@@ -371,10 +373,10 @@ class MudSession:
             raise RuntimeError("Not connected. Call mud_connect first.")
         found = self.memory.find_path(self.current_room or "", target)
         if found is None:
-            needle = target.strip().lower()
-            if not needle or not any(needle in r.lower() for r in self.memory.data["rooms"]):
+            temple_rooms = [r for r in self.memory.data["rooms"] if "the temple of midgaard" in r.lower()]
+            can_reach_from_temple = any(self.memory.find_path(tr, target) is not None for tr in temple_rooms)
+            if not can_reach_from_temple:
                 return self._format_turn_result(f"No mapped path found to {target!r}.")
-            # Try recalling to Temple if target exists in MemoryStore but isn't connected here
             self.act("recall")
             found = self.memory.find_path(self.current_room or "", target)
             if found is None:

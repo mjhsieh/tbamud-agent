@@ -12,7 +12,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from mud_lib import MemoryStore, is_in_combat, parse_room, parse_score_stats, parse_zones  # noqa: E402
+from mud_lib import MemoryStore, is_in_combat, parse_room, parse_score_stats, parse_zones, strip_telnet_iac  # noqa: E402
 from mud_mcp import MudSession  # noqa: E402
 
 
@@ -59,6 +59,13 @@ class TestMudAgent(unittest.TestCase):
 
             reloaded = MemoryStore(p)
             self.assertNotIn("u", reloaded.data["rooms"]["Temple Square [e,n,s,w]"]["neighbors"])
+
+    def test_strip_telnet_iac_across_split_recv(self) -> None:
+        state = {"in_sb": False, "sb_iac": False, "pending_iac": False, "iac_skip": 0}
+        c1 = strip_telnet_iac(b"Hello\xff", state)
+        c2 = strip_telnet_iac(b"\xfb\x01World\xff\xfa\x18\x00", state)
+        c3 = strip_telnet_iac(b"\xff\xf0!", state)
+        self.assertEqual(c1 + c2 + c3, b"HelloWorld!")
 
 
 class TestMudMcp(unittest.TestCase):
@@ -194,6 +201,20 @@ class TestMudMcp(unittest.TestCase):
             state_line = next(l for l in prompt.splitlines() if l.startswith("STATE:"))
             self.assertIn("Unexplored=n,s,w", state_line)
             self.assertNotIn("Explore exit -> use 'e'", prompt)
+
+    def test_goto_disconnected_room_without_temple_path_does_not_recall(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            s.memory.ensure_room("Isolated Island [n]", ["n"])
+            out = s.goto("Isolated Island")
+            self.assertIn("No mapped path found", out)
+            self.assertEqual(s.client.sent, [])
+
+    def test_hunger_remains_when_eat_followed_by_hungry(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            s._sync_needs_from_text("You eat a crumb.\nYou are hungry.")
+            self.assertTrue(s.hungry)
 
 
 if __name__ == "__main__":
