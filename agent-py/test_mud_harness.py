@@ -216,6 +216,13 @@ class TestMudMcp(unittest.TestCase):
             s._sync_needs_from_text("You eat a crumb.\nYou are hungry.")
             self.assertTrue(s.hungry)
 
+    def test_corpse_line_does_not_trigger_kill_hint(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            s.memory.record_consider("newbie monster", "The perfect match!", level=1)
+            s.last_output = "A Nexus\n   Intersection.\n[ Exits: n e s w ]\nThe corpse of the newbie monster is lying here."
+            self.assertIsNone(s._prioritized_hint([], None, {}, []))
+
 
 if __name__ == "__main__":
     unittest.main()

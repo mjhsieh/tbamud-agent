@@ -508,9 +508,10 @@ class MudSession:
         if getattr(self, "_just_considered_safe", None):
             return f"Safe XP target -> use 'kill {self._just_considered_safe}'"
         skip = set(self.memory.zero_xp_mobs()) if self.memory else set()
+        live_lower = "\n".join(l for l in lower.splitlines() if "corpse of" not in l)
         if self.memory:
             for mob_key in sorted(self.memory.data.get("mob_consider", {})):
-                if mob_key in lower and not any(mob_key in s or s in mob_key for s in skip):
+                if mob_key in live_lower and not any(mob_key in s or s in mob_key for s in skip):
                     safety = self.memory.is_mob_safe(mob_key, level=self.level)
                     if safety is True:
                         return f"Safe XP target -> use 'kill {mob_key}'"
