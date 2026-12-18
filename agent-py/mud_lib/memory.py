@@ -196,6 +196,16 @@ class MemoryStore:
     def zero_xp_mobs(self) -> list[str]:
         return sorted(m for m, xp in self.data.get("mob_xp", {}).items() if xp <= 1)
 
+    def unexplored_exits(self, room: str | None) -> list[str]:
+        """Return exits not yet mapped to neighbors and not marked failed."""
+        if not room or room not in self.data["rooms"]:
+            return []
+        info = self.data["rooms"][room]
+        return [
+            e for e in info["exits"]
+            if e not in info["neighbors"] and e not in info["failed"]
+        ]
+
     def next_step_to_unexplored(self, start_room: str) -> tuple[str, str] | None:
         """BFS over mapped neighbors to find (first_dir, target_room) with unexplored exits."""
         rooms = self.data["rooms"]
@@ -208,13 +218,8 @@ class MemoryStore:
             info = rooms.get(room)
             if not info:
                 continue
-            if room != start_room:
-                unexplored = [
-                    e for e in info["exits"]
-                    if e not in info["neighbors"] and e not in info["failed"]
-                ]
-                if unexplored:
-                    return first_dir or "", room
+            if room != start_room and self.unexplored_exits(room):
+                return first_dir or "", room
             for d, dst in sorted(info["neighbors"].items()):
                 if dst not in visited and dst in rooms:
                     visited.add(dst)
@@ -255,7 +260,7 @@ class MemoryStore:
             info = self.data["rooms"][current_room]
             exits = info["exits"]
             neighbors = info["neighbors"]
-            unexplored = [e for e in exits if e not in neighbors]
+            unexplored = self.unexplored_exits(current_room)
             lines.append(f"Current Room: {current_room}")
             if exits:
                 lines.append(f"Known Exits: {', '.join(exits)}")

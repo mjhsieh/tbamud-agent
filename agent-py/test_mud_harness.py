@@ -184,6 +184,17 @@ class TestMudMcp(unittest.TestCase):
             s.act("consider thing")
             self.assertEqual(s._prioritized_hint([], None, {}, []), "Safe XP target -> use 'kill thing'")
 
+    def test_failed_exits_excluded_from_unexplored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            s.memory.record_failure(s.current_room, "e")
+            self.assertNotIn("e", s.memory.unexplored_exits(s.current_room))
+            self.assertNotIn("Unexplored: n,e", s._format_turn_result("ok"))
+            prompt = s._build_apfel_prompt("explore", [])
+            state_line = next(l for l in prompt.splitlines() if l.startswith("STATE:"))
+            self.assertIn("Unexplored=n,s,w", state_line)
+            self.assertNotIn("Explore exit -> use 'e'", prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

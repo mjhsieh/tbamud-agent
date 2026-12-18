@@ -253,14 +253,17 @@ class MudSession:
         host: str = "127.0.0.1",
         port: int = 4000,
         memory_ttl: float = 24.0,
+        memory_path: pathlib.Path | None = None,
+        enforce_repo_root: bool = True,
     ) -> str:
-        cwd = pathlib.Path.cwd().resolve()
-        if cwd != REPO_ROOT and REPO_ROOT not in cwd.parents:
-            raise RuntimeError(f"tbamud MCP is restricted to {REPO_ROOT} (current cwd: {cwd}).")
+        if enforce_repo_root:
+            cwd = pathlib.Path.cwd().resolve()
+            if cwd != REPO_ROOT and REPO_ROOT not in cwd.parents:
+                raise RuntimeError(f"tbamud MCP is restricted to {REPO_ROOT} (current cwd: {cwd}).")
         if self.client is not None:
             self.disconnect()
 
-        mem_path = HERE / f"memory_{name.lower()}.json"
+        mem_path = memory_path or (HERE / f"memory_{name.lower()}.json")
         self.memory = MemoryStore(mem_path, ttl_hours=memory_ttl)
         self.char_name = name
         self.log_live(f"=== CONNECTING {name} -> {host}:{port} ===")
@@ -445,33 +448,6 @@ class MudSession:
             return "Solve hunger -> use 'recover'"
         return None
 
-    def _combat_hints(self) -> list[str]:
-        """Return compact LOOT_HINT / SAFE_MOB_HINT lines for the current output."""
-        hints: list[str] = []
-        lower = self.last_output.lower()
-        if getattr(self, "_just_considered_safe", None):
-            return f"Safe XP target -> use 'kill {self._just_considered_safe}'"
-        skip = set(self.memory.zero_xp_mobs()) if self.memory else set()
-        if self.light_out:
-            return "Pitch black -> use 'hold torch'"
-        if 'labeled "teleporter"' in lower:
-            return "Useful item -> use 'get teleporter'"
-        if "r.i.p." in lower:
-            hints.append("LOOT_HINT: mob died -> 'get all corpse'")
-        if not is_in_combat(self.last_output):
-            candidates = (
-                ("newbie monster", "newbie monster", "kill monster"),
-                ("creepy little crawling thing", "creepy crawler", "kill thing"),
-                ("talking a lot", "talkative newbie", "kill newbie"),
-                ("annoying the hell out of you", "annoying newbie", "kill newbie"),
-                ("looking terribly confused", "clueless newbie", "kill newbie"),
-            )
-            for marker, mob_key, cmd in candidates:
-                if marker in lower and mob_key not in skip:
-                    hints.append(f"SAFE_MOB_HINT: '{cmd}'")
-                    break
-        return hints
-
     def _unknown_npc_keyword(self) -> str | None:
         """Extract a target keyword for the first un-considered NPC line in last_output."""
         m = re.search(r"\[\s*Exits:[^\]]*\]", self.last_output)
@@ -556,7 +532,7 @@ class MudSession:
         room_info = self.memory.data["rooms"].get(self.current_room or "", {})
         exits = room_info.get("exits", [])
         neighbors = room_info.get("neighbors", {})
-        unexplored = [e for e in exits if e not in neighbors]
+        unexplored = self.memory.unexplored_exits(self.current_room)
         failed = room_info.get("failed", [])
         hint = self.memory.next_step_to_unexplored(self.current_room or "")
         stats = parse_score_stats(self.last_output)
@@ -578,6 +554,23 @@ class MudSession:
         lines.append(f"SERVER:\n{truncate(self.last_output, 450)}")
         return "\n".join(lines)
 
+    def auto_open_door_if_closed(self, cmd: str) -> None:
+        """If a movement command hit a closed door, open it and retry once."""
+        assert self.memory is not None
+        move_dir = DIR_ALIASES.get(cmd.strip().lower())
+        if not move_dir or "The door seems to be closed." not in self.last_output:
+            return
+        open_cmd = f"open door {move_dir}"
+        failed_here = self.memory.data["rooms"].get(self.current_room or "", {}).get("failed", [])
+        if open_cmd in failed_here:
+            return
+        self.act(open_cmd)
+        if "Okay." in self.last_output:
+            self.act(move_dir)
+        else:
+            self.memory.record_failure(self.current_room, open_cmd)
+            self.memory.record_failure(self.current_room, move_dir)
+
     def autopilot(self, goal: str, turns: int = 5, stop_hp: int = 8, personality: str = "") -> str:
         """Delegate N tactical turns to local apfel CLI, pausing early on low HP or death."""
         if self.client is None or self.memory is None:
@@ -596,17 +589,7 @@ class MudSession:
             thought, cmd, note = ask_apfel_cli(prompt, apfel_bin=apfel_bin)
             self.log_live(f"[APFEL #{step}] cmd={cmd!r} | thought={thought}")
             self.act(cmd, note=note)
-            move_dir = DIR_ALIASES.get(cmd.strip().lower())
-            if move_dir and "The door seems to be closed." in self.last_output:
-                open_cmd = f"open door {move_dir}"
-                failed_here = self.memory.data["rooms"].get(self.current_room or "", {}).get("failed", [])
-                if open_cmd not in failed_here:
-                    self.act(open_cmd)
-                    if "Okay." in self.last_output:
-                        self.act(move_dir)
-                    else:
-                        self.memory.record_failure(self.current_room, open_cmd)
-                        self.memory.record_failure(self.current_room, move_dir)
+            self.auto_open_door_if_closed(cmd)
             trace.append(f"{step}. {cmd} -> {self.current_room or '?'} ({thought})")
             recent.append(f"{cmd} -> {truncate(self.last_output, 100)}")
 
@@ -651,7 +634,7 @@ class MudSession:
         room_info = self.memory.data["rooms"].get(self.current_room or "", {})
         exits = room_info.get("exits", [])
         neighbors = room_info.get("neighbors", {})
-        unexplored = [e for e in exits if e not in neighbors]
+        unexplored = self.memory.unexplored_exits(self.current_room)
         header = (
             f"[STATE] Room: {self.current_room or 'Unknown'} | "
             f"Exits: {','.join(exits) or '-'} | "
