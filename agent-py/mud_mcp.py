@@ -289,6 +289,8 @@ class MudSession:
         self.max_mv: int | None = None
         self.light_out: bool = False
         self.personality: str = DEFAULT_PERSONALITY
+        self._recover_failed_at_rooms: int | None = None
+        self.food_status: str = "unknown"
 
     def _sync_light_from_text(self, text: str) -> None:
         lower = text.lower()
@@ -325,6 +327,10 @@ class MudSession:
             self.thirsty = False
         if "you are thirsty." in lower:
             self.thirsty = True
+        if "you don't seem to have a danish" in lower:
+            self.food_status = "none"
+        elif any(m in lower for m in ("you buy ", "you get a potato", "you get a danish", "you get some bread")):
+            self.food_status = "yes"
 
     def _needs_label(self) -> str:
         needs = [n for n, active in (("hungry", self.hungry), ("thirsty", self.thirsty)) if active]
@@ -579,20 +585,31 @@ class MudSession:
             self.act("wait", debounce=2.5)
             self.act("stand")
             actions_taken.append("sleep -> wait -> stand")
+        if self.thirsty or self.hungry:
+            self._recover_failed_at_rooms = len(self.memory.data["rooms"])
+        else:
+            self._recover_failed_at_rooms = None
         if not actions_taken:
             return self._format_turn_result("Neither thirsty, hungry, nor low on HP/stamina.")
         return self._format_turn_result(f"Recovered ({', '.join(actions_taken)}).\n\n{self.last_output}")
+
+    def _recovery_blocked(self) -> bool:
+        return (
+            self._recover_failed_at_rooms is not None
+            and self.memory is not None
+            and self._recover_failed_at_rooms == len(self.memory.data["rooms"])
+        )
 
     def _recovery_hint(self) -> str | None:
         room = self.current_room or ""
         if self.thirsty:
             if "Temple Square" in room:
                 return "Solve thirst -> use 'drink fountain'"
-            return "Solve thirst -> use 'recover'"
+            return None if self._recovery_blocked() else "Solve thirst -> use 'recover'"
         if self.hungry:
             if "The Bakery" in room:
                 return "Solve hunger -> use 'buy 2 danish'"
-            return "Solve hunger -> use 'recover'"
+            return None if self._recovery_blocked() else "Solve hunger -> use 'recover'"
         return None
 
     def _unknown_npc_keyword(self) -> str | None:
@@ -693,11 +710,19 @@ class MudSession:
         stats = parse_score_stats(self.last_output)
         hp_str = f"{stats['hp']}H" if "hp" in stats else "unknown"
         in_combat = "yes" if is_in_combat(self.last_output) else "no"
+        eff_personality = personality or self.personality
+        if eff_personality == DEFAULT_PERSONALITY and not self.thirsty and not self.hungry:
+            eff_personality = "Needs=none (do NOT drink/eat/recover unless Needs shows thirsty/hungry). Focus on GOAL."
         lines = [
-            f"PERSONALITY: {personality or self.personality}",
+            f"PERSONALITY: {eff_personality}",
             f"GOAL: {goal}",
-            f"STATE: Room={self.current_room or 'Unknown'} | HP={hp_str} | IN_COMBAT={in_combat} | Needs={self._needs_label()} | Unexplored={','.join(unexplored) or 'none'}",
+            f"STATE: Room={self.current_room or 'Unknown'} | HP={hp_str} | IN_COMBAT={in_combat} | Needs={self._needs_label()} | Food={self.food_status} | Unexplored={','.join(unexplored) or 'none'}",
         ]
+        if exits:
+            exits_desc = ", ".join(f"{d}->{neighbors[d]}" if d in neighbors else f"{d}->?" for d in exits)
+            lines.append(f"EXITS: {exits_desc}")
+        if (self.thirsty or self.hungry) and self._recovery_blocked():
+            lines.append("NEEDS_NOTE: Food/water not in bag and Bakery/fountain not mapped yet; explore to find them.")
         if (single_hint := self._prioritized_hint(unexplored, hint, stats, failed)) is not None:
             lines.append(f"HINT: {single_hint}")
         if (skip := self.memory.zero_xp_mobs()):

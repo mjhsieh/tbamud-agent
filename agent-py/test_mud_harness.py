@@ -316,6 +316,28 @@ class TestMudMcp(unittest.TestCase):
             self.assertIn("run two", current)
             self.assertNotIn("run one", current)
 
+    def test_apfel_prompt_includes_exits_food_and_suppresses_recover_loop(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, ["You don't seem to have a danish."])
+            s.memory.ensure_room("Lobby [e,w]", ["e", "w"])
+            s.memory.record_move(s.current_room, "e", "Lobby [e,w]")
+            prompt_ok = s._build_apfel_prompt("explore Midgaard", [])
+            self.assertIn("EXITS: n->?, e->Lobby [e,w], s->?, w->?", prompt_ok)
+            self.assertIn("Food=unknown", prompt_ok)
+            self.assertIn("do NOT drink/eat/recover", prompt_ok)
+
+            s.hungry = True
+            s.recover()
+            self.assertEqual(s.food_status, "none")
+            self.assertIsNone(s._recovery_hint())
+            prompt_blocked = s._build_apfel_prompt("explore Midgaard", [])
+            self.assertIn("Food=none", prompt_blocked)
+            self.assertIn("NEEDS_NOTE:", prompt_blocked)
+            self.assertIn("HINT: Explore exit -> use 'n'", prompt_blocked)
+
+            s.memory.ensure_room("New Street [n,s]", ["n", "s"])
+            self.assertEqual(s._recovery_hint(), "Solve hunger -> use 'recover'")
+
 
 if __name__ == "__main__":
     unittest.main()
