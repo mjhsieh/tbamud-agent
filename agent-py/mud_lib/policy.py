@@ -84,8 +84,8 @@ def prioritized_hint(
     if session._needs_rest(stats):
         return "Low HP/stamina -> use 'recover'"
     last_dir = DIR_ALIASES.get(session.last_command.lower())
-    if "the door seems to be closed." in lower and last_dir:
-        return f"Door closed -> use 'open door {last_dir}'"
+    if (door_m := re.search(r"the (door|gate|grate) seems to be closed\.", lower)) and last_dir:
+        return f"Door closed -> use 'open {door_m.group(1)} {last_dir}'"
     if getattr(session, "_just_considered_safe", None):
         return f"Safe XP target -> use 'kill {session._just_considered_safe}'"
     skip = set(session.memory.zero_xp_mobs()) if session.memory else set()

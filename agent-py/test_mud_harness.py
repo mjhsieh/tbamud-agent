@@ -498,6 +498,24 @@ class TestMudMcp(unittest.TestCase):
             s.act("s")
             self.assertIn("s", s.memory.data["rooms"][s.current_room]["failed"])
 
+    def test_awaken_position_sync_and_closed_gate_auto_open(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, ["Okay.", "High Tower\n   Desc.\n[ Exits: s ]\n60H 100M 50V >"])
+            s.position = "sleeping"
+            s._sync_position_from_text("You awaken, and sit up.")
+            self.assertEqual(s.position, "resting")
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 50, "mv": 80}, []), "Recovered -> use 'stand'")
+            s.position = "sleeping"
+            s._sync_position_from_text("You are already awake...")
+            self.assertEqual(s.position, "resting")
+
+            s.position = "standing"
+            s.last_command = "n"
+            s.last_output = "The gate seems to be closed."
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Door closed -> use 'open gate n'")
+            s.auto_open_door_if_closed("n")
+            self.assertEqual(s.client.sent, ["open gate n", "n"])
+
 
 if __name__ == "__main__":
     unittest.main()

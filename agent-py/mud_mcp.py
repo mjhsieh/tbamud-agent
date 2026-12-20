@@ -222,12 +222,12 @@ class MudSession:
 
     def _sync_position_from_text(self, text: str) -> None:
         lower = text.lower()
-        if "you go to sleep" in lower or "you are sleeping" in lower:
-            self.position = "sleeping"
-        elif "you sit down and rest" in lower or "you are resting" in lower:
-            self.position = "resting"
-        elif any(m in lower for m in ("you wake, and stand up", "you stand up", "you are standing", "already standing")):
+        if any(m in lower for m in ("you wake, and stand up", "you stand up", "you are standing", "already standing")):
             self.position = "standing"
+        elif any(m in lower for m in ("you awaken, and sit up", "you are already awake", "you sit down and rest", "you are resting", "you are sitting")):
+            self.position = "resting"
+        elif "you go to sleep" in lower or "you are sleeping" in lower:
+            self.position = "sleeping"
 
     def _needs_rest(self, stats: dict | None = None) -> bool:
         s = stats if stats is not None else parse_score_stats(self.last_output)
@@ -474,7 +474,7 @@ class MudSession:
         for step_dir in dirs:
             self.act(step_dir)
             self.auto_open_door_if_closed(step_dir)
-            if "The door seems to be closed." in self.last_output:
+            if re.search(r"the (?:door|gate|grate) seems to be closed\.", self.last_output, re.IGNORECASE):
                 return False, self._format_turn_result(f"Stopped goto {target!r} at closed door {step_dir!r}.\n\n{self.last_output}")
             if is_in_combat(self.last_output):
                 return False, self._format_turn_result(f"Stopped goto {target!r} due to combat!\n\n{self.last_output}")
@@ -600,12 +600,16 @@ class MudSession:
         return _policy_mod.build_apfel_prompt(self, goal, recent, personality=personality, sanitize=sanitize)
 
     def auto_open_door_if_closed(self, cmd: str) -> None:
-        """If a movement command hit a closed door, open it and retry once."""
+        """If a movement command hit a closed door/gate/grate, open it and retry once."""
         assert self.memory is not None
         move_dir = DIR_ALIASES.get(cmd.strip().lower())
-        if not move_dir or "The door seems to be closed." not in self.last_output:
+        if not move_dir:
             return
-        open_cmd = f"open door {move_dir}"
+        m = re.search(r"the (door|gate|grate) seems to be closed\.", self.last_output, re.IGNORECASE)
+        if not m:
+            return
+        door_noun = m.group(1).lower()
+        open_cmd = f"open {door_noun} {move_dir}"
         failed_here = self.memory.data["rooms"].get(self.current_room or "", {}).get("failed", [])
         if open_cmd in failed_here:
             return
