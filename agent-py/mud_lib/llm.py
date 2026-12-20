@@ -90,10 +90,11 @@ def ask_apfel_cli(prompt: str, apfel_bin: str | None = None) -> tuple[str, str, 
     outer = json.loads(proc.stdout.strip())
     inner = outer.get("content") if isinstance(outer, dict) and isinstance(outer.get("content"), str) else outer
     obj = json.loads(inner) if isinstance(inner, str) else inner
-    cmd = str(obj.get("command", "")).strip().splitlines()[0].strip()
+    raw_cmd = str(obj.get("command", "")).strip()
+    cmd = raw_cmd.splitlines()[0].strip() if raw_cmd else "look"
     thought = str(obj.get("thought", "")).strip()
     note = str(obj.get("note", "")).strip()
-    return thought, cmd or "look", note
+    return thought, cmd, note
 
 
 def ask_openai(
@@ -140,7 +141,8 @@ def ask_openai(
         try:
             obj = json.loads(match.group(0))
             thought = str(obj.get("thought", "")).strip()
-            cmd = str(obj.get("command", "")).strip().splitlines()[0].strip()
+            raw_cmd = str(obj.get("command", "")).strip()
+            cmd = raw_cmd.splitlines()[0].strip() if raw_cmd else ""
             note = str(obj.get("note", "")).strip()
             if cmd:
                 return thought, cmd, note
