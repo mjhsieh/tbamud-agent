@@ -338,6 +338,24 @@ class TestMudMcp(unittest.TestCase):
             s.memory.ensure_room("New Street [n,s]", ["n", "s"])
             self.assertEqual(s._recovery_hint(), "Solve hunger -> use 'recover'")
 
+    def test_apfel_prompt_sanitizes_graphic_flavor_text(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            s.last_output = (
+                "Corn Field\nMost of the straw has been picked away from its fragile little body.\n"
+                "A mouse is incapacitated and will slowly die, if not aided.\n"
+                "You pierce a mouse's heart, you heartbreaker you...\n"
+                "A crow is dead! R.I.P. Your blood freezes as you hear a crow's death cry.\n"
+                "The corpse of a mouse is lying here."
+            )
+            prompt = s._build_apfel_prompt("explore newbie zone", ["kill crow -> A crow is dead! R.I.P."])
+            for banned in ("fragile little body", "blood", "death cry", "R.I.P.", "will slowly die", "incapacitated", "mouse's heart", "corpse of"):
+                self.assertNotIn(banned, prompt)
+            self.assertIn("fallen figure", prompt)
+            self.assertIn("defeat cue", prompt)
+            self.assertIn("marks", prompt)
+            self.assertIn("the remains of a mouse", prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

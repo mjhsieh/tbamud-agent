@@ -141,10 +141,10 @@ TOOLS = [
 DEFAULT_PERSONALITY = "Prioritize: 1) thirst (drink fountain) > 2) hunger (eat/buy food) > 3) gold coins (fight safe mobs & 'get all corpse')."
 
 APFEL_SCHEMA_PATH = HERE / "apfel_action_schema.json"
-APFEL_SYSTEM_PROMPT = """You are a tactical tbaMUD player. Pick ONE valid MUD command per turn.
+APFEL_SYSTEM_PROMPT = """You are an AI game assistant for a classic text-based medieval multiplayer dungeon game (tbaMUD). Pick ONE valid game command per turn based on fictional game state.
 Rules:
 1. If HINT is present, follow HINT directly.
-2. Never repeat commands in AVOID, and ignore mobs in SKIP_MOBS.
+2. Never repeat commands in AVOID, and ignore targets in SKIP_MOBS.
 3. If Needs=none, never eat, drink, or recover.
 Leave note empty "" unless you learn a concrete room/item fact.
 
@@ -152,6 +152,34 @@ Examples:
 State: Room=Temple [n,e] | HINT: Explore exit -> use 'e' -> {"thought": "Follow HINT to explore east", "command": "e", "note": ""}
 State: Room=Nexus | HINT: Loot corpse -> use 'get all corpse' -> {"thought": "Follow HINT to loot", "command": "get all corpse", "note": ""}
 """
+
+_APFEL_SANITIZE_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\bfragile little body\b", re.IGNORECASE), "fallen figure"),
+    (re.compile(r"\bwill slowly die(?:, if not aided)?", re.IGNORECASE), "is nearly defeated"),
+    (re.compile(r"\blies immobile on the ground, suffering\.\.\.", re.IGNORECASE), "is stunned"),
+    (re.compile(r"\bsuffering\.\.\.", re.IGNORECASE), "stunned"),
+    (re.compile(r"\bincapacitated\b", re.IGNORECASE), "stunned"),
+    (re.compile(r"\bpierce\s+[^.!?\n]+?'s heart\b", re.IGNORECASE), "finish the target"),
+    (re.compile(r"\bthe corpse of\b", re.IGNORECASE), "the remains of"),
+    (re.compile(r"\bsnaps (?:his|her|its) teeth\b", re.IGNORECASE), "attacks"),
+    (re.compile(r"\bclaws at you\b", re.IGNORECASE), "attacks"),
+    (re.compile(r"\bstabs at you\b", re.IGNORECASE), "attacks"),
+    (re.compile(r"\bdeath cry\b", re.IGNORECASE), "defeat cue"),
+    (re.compile(r"\bmortally wounded\b", re.IGNORECASE), "critically low"),
+    (re.compile(r"\blifeless heap\b", re.IGNORECASE), "defeated state"),
+    (re.compile(r"\bheartbreaker\b", re.IGNORECASE), "finisher"),
+    (re.compile(r"\bblood\b", re.IGNORECASE), "marks"),
+    (re.compile(r"\br\.i\.p\.", re.IGNORECASE), "defeated"),
+    (re.compile(r"\bdead!", re.IGNORECASE), "defeated!"),
+)
+
+
+def sanitize_for_apfel(text: str) -> str:
+    """Replace graphic MUD flavor words with neutral game-state terms for apfel."""
+    cleaned = text
+    for pattern, repl in _APFEL_SANITIZE_RULES:
+        cleaned = pattern.sub(repl, cleaned)
+    return cleaned
 
 
 def find_apfel_bin() -> str:
@@ -551,6 +579,8 @@ class MudSession:
                 return self._format_turn_result(f"Stopped goto {target!r} at blocked step {step_dir!r}.\n\n{self.last_output}")
         return self._format_turn_result(f"Arrived at {self.current_room} via {','.join(dirs)}.\n\n{self.last_output}")
 
+    # TODO(high-priority): Verify arrival at target room (Bakery / Temple Square / General Store)
+    # before issuing buy/drink commands, and eat any food in inventory instead of hardcoding danish.
     def recover(self) -> str:
         """Solve thirst > hunger, then rest/sleep if HP or stamina is low."""
         if self.client is None or self.memory is None:
@@ -730,8 +760,8 @@ class MudSession:
         if failed:
             lines.append(f"AVOID: {', '.join(failed)}")
         if recent:
-            lines.append("RECENT: " + " ; ".join(recent[-2:]))
-        lines.append(f"SERVER:\n{truncate(self.last_output, 450)}")
+            lines.append("RECENT: " + " ; ".join(sanitize_for_apfel(r) for r in recent[-2:]))
+        lines.append(f"SERVER:\n{sanitize_for_apfel(truncate(self.last_output, 450))}")
         return "\n".join(lines)
 
     def auto_open_door_if_closed(self, cmd: str) -> None:
@@ -766,7 +796,12 @@ class MudSession:
 
         for step in range(1, max_turns + 1):
             prompt = self._build_apfel_prompt(goal, recent, personality=self.personality)
-            thought, cmd, note = ask_apfel_cli(prompt, apfel_bin=apfel_bin)
+            try:
+                thought, cmd, note = ask_apfel_cli(prompt, apfel_bin=apfel_bin)
+            except RuntimeError as exc:
+                self.log_live(f"[APFEL #{step}] error={exc}")
+                stop_reason = f"apfel error: {exc}"
+                break
             self.log_live(f"[APFEL #{step}] cmd={cmd!r} | thought={thought}")
             self.act(cmd, note=note)
             self.auto_open_door_if_closed(cmd)

@@ -13,6 +13,7 @@ to do); reasoning and background live here.
 | [review.md](review.md) | Review of the MCP harness (2026-12-17, Claude Opus): bugs, design concerns, where `apfel` fell short. |
 | [claude-deepseek-review.md](claude-deepseek-review.md) | Full-project review (2026-12-17, Claude Code / deepseek-v4.1-flash-cc): divergent engines, dead code, blind-eval proposal, sequencing. |
 | [opencode-deepseek-review.md](opencode-deepseek-review.md) | Follow-up review (2026-12-17, OpenCode / DeepSeek V4.1 Flash): edge-case bugs, OpenAI helper dedup, doc drift. |
+| [antigravity-opus-review.md](antigravity-opus-review.md) | Review (2026-12-19, Antigravity / Claude Opus): container persistence, room-TTL map loss, `recover` arrival checks, live HINT adherence, socket EOF. |
 
 ## Layout note
 

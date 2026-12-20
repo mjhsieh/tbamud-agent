@@ -18,6 +18,7 @@
 - Enabling tbaMUD's built-in `toggle autodoor`, `autokey`, `autoloot`, and `autogold` offloads door/looting mechanics to the server itself.
 
 ## Next Session Goals
-1. Explore Level 4+ areas with **Agy** (`The Alchemist's Room (d)` in the Newbie Zone, `Miden'Nir` `4-10`, or `River Island Of Minos` `4-25`).
+1. **[HIGH PRIORITY TODO]** Fix `recover()` in `agent-py/mud_mcp.py` so it verifies arrival at `"The Bakery"`, `"Temple Square"`, or `"General Store"` (via `self.current_room`) before issuing `buy 2 danish` / `drink fountain` / `buy torch`, and checks actual food in bag instead of only `"eat danish"`.
+2. Explore Level 4+ areas with **Agy** (`The Alchemist's Room (d)` in the Newbie Zone, `Miden'Nir` `4-10`, or `River Island Of Minos` `4-25`).
 2. Add replay tests for `login_tbamud`, `read_turn` debounce, and `live.log` rotation if `live.log` grows too large.
 3. Optional: add a root `README.md` and migrate `docs/` layout per `docs/README.md`.
