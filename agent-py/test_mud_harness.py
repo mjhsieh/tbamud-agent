@@ -144,7 +144,7 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(s.client.sent, ["sleep"])
             self.assertEqual(s.position, "sleeping")
             self.assertEqual(s._prioritized_hint([], None, {"hp": 10, "mv": 12}, []), "Resting -> use 'wait'")
-            self.assertEqual(s._prioritized_hint([], None, {}, []), "Resting -> use 'wait'")
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Check recovery -> use 'score'")
 
             s.recover()
             self.assertEqual(s.client.sent, ["sleep"])
@@ -535,6 +535,20 @@ class TestMudMcp(unittest.TestCase):
 
             out = s.autopilot("explore", turns=1, hint_only=True)
             self.assertIn("Stats: HP 65->60 | XP +42 | Gold +15 | Kills: 1 | New rooms: +1", out)
+
+    def test_guard_presence_blocks_kill_and_triggers_flee_in_combat(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            s.memory.record_consider("beggar", "The perfect match!", level=5)
+            s.last_output = (
+                "Poor Alley\n   You are on Poor Alley.\n[ Exits: e w ]\n"
+                "A cityguard stands here.\nA beggar is here, asking for a few coins."
+            )
+            hint = s._prioritized_hint(["e"], None, {"hp": 52, "mv": 39}, [])
+            self.assertEqual(hint, "Explore exit -> use 'e'")
+
+            s.last_output = "The cityguard slashes you.\n37H 100M 39V >"
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 37, "mv": 39}, []), "Guard aggro! Use 'flee'")
 
 
 if __name__ == "__main__":
