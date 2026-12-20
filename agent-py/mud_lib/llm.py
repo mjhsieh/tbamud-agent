@@ -1,0 +1,157 @@
+"""LLM clients (local apfel CLI & OpenAI-compatible endpoints) and apfel sanitizer."""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import re
+import shutil
+import subprocess
+import urllib.request
+
+AGENT_DIR = pathlib.Path(__file__).resolve().parent.parent
+APFEL_SCHEMA_PATH = AGENT_DIR / "apfel_action_schema.json"
+APFEL_SYSTEM_PROMPT = """You are an AI game assistant for a classic text-based medieval multiplayer dungeon game (tbaMUD). Pick ONE valid game command per turn based on fictional game state.
+Rules:
+1. If HINT is present, follow HINT directly.
+2. Never repeat commands in AVOID, and ignore targets in SKIP_MOBS.
+3. If Needs=none, never eat, drink, or recover.
+Leave note empty "" unless you learn a concrete room/item fact.
+
+Examples:
+State: Room=Temple [n,e] | HINT: Explore exit -> use 'e' -> {"thought": "Follow HINT to explore east", "command": "e", "note": ""}
+State: Room=Nexus | HINT: Loot corpse -> use 'get all corpse' -> {"thought": "Follow HINT to loot", "command": "get all corpse", "note": ""}
+"""
+
+_APFEL_SANITIZE_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\bfragile little body\b", re.IGNORECASE), "fallen figure"),
+    (re.compile(r"\bwill slowly die(?:, if not aided)?", re.IGNORECASE), "is nearly defeated"),
+    (re.compile(r"\blies immobile on the ground, suffering\.\.\.", re.IGNORECASE), "is stunned"),
+    (re.compile(r"\bsuffering\.\.\.", re.IGNORECASE), "stunned"),
+    (re.compile(r"\bincapacitated\b", re.IGNORECASE), "stunned"),
+    (re.compile(r"\bpierce\s+[^.!?\n]+?'s heart\b", re.IGNORECASE), "finish the target"),
+    (re.compile(r"\bthe corpse of\b", re.IGNORECASE), "the remains of"),
+    (re.compile(r"\bsnaps (?:his|her|its) teeth\b", re.IGNORECASE), "attacks"),
+    (re.compile(r"\bclaws at you\b", re.IGNORECASE), "attacks"),
+    (re.compile(r"\bstabs at you\b", re.IGNORECASE), "attacks"),
+    (re.compile(r"\bdeath cry\b", re.IGNORECASE), "defeat cue"),
+    (re.compile(r"\bmortally wounded\b", re.IGNORECASE), "critically low"),
+    (re.compile(r"\blifeless heap\b", re.IGNORECASE), "defeated state"),
+    (re.compile(r"\bheartbreaker\b", re.IGNORECASE), "finisher"),
+    (re.compile(r"\bblood\b", re.IGNORECASE), "marks"),
+    (re.compile(r"\br\.i\.p\.", re.IGNORECASE), "defeated"),
+    (re.compile(r"\bdead!", re.IGNORECASE), "defeated!"),
+)
+
+
+def sanitize_for_apfel(text: str) -> str:
+    """Replace graphic MUD flavor words with neutral game-state terms for apfel."""
+    cleaned = text
+    for pattern, repl in _APFEL_SANITIZE_RULES:
+        cleaned = pattern.sub(repl, cleaned)
+    return cleaned
+
+
+def find_apfel_bin() -> str:
+    """Locate the apfel CLI executable."""
+    found = shutil.which("apfel")
+    if found:
+        return found
+    fallback = pathlib.Path.home() / "local" / "bin" / "apfel"
+    if fallback.exists():
+        return str(fallback)
+    raise RuntimeError("apfel CLI not found in PATH or ~/local/bin/apfel")
+
+
+def ask_apfel_cli(prompt: str, apfel_bin: str | None = None) -> tuple[str, str, str]:
+    """Run one-shot apfel CLI with --schema and --permissive (no --serve needed)."""
+    binary = apfel_bin or find_apfel_bin()
+    proc = subprocess.run(
+        [
+            binary,
+            "-s", APFEL_SYSTEM_PROMPT,
+            "--schema", str(APFEL_SCHEMA_PATH),
+            "--permissive",
+            "--temperature", "0.2",
+            "--max-tokens", "120",
+            "-q",
+            "-o", "json",
+            prompt,
+        ],
+        text=True,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        timeout=30,
+    )
+    if proc.returncode != 0:
+        err = proc.stderr.strip() or proc.stdout.strip() or f"exit {proc.returncode}"
+        raise RuntimeError(f"apfel CLI failed ({proc.returncode}): {err}")
+
+    outer = json.loads(proc.stdout.strip())
+    inner = outer.get("content") if isinstance(outer, dict) and isinstance(outer.get("content"), str) else outer
+    obj = json.loads(inner) if isinstance(inner, str) else inner
+    cmd = str(obj.get("command", "")).strip().splitlines()[0].strip()
+    thought = str(obj.get("thought", "")).strip()
+    note = str(obj.get("note", "")).strip()
+    return thought, cmd or "look", note
+
+
+def ask_openai(
+    api_url: str,
+    model: str,
+    user_prompt: str,
+    api_key: str = "",
+    max_tokens: int = 150,
+    timeout: int = 60,
+) -> tuple[str, str, str]:
+    """Query an OpenAI-compatible /chat/completions endpoint with APFEL_SYSTEM_PROMPT."""
+    endpoint = api_url.rstrip("/")
+    if not endpoint.endswith("/chat/completions"):
+        endpoint = f"{endpoint}/chat/completions"
+    schema = json.loads(APFEL_SCHEMA_PATH.read_text(encoding="utf-8"))
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": APFEL_SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": 0.2,
+        "max_tokens": max_tokens,
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": "mud_action", "schema": schema, "strict": True},
+        },
+    }
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    req = urllib.request.Request(
+        endpoint,
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
+
+    content = body["choices"][0]["message"]["content"].strip()
+    match = re.search(r"\{.*\}", content, re.DOTALL)
+    if match:
+        try:
+            obj = json.loads(match.group(0))
+            thought = str(obj.get("thought", "")).strip()
+            cmd = str(obj.get("command", "")).strip().splitlines()[0].strip()
+            note = str(obj.get("note", "")).strip()
+            if cmd:
+                return thought, cmd, note
+        except (json.JSONDecodeError, IndexError):
+            pass
+
+    cmd_match = re.search(r'"command"\s*:\s*"([^"\n]+)"', content)
+    if cmd_match:
+        return "(partial json)", cmd_match.group(1).strip(), ""
+
+    fallback = content.splitlines()[0].strip() if content else "look"
+    if not fallback or fallback.startswith("{") or len(fallback) > 40:
+        fallback = "look"
+    return "(unparsed response)", fallback, ""

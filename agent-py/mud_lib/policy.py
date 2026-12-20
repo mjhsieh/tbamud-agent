@@ -1,0 +1,150 @@
+"""Decision policy, HINT generation, and prompt builder for tbaMUD agents."""
+
+from __future__ import annotations
+
+import re
+
+from mud_lib.llm import sanitize_for_apfel
+from mud_lib.parser import DIR_ALIASES, is_in_combat, parse_score_stats, truncate
+
+DEFAULT_PERSONALITY = "Prioritize: 1) thirst (drink fountain) > 2) hunger (eat/buy food) > 3) gold coins (fight safe mobs & 'get all corpse')."
+
+
+def extract_hint_command(hint: str | None) -> str | None:
+    if not hint:
+        return None
+    m = re.search(r"use '([^']+)'", hint, re.IGNORECASE)
+    return m.group(1) if m else None
+
+
+def unknown_npc_keyword(session) -> str | None:
+    """Extract a target keyword for the first un-considered NPC line in session.last_output."""
+    m = re.search(r"\[\s*Exits:[^\]]*\]", session.last_output)
+    if not m:
+        return None
+    skip_words = (
+        "corpse", "fountain", "board", "teleporter", "teller machine",
+        "sign", "note", "chest", "lying here", "dropped here",
+        "left here", "growing here", "babbles here",
+    )
+    mob_verbs = r"\s+(?:is here|stands here|sits here|is scuttling|is sneaking|is wandering|is roaming|is sniffing|is looking|is waiting)\b"
+    considered = session.memory.data.get("mob_consider", {}) if session.memory else {}
+    for line in session.last_output[m.end():].splitlines():
+        s = line.strip()
+        low = s.lower()
+        if not s or re.match(r"^\d+H\s+\d+M\s+\d+V\b", s) or any(w in low for w in skip_words):
+            continue
+        if not re.search(mob_verbs, low):
+            continue
+        subj = re.split(r"\s+(?:is|stands|sits|lies|watches|looks)\b", low, maxsplit=1)[0]
+        words = re.findall(r"[a-z]{3,}", subj)
+        if not words:
+            continue
+        kw = words[-1]
+        if f"consider {kw}" in session.memory.data.get("rooms", {}).get(session.current_room or "", {}).get("failed", []):
+            continue
+        if kw not in considered:
+            return kw
+    return None
+
+
+def prioritized_hint(
+    session,
+    unexplored: list[str],
+    path_hint: tuple[str, str] | None,
+    stats: dict,
+    failed: list[str],
+) -> str | None:
+    """Return a single highest-priority HINT line for apfel."""
+    lower = session.last_output.lower()
+    in_combat = is_in_combat(session.last_output)
+    hp = stats.get("hp")
+    if in_combat and hp is not None and hp <= 8:
+        return "HP critical! Use 'flee'"
+    if in_combat:
+        return "In combat -> use 'kick' or 'wait'"
+    if session.position != "standing" and not session._needs_rest(stats):
+        return "Recovered -> use 'stand'"
+    if session.light_out:
+        return "Pitch black -> use 'hold torch'"
+    if 'labeled "teleporter"' in lower:
+        return "Useful item -> use 'get teleporter'"
+    if "r.i.p." in lower:
+        return "Loot corpse -> use 'get all corpse'"
+    if (rec := session._recovery_hint()) is not None:
+        if "eat danish" in failed and session.hungry and not session.thirsty:
+            return "No food in bag -> use 'recover'"
+        return rec
+    if session._needs_rest(stats):
+        return "Low HP/stamina -> use 'recover'"
+    last_dir = DIR_ALIASES.get(session.last_command.lower())
+    if "the door seems to be closed." in lower and last_dir:
+        return f"Door closed -> use 'open door {last_dir}'"
+    if getattr(session, "_just_considered_safe", None):
+        return f"Safe XP target -> use 'kill {session._just_considered_safe}'"
+    skip = set(session.memory.zero_xp_mobs()) if session.memory else set()
+    live_lower = "\n".join(l for l in lower.splitlines() if "corpse of" not in l)
+    if session.memory:
+        for mob_key in sorted(session.memory.data.get("mob_consider", {})):
+            if mob_key in live_lower and not any(mob_key in s or s in mob_key for s in skip):
+                safety = session.memory.is_mob_safe(mob_key, level=session.level)
+                if safety is True:
+                    return f"Safe XP target -> use 'kill {mob_key}'"
+                if safety is None:
+                    return f"Re-check target -> use 'consider {mob_key}'"
+    if "kill him!" in lower and not any("newbie monster" in s for s in skip):
+        return "Hostile cue -> use 'kill monster'"
+    if (npc_kw := unknown_npc_keyword(session)) is not None:
+        if not any(npc_kw in s or s in npc_kw for s in skip):
+            return f"Unknown NPC -> use 'consider {npc_kw}'"
+    if "sign" in lower and "read" in lower:
+        return "Unread sign -> use 'read sign'"
+    if unexplored:
+        return f"Explore exit -> use '{unexplored[0]}'"
+    if path_hint:
+        return f"Follow path -> use '{path_hint[0]}'"
+    return None
+
+
+def build_apfel_prompt(
+    session,
+    goal: str,
+    recent: list[str],
+    personality: str = "",
+    sanitize: bool = True,
+) -> str:
+    """Build the compact tactical prompt sent to apfel (or frontier models when sanitize=False)."""
+    assert session.memory is not None
+    room_info = session.memory.data["rooms"].get(session.current_room or "", {})
+    exits = room_info.get("exits", [])
+    neighbors = room_info.get("neighbors", {})
+    unexplored = session.memory.unexplored_exits(session.current_room)
+    failed = room_info.get("failed", [])
+    hint = session.memory.next_step_to_unexplored(session.current_room or "")
+    stats = parse_score_stats(session.last_output)
+    hp_str = f"{stats['hp']}H" if "hp" in stats else "unknown"
+    in_combat = "yes" if is_in_combat(session.last_output) else "no"
+    eff_personality = personality or session.personality
+    if eff_personality == DEFAULT_PERSONALITY and not session.thirsty and not session.hungry:
+        eff_personality = "Needs=none (do NOT drink/eat/recover unless Needs shows thirsty/hungry). Focus on GOAL."
+    lines = [
+        f"PERSONALITY: {eff_personality}",
+        f"GOAL: {goal}",
+        f"STATE: Room={session.current_room or 'Unknown'} | HP={hp_str} | IN_COMBAT={in_combat} | Needs={session._needs_label()} | Food={session.food_status} | Unexplored={','.join(unexplored) or 'none'}",
+    ]
+    if exits:
+        exits_desc = ", ".join(f"{d}->{neighbors[d]}" if d in neighbors else f"{d}->?" for d in exits)
+        lines.append(f"EXITS: {exits_desc}")
+    if (session.thirsty or session.hungry) and session._recovery_blocked():
+        lines.append("NEEDS_NOTE: Food/water not in bag and Bakery/fountain not mapped yet; explore to find them.")
+    if (single_hint := prioritized_hint(session, unexplored, hint, stats, failed)) is not None:
+        lines.append(f"HINT: {single_hint}")
+    if (skip := session.memory.zero_xp_mobs()):
+        lines.append(f"SKIP_MOBS (0 XP): {', '.join(skip)}")
+    if failed:
+        lines.append(f"AVOID: {', '.join(failed)}")
+    clean = sanitize_for_apfel if sanitize else (lambda s: s)
+    if recent:
+        lines.append("RECENT: " + " ; ".join(clean(r) for r in recent[-2:]))
+    lines.append(f"SERVER:\n{clean(truncate(session.last_output, 450))}")
+    return "\n".join(lines)

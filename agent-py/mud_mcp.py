@@ -11,15 +11,14 @@ Exposes:
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import os
 import pathlib
 import re
-import shutil
 import subprocess
 import sys
 import time
-import urllib.request
 from typing import Any
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -39,6 +38,43 @@ from mud_lib import (  # noqa: E402
     parse_zones,
     truncate,
 )
+from mud_lib import llm as _llm_mod  # noqa: E402
+from mud_lib import policy as _policy_mod  # noqa: E402
+from mud_lib.llm import (  # noqa: E402,F401
+    APFEL_SCHEMA_PATH,
+    APFEL_SYSTEM_PROMPT,
+    ask_apfel_cli,
+    ask_openai,
+    find_apfel_bin,
+    sanitize_for_apfel,
+)
+from mud_lib.policy import DEFAULT_PERSONALITY  # noqa: E402,F401
+
+_MODULE_MTIMES: dict[str, float] = {}
+
+
+def _reload_if_changed() -> list[str]:
+    """Hot-reload mud_lib.llm / mud_lib.policy when their source files change on disk."""
+    reloaded: list[str] = []
+    llm_reloaded = False
+    for mod in (_llm_mod, _policy_mod):
+        path = getattr(mod, "__file__", None)
+        if not path:
+            continue
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            continue
+        prev = _MODULE_MTIMES.get(path)
+        if prev is None:
+            _MODULE_MTIMES[path] = mtime
+        elif mtime != prev or (mod is _policy_mod and llm_reloaded):
+            importlib.reload(mod)
+            _MODULE_MTIMES[path] = mtime
+            reloaded.append(mod.__name__)
+            if mod is _llm_mod:
+                llm_reloaded = True
+    return reloaded
 
 SUPPORTED_PROTOCOL_VERSION = "2024-11-05"
 DEFAULT_MAX_LOG_BYTES = 256 * 1024
@@ -139,154 +175,6 @@ TOOLS = [
         },
     },
 ]
-
-DEFAULT_PERSONALITY = "Prioritize: 1) thirst (drink fountain) > 2) hunger (eat/buy food) > 3) gold coins (fight safe mobs & 'get all corpse')."
-
-APFEL_SCHEMA_PATH = HERE / "apfel_action_schema.json"
-APFEL_SYSTEM_PROMPT = """You are an AI game assistant for a classic text-based medieval multiplayer dungeon game (tbaMUD). Pick ONE valid game command per turn based on fictional game state.
-Rules:
-1. If HINT is present, follow HINT directly.
-2. Never repeat commands in AVOID, and ignore targets in SKIP_MOBS.
-3. If Needs=none, never eat, drink, or recover.
-Leave note empty "" unless you learn a concrete room/item fact.
-
-Examples:
-State: Room=Temple [n,e] | HINT: Explore exit -> use 'e' -> {"thought": "Follow HINT to explore east", "command": "e", "note": ""}
-State: Room=Nexus | HINT: Loot corpse -> use 'get all corpse' -> {"thought": "Follow HINT to loot", "command": "get all corpse", "note": ""}
-"""
-
-_APFEL_SANITIZE_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"\bfragile little body\b", re.IGNORECASE), "fallen figure"),
-    (re.compile(r"\bwill slowly die(?:, if not aided)?", re.IGNORECASE), "is nearly defeated"),
-    (re.compile(r"\blies immobile on the ground, suffering\.\.\.", re.IGNORECASE), "is stunned"),
-    (re.compile(r"\bsuffering\.\.\.", re.IGNORECASE), "stunned"),
-    (re.compile(r"\bincapacitated\b", re.IGNORECASE), "stunned"),
-    (re.compile(r"\bpierce\s+[^.!?\n]+?'s heart\b", re.IGNORECASE), "finish the target"),
-    (re.compile(r"\bthe corpse of\b", re.IGNORECASE), "the remains of"),
-    (re.compile(r"\bsnaps (?:his|her|its) teeth\b", re.IGNORECASE), "attacks"),
-    (re.compile(r"\bclaws at you\b", re.IGNORECASE), "attacks"),
-    (re.compile(r"\bstabs at you\b", re.IGNORECASE), "attacks"),
-    (re.compile(r"\bdeath cry\b", re.IGNORECASE), "defeat cue"),
-    (re.compile(r"\bmortally wounded\b", re.IGNORECASE), "critically low"),
-    (re.compile(r"\blifeless heap\b", re.IGNORECASE), "defeated state"),
-    (re.compile(r"\bheartbreaker\b", re.IGNORECASE), "finisher"),
-    (re.compile(r"\bblood\b", re.IGNORECASE), "marks"),
-    (re.compile(r"\br\.i\.p\.", re.IGNORECASE), "defeated"),
-    (re.compile(r"\bdead!", re.IGNORECASE), "defeated!"),
-)
-
-
-def sanitize_for_apfel(text: str) -> str:
-    """Replace graphic MUD flavor words with neutral game-state terms for apfel."""
-    cleaned = text
-    for pattern, repl in _APFEL_SANITIZE_RULES:
-        cleaned = pattern.sub(repl, cleaned)
-    return cleaned
-
-
-def find_apfel_bin() -> str:
-    """Locate the apfel CLI executable."""
-    found = shutil.which("apfel")
-    if found:
-        return found
-    fallback = pathlib.Path.home() / "local" / "bin" / "apfel"
-    if fallback.exists():
-        return str(fallback)
-    raise RuntimeError("apfel CLI not found in PATH or ~/local/bin/apfel")
-
-
-def ask_apfel_cli(prompt: str, apfel_bin: str | None = None) -> tuple[str, str, str]:
-    """Run one-shot apfel CLI with --schema and --permissive (no --serve needed)."""
-    binary = apfel_bin or find_apfel_bin()
-    proc = subprocess.run(
-        [
-            binary,
-            "-s", APFEL_SYSTEM_PROMPT,
-            "--schema", str(APFEL_SCHEMA_PATH),
-            "--permissive",
-            "--temperature", "0.2",
-            "--max-tokens", "120",
-            "-q",
-            "-o", "json",
-            prompt,
-        ],
-        text=True,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        timeout=30,
-    )
-    if proc.returncode != 0:
-        err = proc.stderr.strip() or proc.stdout.strip() or f"exit {proc.returncode}"
-        raise RuntimeError(f"apfel CLI failed ({proc.returncode}): {err}")
-
-    outer = json.loads(proc.stdout.strip())
-    inner = outer.get("content") if isinstance(outer, dict) and isinstance(outer.get("content"), str) else outer
-    obj = json.loads(inner) if isinstance(inner, str) else inner
-    cmd = str(obj.get("command", "")).strip().splitlines()[0].strip()
-    thought = str(obj.get("thought", "")).strip()
-    note = str(obj.get("note", "")).strip()
-    return thought, cmd or "look", note
-
-
-def ask_openai(
-    api_url: str,
-    model: str,
-    user_prompt: str,
-    api_key: str = "",
-    max_tokens: int = 150,
-    timeout: int = 60,
-) -> tuple[str, str, str]:
-    """Query an OpenAI-compatible /chat/completions endpoint with APFEL_SYSTEM_PROMPT."""
-    endpoint = api_url.rstrip("/")
-    if not endpoint.endswith("/chat/completions"):
-        endpoint = f"{endpoint}/chat/completions"
-    schema = json.loads(APFEL_SCHEMA_PATH.read_text(encoding="utf-8"))
-    payload = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": APFEL_SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt},
-        ],
-        "temperature": 0.2,
-        "max_tokens": max_tokens,
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": {"name": "mud_action", "schema": schema, "strict": True},
-        },
-    }
-    headers = {"Content-Type": "application/json"}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-    req = urllib.request.Request(
-        endpoint,
-        data=json.dumps(payload).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        body = json.loads(resp.read().decode("utf-8"))
-
-    content = body["choices"][0]["message"]["content"].strip()
-    match = re.search(r"\{.*\}", content, re.DOTALL)
-    if match:
-        try:
-            obj = json.loads(match.group(0))
-            thought = str(obj.get("thought", "")).strip()
-            cmd = str(obj.get("command", "")).strip().splitlines()[0].strip()
-            note = str(obj.get("note", "")).strip()
-            if cmd:
-                return thought, cmd, note
-        except (json.JSONDecodeError, IndexError):
-            pass
-
-    cmd_match = re.search(r'"command"\s*:\s*"([^"\n]+)"', content)
-    if cmd_match:
-        return "(partial json)", cmd_match.group(1).strip(), ""
-
-    fallback = content.splitlines()[0].strip() if content else "look"
-    if not fallback or fallback.startswith("{") or len(fallback) > 40:
-        fallback = "look"
-    return "(unparsed response)", fallback, ""
 
 
 class MudSession:
@@ -677,34 +565,7 @@ class MudSession:
         return None
 
     def _unknown_npc_keyword(self) -> str | None:
-        """Extract a target keyword for the first un-considered NPC line in last_output."""
-        m = re.search(r"\[\s*Exits:[^\]]*\]", self.last_output)
-        if not m:
-            return None
-        skip_words = (
-            "corpse", "fountain", "board", "teleporter", "teller machine",
-            "sign", "note", "chest", "lying here", "dropped here",
-            "left here", "growing here", "babbles here",
-        )
-        mob_verbs = r"\s+(?:is here|stands here|sits here|is scuttling|is sneaking|is wandering|is roaming|is sniffing|is looking|is waiting)\b"
-        considered = self.memory.data.get("mob_consider", {}) if self.memory else {}
-        for line in self.last_output[m.end():].splitlines():
-            s = line.strip()
-            low = s.lower()
-            if not s or re.match(r"^\d+H\s+\d+M\s+\d+V\b", s) or any(w in low for w in skip_words):
-                continue
-            if not re.search(mob_verbs, low):
-                continue
-            subj = re.split(r"\s+(?:is|stands|sits|lies|watches|looks)\b", low, maxsplit=1)[0]
-            words = re.findall(r"[a-z]{3,}", subj)
-            if not words:
-                continue
-            kw = words[-1]
-            if f"consider {kw}" in self.memory.data.get("rooms", {}).get(self.current_room or "", {}).get("failed", []):
-                continue
-            if kw not in considered:
-                return kw
-        return None
+        return _policy_mod.unknown_npc_keyword(self)
 
     def _prioritized_hint(
         self,
@@ -713,55 +574,7 @@ class MudSession:
         stats: dict,
         failed: list[str],
     ) -> str | None:
-        """Return a single highest-priority HINT line for apfel."""
-        lower = self.last_output.lower()
-        in_combat = is_in_combat(self.last_output)
-        hp = stats.get("hp")
-        if in_combat and hp is not None and hp <= 8:
-            return "HP critical! Use 'flee'"
-        if in_combat:
-            return "In combat -> use 'kick' or 'wait'"
-        if self.position != "standing" and not self._needs_rest(stats):
-            return "Recovered -> use 'stand'"
-        if self.light_out:
-            return "Pitch black -> use 'hold torch'"
-        if 'labeled "teleporter"' in lower:
-            return "Useful item -> use 'get teleporter'"
-        if "r.i.p." in lower:
-            return "Loot corpse -> use 'get all corpse'"
-        if (rec := self._recovery_hint()) is not None:
-            if "eat danish" in failed and self.hungry and not self.thirsty:
-                return "No food in bag -> use 'recover'"
-            return rec
-        if self._needs_rest(stats):
-            return "Low HP/stamina -> use 'recover'"
-        last_dir = DIR_ALIASES.get(self.last_command.lower())
-        if "the door seems to be closed." in lower and last_dir:
-            return f"Door closed -> use 'open door {last_dir}'"
-        if getattr(self, "_just_considered_safe", None):
-            return f"Safe XP target -> use 'kill {self._just_considered_safe}'"
-        skip = set(self.memory.zero_xp_mobs()) if self.memory else set()
-        live_lower = "\n".join(l for l in lower.splitlines() if "corpse of" not in l)
-        if self.memory:
-            for mob_key in sorted(self.memory.data.get("mob_consider", {})):
-                if mob_key in live_lower and not any(mob_key in s or s in mob_key for s in skip):
-                    safety = self.memory.is_mob_safe(mob_key, level=self.level)
-                    if safety is True:
-                        return f"Safe XP target -> use 'kill {mob_key}'"
-                    if safety is None:
-                        return f"Re-check target -> use 'consider {mob_key}'"
-        if "kill him!" in lower and not any("newbie monster" in s for s in skip):
-            return "Hostile cue -> use 'kill monster'"
-        if (npc_kw := self._unknown_npc_keyword()) is not None:
-            if not any(npc_kw in s or s in npc_kw for s in skip):
-                return f"Unknown NPC -> use 'consider {npc_kw}'"
-        if "sign" in lower and "read" in lower:
-            return "Unread sign -> use 'read sign'"
-        if unexplored:
-            return f"Explore exit -> use '{unexplored[0]}'"
-        if path_hint:
-            return f"Follow path -> use '{path_hint[0]}'"
-        return None
+        return _policy_mod.prioritized_hint(self, unexplored, path_hint, stats, failed)
 
     def _build_apfel_prompt(
         self,
@@ -770,40 +583,7 @@ class MudSession:
         personality: str = "",
         sanitize: bool = True,
     ) -> str:
-        assert self.memory is not None
-        room_info = self.memory.data["rooms"].get(self.current_room or "", {})
-        exits = room_info.get("exits", [])
-        neighbors = room_info.get("neighbors", {})
-        unexplored = self.memory.unexplored_exits(self.current_room)
-        failed = room_info.get("failed", [])
-        hint = self.memory.next_step_to_unexplored(self.current_room or "")
-        stats = parse_score_stats(self.last_output)
-        hp_str = f"{stats['hp']}H" if "hp" in stats else "unknown"
-        in_combat = "yes" if is_in_combat(self.last_output) else "no"
-        eff_personality = personality or self.personality
-        if eff_personality == DEFAULT_PERSONALITY and not self.thirsty and not self.hungry:
-            eff_personality = "Needs=none (do NOT drink/eat/recover unless Needs shows thirsty/hungry). Focus on GOAL."
-        lines = [
-            f"PERSONALITY: {eff_personality}",
-            f"GOAL: {goal}",
-            f"STATE: Room={self.current_room or 'Unknown'} | HP={hp_str} | IN_COMBAT={in_combat} | Needs={self._needs_label()} | Food={self.food_status} | Unexplored={','.join(unexplored) or 'none'}",
-        ]
-        if exits:
-            exits_desc = ", ".join(f"{d}->{neighbors[d]}" if d in neighbors else f"{d}->?" for d in exits)
-            lines.append(f"EXITS: {exits_desc}")
-        if (self.thirsty or self.hungry) and self._recovery_blocked():
-            lines.append("NEEDS_NOTE: Food/water not in bag and Bakery/fountain not mapped yet; explore to find them.")
-        if (single_hint := self._prioritized_hint(unexplored, hint, stats, failed)) is not None:
-            lines.append(f"HINT: {single_hint}")
-        if (skip := self.memory.zero_xp_mobs()):
-            lines.append(f"SKIP_MOBS (0 XP): {', '.join(skip)}")
-        if failed:
-            lines.append(f"AVOID: {', '.join(failed)}")
-        clean = sanitize_for_apfel if sanitize else (lambda s: s)
-        if recent:
-            lines.append("RECENT: " + " ; ".join(clean(r) for r in recent[-2:]))
-        lines.append(f"SERVER:\n{clean(truncate(self.last_output, 450))}")
-        return "\n".join(lines)
+        return _policy_mod.build_apfel_prompt(self, goal, recent, personality=personality, sanitize=sanitize)
 
     def auto_open_door_if_closed(self, cmd: str) -> None:
         """If a movement command hit a closed door, open it and retry once."""
@@ -824,10 +604,7 @@ class MudSession:
 
     @staticmethod
     def _extract_hint_command(hint: str | None) -> str | None:
-        if not hint:
-            return None
-        m = re.search(r"use '([^']+)'", hint, re.IGNORECASE)
-        return m.group(1) if m else None
+        return _policy_mod.extract_hint_command(hint)
 
     def _current_hint(self) -> str | None:
         assert self.memory is not None
@@ -869,10 +646,10 @@ class MudSession:
                 note = ""
             else:
                 if apfel_bin is None:
-                    apfel_bin = find_apfel_bin()
+                    apfel_bin = _llm_mod.find_apfel_bin()
                 prompt = self._build_apfel_prompt(goal, recent, personality=self.personality)
                 try:
-                    thought, cmd, note = ask_apfel_cli(prompt, apfel_bin=apfel_bin)
+                    thought, cmd, note = _llm_mod.ask_apfel_cli(prompt, apfel_bin=apfel_bin)
                 except RuntimeError as exc:
                     self.log_live(f"[APFEL #{step}] hint={hint_line!r} | error={exc}")
                     stop_reason = f"apfel error: {exc}"
@@ -948,6 +725,9 @@ class MudSession:
 def handle_tool_call(session: MudSession, name: str, args: dict[str, Any]) -> tuple[str, bool]:
     """Dispatch an MCP tools/call request and return (text, is_error)."""
     try:
+        reloaded = _reload_if_changed()
+        if reloaded:
+            session.log_live(f"[HOT RELOAD] {', '.join(reloaded)}")
         if name == "mud_connect":
             default_pw = os.environ.get("TBAMUD_PASSWORD", "pass1234")
             text = session.connect(
