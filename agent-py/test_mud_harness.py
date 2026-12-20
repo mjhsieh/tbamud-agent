@@ -620,6 +620,26 @@ class TestMudMcp(unittest.TestCase):
             s.memory.upsert_zone_card("custom_zone", name="Crystal Cavern", levels="6-9", keywords=["crystal"], hazards=["falling rocks"])
             self.assertEqual(s.memory.find_zone_card("Crystal Cavern [n]")["name"], "Crystal Cavern")
 
+    def test_kickoff_populates_stats_and_food_water_keeping_room(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "You have 68(80) hit, 100(100) mana and 55(94) movement points.\n"
+                "You have 32807 exp, 344 gold coins, and 0 questpoints.\n"
+                "This ranks you as Agy the Warrior (level 6).\n"
+                "You are standing.",
+                "You are carrying:\na canteen\n( 2) a danish pastry\n",
+            ])
+            s.last_output = "The Muddy Sewer\n   Mud.\n[ Exits: n e ]\n80H 100M 64V >"
+            s._kickoff_state()
+            self.assertEqual(s.client.sent, ["score", "inventory"])
+            self.assertEqual(s.level, 6)
+            self.assertEqual(s.max_hp, 80)
+            self.assertEqual(s.max_mv, 94)
+            self.assertEqual(s.position, "standing")
+            self.assertEqual(s.food_status, "yes")
+            self.assertEqual(s.water_status, "yes")
+            self.assertIn("The Muddy Sewer", s.last_output)
+
 
 if __name__ == "__main__":
     unittest.main()

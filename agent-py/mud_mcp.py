@@ -258,6 +258,16 @@ class MudSession:
             self.water_status = "none"
         elif "you gently fill a canteen" in lower or "you fill a canteen" in lower:
             self.water_status = "yes"
+        if "you are carrying:" in lower:
+            if any(f in lower for f in ("danish", "potato", "bread", "meat", "ration", "pie")):
+                self.food_status = "yes"
+            else:
+                self.food_status = "none"
+            if any(w in lower for w in ("canteen", "waterskin")):
+                if self.water_status == "unknown":
+                    self.water_status = "yes"
+            else:
+                self.water_status = "none"
 
     def _needs_label(self) -> str:
         needs = [n for n, active in (("hungry", self.hungry), ("thirsty", self.thirsty)) if active]
@@ -354,11 +364,19 @@ class MudSession:
             self._sync_position_from_text(opening)
             self._sync_light_from_text(opening)
             self._sync_room_from_text(opening)
+            self._kickoff_state()
             self.memory.save()
             return self._format_turn_result(opening)
         except Exception:
             self.close_quietly()
             raise
+
+    def _kickoff_state(self) -> None:
+        """Populate level, max_hp/max_mv, position, food, and water on connect without losing room text."""
+        opening = self.last_output
+        for cmd in ("score", "inventory"):
+            self.act(cmd, debounce=0.35)
+        self.last_output = opening
 
     def act(self, command: str, note: str = "", debounce: float = 0.45) -> str:
         if self.client is None or self.memory is None:
