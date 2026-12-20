@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import collections
 import json
+import os
 import pathlib
+import shutil
 import time
 
 
 class MemoryStore:
     """Persistent long-term map + learned facts stored as JSON."""
 
-    def __init__(self, path: pathlib.Path, ttl_hours: float = 24.0):
+    def __init__(self, path: pathlib.Path, ttl_hours: float = 0.0):
         self.path = path
         self.ttl_seconds = max(0.0, ttl_hours) * 3600.0
         self.data = {
@@ -23,16 +25,20 @@ class MemoryStore:
             "mob_yield": {},
             "zones": [],
         }
-        if path.exists():
+        bak_path = path.with_name(path.name + ".bak")
+        for candidate in (path, bak_path):
+            if not candidate.exists():
+                continue
             try:
-                loaded = json.loads(path.read_text(encoding="utf-8"))
+                loaded = json.loads(candidate.read_text(encoding="utf-8"))
                 if isinstance(loaded, dict):
                     self.data.update({k: loaded[k] for k in self.data if k in loaded})
                     if any(info.get("exits") and not k.endswith("]") for k, info in self.data["rooms"].items()):
                         self.data["rooms"] = {}
                     self._normalize_and_prune()
+                    break
             except (OSError, json.JSONDecodeError):
-                pass
+                continue
 
     def _normalize_and_prune(self):
         now = time.time()
@@ -71,7 +77,16 @@ class MemoryStore:
 
     def save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self.data, indent=2) + "\n", encoding="utf-8")
+        payload = json.dumps(self.data, indent=2) + "\n"
+        tmp_path = self.path.with_name(self.path.name + ".tmp")
+        bak_path = self.path.with_name(self.path.name + ".bak")
+        tmp_path.write_text(payload, encoding="utf-8")
+        if self.path.exists():
+            try:
+                shutil.copy2(self.path, bak_path)
+            except OSError:
+                pass
+        os.replace(tmp_path, self.path)
 
     def ensure_room(self, room: str, exits: list[str] | None = None):
         rooms = self.data["rooms"]

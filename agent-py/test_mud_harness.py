@@ -336,6 +336,9 @@ class TestMudMcp(unittest.TestCase):
             self.assertIn("HINT: Explore exit -> use 'n'", prompt_blocked)
 
             s.memory.ensure_room("New Street [n,s]", ["n", "s"])
+            self.assertIsNone(s._recovery_hint())
+
+            s.memory.ensure_room("The Bakery [e]", ["e"])
             self.assertEqual(s._recovery_hint(), "Solve hunger -> use 'recover'")
 
     def test_apfel_prompt_sanitizes_graphic_flavor_text(self) -> None:
@@ -355,6 +358,34 @@ class TestMudMcp(unittest.TestCase):
             self.assertIn("defeat cue", prompt)
             self.assertIn("marks", prompt)
             self.assertIn("the remains of a mouse", prompt)
+
+    def test_memory_store_keeps_rooms_without_ttl_and_recovers_from_bak(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp) / "mem.json"
+            m = MemoryStore(p)
+            m.ensure_room("The Bakery [e]", ["e"])
+            m.data["rooms"]["The Bakery [e]"]["updated_at"] = 1.0
+            m.save()
+            m.ensure_room("Temple Square [n,s]", ["n", "s"])
+            m.save()
+
+            reloaded = MemoryStore(p)
+            self.assertIn("The Bakery [e]", reloaded.data["rooms"])
+
+            p.write_text("{corrupt json", encoding="utf-8")
+            recovered = MemoryStore(p)
+            self.assertIn("The Bakery [e]", recovered.data["rooms"])
+
+    def test_recover_skips_buy_and_drink_when_goto_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, ["You don't seem to have a danish."])
+            s.thirsty = True
+            s.hungry = True
+            out = s.recover()
+            self.assertIn("Recovery skipped", out)
+            self.assertEqual(s.client.sent, ["eat danish"])
+            self.assertNotIn("drink fountain", s.client.sent)
+            self.assertNotIn("buy 2 danish", s.client.sent)
 
 
 if __name__ == "__main__":

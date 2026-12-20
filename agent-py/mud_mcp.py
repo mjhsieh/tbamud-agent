@@ -317,7 +317,8 @@ class MudSession:
         self.max_mv: int | None = None
         self.light_out: bool = False
         self.personality: str = DEFAULT_PERSONALITY
-        self._recover_failed_at_rooms: int | None = None
+        self._recover_thirst_failed: bool = False
+        self._recover_hunger_failed: bool = False
         self.food_status: str = "unknown"
 
     def _sync_light_from_text(self, text: str) -> None:
@@ -428,7 +429,7 @@ class MudSession:
         char_class: str = "w",
         host: str = "127.0.0.1",
         port: int = 4000,
-        memory_ttl: float = 24.0,
+        memory_ttl: float = 0.0,
         memory_path: pathlib.Path | None = None,
         enforce_repo_root: bool = True,
     ) -> str:
@@ -546,8 +547,8 @@ class MudSession:
             return "Not connected yet (no active MemoryStore). Call mud_connect first."
         return self.memory.format_pinned_context(self.current_room, level=self.level)
 
-    def goto(self, target: str) -> str:
-        """Navigate along shortest mapped BFS path in MemoryStore to a room matching target."""
+    def _goto_target(self, target: str) -> tuple[bool, str]:
+        """Navigate along shortest mapped BFS path in MemoryStore; return (arrived, formatted_text)."""
         if self.client is None or self.memory is None:
             raise RuntimeError("Not connected. Call mud_connect first.")
         found = self.memory.find_path(self.current_room or "", target)
@@ -555,59 +556,77 @@ class MudSession:
             temple_rooms = [r for r in self.memory.data["rooms"] if "the temple of midgaard" in r.lower()]
             can_reach_from_temple = any(self.memory.find_path(tr, target) is not None for tr in temple_rooms)
             if not can_reach_from_temple:
-                return self._format_turn_result(f"No mapped path found to {target!r}.")
+                return False, self._format_turn_result(f"No mapped path found to {target!r}.")
             self.act("recall")
             found = self.memory.find_path(self.current_room or "", target)
             if found is None:
-                return self._format_turn_result(f"No mapped path found to {target!r}.")
+                return False, self._format_turn_result(f"No mapped path found to {target!r}.")
         matched_room, dirs = found
         if not dirs:
-            return self._format_turn_result(f"Already at {matched_room}.")
+            return True, self._format_turn_result(f"Already at {matched_room}.")
 
         self.log_live(f"=== GOTO {target!r} -> {matched_room} ({','.join(dirs)}) ===")
         for step_dir in dirs:
             self.act(step_dir)
             self.auto_open_door_if_closed(step_dir)
             if "The door seems to be closed." in self.last_output:
-                return self._format_turn_result(f"Stopped goto {target!r} at closed door {step_dir!r}.\n\n{self.last_output}")
+                return False, self._format_turn_result(f"Stopped goto {target!r} at closed door {step_dir!r}.\n\n{self.last_output}")
             if is_in_combat(self.last_output):
-                return self._format_turn_result(f"Stopped goto {target!r} due to combat!\n\n{self.last_output}")
+                return False, self._format_turn_result(f"Stopped goto {target!r} due to combat!\n\n{self.last_output}")
             if any(err in self.last_output for err in FAILURE_MARKERS):
                 room_entry = self.memory.data["rooms"].get(self.current_room or "", {})
                 room_entry.get("neighbors", {}).pop(step_dir, None)
                 self.memory.save()
-                return self._format_turn_result(f"Stopped goto {target!r} at blocked step {step_dir!r}.\n\n{self.last_output}")
-        return self._format_turn_result(f"Arrived at {self.current_room} via {','.join(dirs)}.\n\n{self.last_output}")
+                return False, self._format_turn_result(f"Stopped goto {target!r} at blocked step {step_dir!r}.\n\n{self.last_output}")
+        arrived = target.lower() in (self.current_room or "").lower()
+        return arrived, self._format_turn_result(f"Arrived at {self.current_room} via {','.join(dirs)}.\n\n{self.last_output}")
 
-    # TODO(high-priority): Verify arrival at target room (Bakery / Temple Square / General Store)
-    # before issuing buy/drink commands, and eat any food in inventory instead of hardcoding danish.
+    def goto(self, target: str) -> str:
+        """Navigate along shortest mapped BFS path in MemoryStore to a room matching target."""
+        _, text = self._goto_target(target)
+        return text
+
     def recover(self) -> str:
         """Solve thirst > hunger, then rest/sleep if HP or stamina is low."""
         if self.client is None or self.memory is None:
             raise RuntimeError("Not connected. Call mud_connect first.")
         actions_taken: list[str] = []
         if self.thirsty:
-            self.goto("Temple Square")
-            self.act("drink fountain")
-            actions_taken.append("drink fountain")
+            arrived, _ = self._goto_target("Temple Square")
+            if arrived:
+                self.act("drink fountain")
+                actions_taken.append("drink fountain")
+            self._recover_thirst_failed = self.thirsty
+        else:
+            self._recover_thirst_failed = False
+
         if self.hungry:
-            self.act("eat danish")
-            lower_out = self.last_output.lower()
-            if "you don't seem to have" in lower_out or "you do not see" in lower_out:
-                self.goto("Bakery")
-                self.act("buy 2 danish")
+            need_bakery = self.food_status == "none"
+            if not need_bakery:
                 self.act("eat danish")
-                actions_taken.append("bakery -> buy 2 danish -> eat danish")
-            else:
-                actions_taken.append("eat danish")
+                lower_out = self.last_output.lower()
+                need_bakery = "you don't seem to have" in lower_out or "you do not see" in lower_out
+                if not need_bakery:
+                    actions_taken.append("eat danish")
+            if need_bakery:
+                arrived, _ = self._goto_target("Bakery")
+                if arrived:
+                    self.act("buy 2 danish")
+                    self.act("eat danish")
+                    actions_taken.append("bakery -> buy 2 danish -> eat danish")
+            self._recover_hunger_failed = self.hungry
+        else:
+            self._recover_hunger_failed = False
+
         if self.light_out:
             self.act("hold torch")
             lower_out = self.last_output.lower()
             if "don't" in lower_out or "do not" in lower_out:
-                self.goto("General Store")
-                self.act("buy torch")
-                self.act("hold torch")
-                actions_taken.append("general store -> buy torch -> hold torch")
+                arrived, _ = self._goto_target("General Store")
+                if arrived:
+                    self.act("buy torch")
+                    self.act("hold torch")
+                    actions_taken.append("general store -> buy torch -> hold torch")
             else:
                 actions_taken.append("hold torch")
         if not is_in_combat(self.last_output) and self._needs_rest():
@@ -615,20 +634,24 @@ class MudSession:
             self.act("wait", debounce=2.5)
             self.act("stand")
             actions_taken.append("sleep -> wait -> stand")
-        if self.thirsty or self.hungry:
-            self._recover_failed_at_rooms = len(self.memory.data["rooms"])
-        else:
-            self._recover_failed_at_rooms = None
         if not actions_taken:
+            if self.thirsty or self.hungry:
+                return self._format_turn_result("Recovery skipped: target location unmapped or unreachable.")
             return self._format_turn_result("Neither thirsty, hungry, nor low on HP/stamina.")
         return self._format_turn_result(f"Recovered ({', '.join(actions_taken)}).\n\n{self.last_output}")
 
+    def _has_mapped_room(self, fragment: str) -> bool:
+        if self.memory is None:
+            return False
+        frag = fragment.lower()
+        return any(frag in room.lower() for room in self.memory.data.get("rooms", {}))
+
     def _recovery_blocked(self) -> bool:
-        return (
-            self._recover_failed_at_rooms is not None
-            and self.memory is not None
-            and self._recover_failed_at_rooms == len(self.memory.data["rooms"])
-        )
+        if self.thirsty and self._recover_thirst_failed and not self._has_mapped_room("temple square"):
+            return True
+        if self.hungry and self._recover_hunger_failed and self.food_status == "none" and not self._has_mapped_room("bakery"):
+            return True
+        return False
 
     def _recovery_hint(self) -> str | None:
         room = self.current_room or ""
