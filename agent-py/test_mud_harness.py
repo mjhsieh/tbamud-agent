@@ -137,13 +137,18 @@ class TestMudMcp(unittest.TestCase):
             s = self._make_session(tmp, [
                 "You go to sleep.",
                 "40H 100M 75V >",
-                "You wake, and stand up.",
+                "You awaken, and sit up.",
+                "You stand up.",
             ])
             s.last_output = "10H 100M 12V >"
             self.assertEqual(s._prioritized_hint([], None, parse_score_stats(s.last_output), []), "Low HP/stamina -> use 'recover'")
             s.recover()
-            self.assertEqual(s.client.sent, ["sleep", "stand"])
+            self.assertEqual(s.client.sent, ["sleep", "wake", "stand"])
             self.assertEqual(s.position, "standing")
+
+            s._sync_position_from_text("You go to sleep.")
+            self.assertEqual(s.position, "sleeping")
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 45, "mv": 80}, []), "Recovered -> use 'wake'")
 
             s._sync_position_from_text("You sit down and rest your tired bones.")
             self.assertEqual(s.position, "resting")
@@ -483,6 +488,15 @@ class TestMudMcp(unittest.TestCase):
             s.last_output = "The corpse of a mouse is lying here."
             self.assertIn("corpse of", s._build_apfel_prompt("explore", [], sanitize=False))
             self.assertNotIn("corpse of", s._build_apfel_prompt("explore", [], sanitize=True))
+
+    def test_boat_failure_marker_and_combat_round_markers(self) -> None:
+        self.assertTrue(is_in_combat("A farmer stabs at you, missing by a good mile or so!"))
+        self.assertTrue(is_in_combat("Your desperate slash at a weasel is easily avoided by her."))
+        self.assertTrue(is_in_combat("A farmer is incapacitated and will slowly die, if not aided."))
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, ["You need a boat to go there."])
+            s.act("s")
+            self.assertIn("s", s.memory.data["rooms"][s.current_room]["failed"])
 
 
 if __name__ == "__main__":

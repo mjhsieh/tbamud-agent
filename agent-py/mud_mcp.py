@@ -115,6 +115,7 @@ FAILURE_MARKERS = (
     "You don't seem to have",
     "It seems to be locked",
     "The grate seems to be closed",
+    "You need a boat to go there",
     "blocks your way",
     "Huh?!",
 )
@@ -542,8 +543,10 @@ class MudSession:
         if not is_in_combat(self.last_output) and self._needs_rest():
             self.act("sleep")
             self.act("wait", debounce=2.5)
+            if self.position == "sleeping":
+                self.act("wake")
             self.act("stand")
-            actions_taken.append("sleep -> wait -> stand")
+            actions_taken.append("sleep -> wait -> wake -> stand")
         if not actions_taken:
             if self.thirsty or self.hungry:
                 return self._format_turn_result("Recovery skipped: target location unmapped or unreachable.")

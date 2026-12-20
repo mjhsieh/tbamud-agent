@@ -39,6 +39,15 @@ COMBAT_MARKERS = (
     "you try to pierce",
     "you try to slash",
     "you try to hit",
+    "stabs at you",
+    "claws at you",
+    "missed you",
+    "desperate slash",
+    "your slash at",
+    "your pierce at",
+    "your kick",
+    "is incapacitated",
+    "is mortally wounded",
 )
 
 
