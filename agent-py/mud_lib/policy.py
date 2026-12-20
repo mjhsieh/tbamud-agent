@@ -72,8 +72,15 @@ def prioritized_hint(
         return "In combat -> use 'kick' or 'wait'"
     if session.position != "standing" and not stats:
         return "Check recovery -> use 'score'"
-    if session.position != "standing" and session._needs_rest(stats):
-        return "Resting -> use 'wait'"
+    if session.position != "standing":
+        max_hp = stats.get("max_hp") or session.max_hp
+        max_mv = stats.get("max_mv") or session.max_mv
+        hp_val = stats.get("hp")
+        mv_val = stats.get("mv")
+        still_low_hp = hp_val is not None and max_hp is not None and hp_val < int(max_hp * 0.8)
+        still_low_mv = mv_val is not None and max_mv is not None and mv_val < int(max_mv * 0.6)
+        if session._needs_rest(stats) or still_low_hp or still_low_mv:
+            return "Resting -> use 'wait'"
     if session.position == "sleeping" and not session._needs_rest(stats):
         return "Recovered -> use 'wake'"
     if session.position != "standing" and not session._needs_rest(stats):
