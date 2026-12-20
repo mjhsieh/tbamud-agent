@@ -89,10 +89,12 @@ def prioritized_hint(
     if getattr(session, "_just_considered_safe", None):
         return f"Safe XP target -> use 'kill {session._just_considered_safe}'"
     skip = set(session.memory.zero_xp_mobs()) if session.memory else set()
-    live_lower = "\n".join(l for l in lower.splitlines() if "corpse of" not in l)
+    exits_m = re.search(r"\[\s*Exits:[^\]]*\]", lower)
+    search_text = lower[exits_m.end():] if exits_m else lower
+    live_lower = "\n".join(l for l in search_text.splitlines() if "corpse of" not in l)
     if session.memory:
         for mob_key in sorted(session.memory.data.get("mob_consider", {})):
-            if mob_key in live_lower and not any(mob_key in s or s in mob_key for s in skip):
+            if re.search(rf"\b{re.escape(mob_key)}\b", live_lower) and not any(mob_key in s or s in mob_key for s in skip):
                 safety = session.memory.is_mob_safe(mob_key, level=session.level)
                 if safety is True:
                     return f"Safe XP target -> use 'kill {mob_key}'"
@@ -121,6 +123,7 @@ _LAST_ERROR_MARKERS = (
     "You need a boat to go there",
     "In your dreams, or what?",
     "Drink from what?",
+    "That player is not here.",
     "Huh?!",
 )
 

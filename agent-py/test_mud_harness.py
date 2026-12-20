@@ -228,6 +228,10 @@ class TestMudMcp(unittest.TestCase):
             s.last_output = "A Nexus\n   Intersection.\n[ Exits: n e s w ]\nThe corpse of the newbie monster is lying here."
             self.assertIsNone(s._prioritized_hint([], None, {}, []))
 
+            s.memory.record_consider("thing", "The perfect match!", level=1)
+            s.last_output = "The Dark Passageway\n   You can't see anything but the ground.\n[ Exits: n s ]"
+            self.assertIsNone(s._prioritized_hint([], None, {}, []))
+
     def test_find_path_prefers_exact_title_over_substring(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp)
