@@ -12,7 +12,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from mud_lib import MemoryStore, is_in_combat, parse_room, parse_score_stats, parse_zones, strip_telnet_iac  # noqa: E402
+from mud_lib import MemoryStore, TelnetClient, is_in_combat, parse_room, parse_score_stats, parse_zones, strip_telnet_iac  # noqa: E402
 from mud_mcp import MudSession  # noqa: E402
 
 
@@ -386,6 +386,66 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(s.client.sent, ["eat danish"])
             self.assertNotIn("drink fountain", s.client.sent)
             self.assertNotIn("buy 2 danish", s.client.sent)
+
+    def test_telnet_eof_raises_connection_error_and_session_clears_client(self) -> None:
+        class FakeSock:
+            def __init__(self, payloads: list[bytes]):
+                self._payloads = list(payloads)
+                self.closed = False
+
+            def recv(self, _n: int) -> bytes:
+                if self._payloads:
+                    return self._payloads.pop(0)
+                return b""
+
+            def sendall(self, _data: bytes) -> None:
+                pass
+
+            def close(self) -> None:
+                self.closed = True
+
+        client = TelnetClient.__new__(TelnetClient)
+        client.sock = FakeSock([b""])
+        client.closed = False
+        client.iac_state = {"in_sb": False, "sb_iac": False, "pending_iac": False, "iac_skip": 0}
+        with self.assertRaises(ConnectionError):
+            client.read_turn(debounce=0.01, max_wait=0.2)
+        self.assertTrue(client.closed)
+
+        client2 = TelnetClient.__new__(TelnetClient)
+        client2.sock = FakeSock([b"Goodbye!\r\n", b""])
+        client2.closed = False
+        client2.iac_state = {"in_sb": False, "sb_iac": False, "pending_iac": False, "iac_skip": 0}
+        self.assertEqual(client2.read_turn(debounce=0.01, max_wait=0.2).strip(), "Goodbye!")
+        self.assertTrue(client2.closed)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+
+            class EofClient(FakeClient):
+                def read_turn(self, debounce: float = 0.45, max_wait: float = 4.0) -> str:
+                    raise ConnectionError("Telnet peer closed the connection (EOF).")
+
+                def close(self) -> None:
+                    pass
+
+            s.client = EofClient()
+            with self.assertRaises(RuntimeError) as ctx:
+                s.act("look")
+            self.assertIn("Connection lost", str(ctx.exception))
+            self.assertIsNone(s.client)
+
+    def test_autopilot_hint_only_logs_hint_and_adherence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "North Room\n   Desc.\n[ Exits: s ]\n50H 100M 88V >",
+            ])
+            out = s.autopilot("explore", turns=1, hint_only=True)
+            self.assertIn("HINT adherence: 1/1 (100%)", out)
+            self.assertEqual(s.client.sent, ["n"])
+            log_text = s.live_log.read_text(encoding="utf-8")
+            self.assertIn("hint=\"Explore exit -> use 'n'\"", log_text)
+            self.assertIn("HINT adherence: 1/1 (100%)", log_text)
 
 
 if __name__ == "__main__":

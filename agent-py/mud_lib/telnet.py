@@ -60,18 +60,28 @@ class TelnetClient:
     def __init__(self, host: str, port: int):
         self.sock = socket.create_connection((host, port), timeout=5)
         self.sock.setblocking(False)
+        self.closed = False
         self.iac_state = {"in_sb": False, "sb_iac": False, "pending_iac": False, "iac_skip": 0}
 
     def close(self):
+        self.closed = True
         try:
             self.sock.close()
         except OSError:
             pass
 
     def send(self, line: str):
-        self.sock.sendall((line + "\r\n").encode("utf-8"))
+        if self.closed:
+            raise ConnectionError("Telnet connection is closed.")
+        try:
+            self.sock.sendall((line + "\r\n").encode("utf-8"))
+        except OSError as exc:
+            self.closed = True
+            raise ConnectionError(f"Telnet send failed: {exc}") from exc
 
     def read_turn(self, debounce: float = 0.45, max_wait: float = 4.0) -> str:
+        if self.closed:
+            raise ConnectionError("Telnet connection is closed.")
         start = time.monotonic()
         last_data = None
         chunks = []
@@ -82,7 +92,10 @@ class TelnetClient:
                 try:
                     data = self.sock.recv(8192)
                     if not data:
-                        break
+                        self.closed = True
+                        if chunks:
+                            break
+                        raise ConnectionError("Telnet peer closed the connection (EOF).")
                     cleaned = strip_telnet_iac(data, self.iac_state)
                     if cleaned:
                         chunks.append(cleaned)
@@ -93,7 +106,7 @@ class TelnetClient:
             now = time.monotonic()
             if got:
                 last_data = now
-            elif chunks and last_data is not None and (now - last_data) >= debounce:
+            elif self.closed or (chunks and last_data is not None and (now - last_data) >= debounce):
                 break
 
             if (now - start) >= max_wait:

@@ -132,6 +132,7 @@ TOOLS = [
                 "turns": {"type": "integer", "description": "Max turns to run (1-15, default: 5)"},
                 "stop_hp": {"type": "integer", "description": "Pause early if HP <= stop_hp (default: 8)"},
                 "personality": {"type": "string", "description": "Player personality/priorities (default: thirst > hunger > coins)"},
+                "hint_only": {"type": "boolean", "description": "Execute deterministic HINT directly when present, calling apfel only when HINT is None (default: false)"},
             },
             "required": ["goal"],
         },
@@ -475,15 +476,24 @@ class MudSession:
             return self.goto(cmd[5:].strip())
         if cmd_lower == "recover":
             return self.recover()
-        if cmd_lower == "wait":
-            wait_sec = max(debounce, 2.0)
-            self.log_live(f"[WAIT {wait_sec:.1f}s]")
-            out = self.client.read_turn(debounce=wait_sec, max_wait=max(wait_sec + 1.5, 4.5)).strip()
-        else:
-            self.last_command = cmd
-            self.log_live(f"[CMD ->] {cmd}")
-            self.client.send(cmd)
-            out = self.client.read_turn(debounce=debounce, max_wait=4.5).strip()
+        try:
+            if cmd_lower == "wait":
+                wait_sec = max(debounce, 2.0)
+                self.log_live(f"[WAIT {wait_sec:.1f}s]")
+                out = self.client.read_turn(debounce=wait_sec, max_wait=max(wait_sec + 1.5, 4.5)).strip()
+            else:
+                self.last_command = cmd
+                self.log_live(f"[CMD ->] {cmd}")
+                self.client.send(cmd)
+                out = self.client.read_turn(debounce=debounce, max_wait=4.5).strip()
+        except (ConnectionError, OSError) as exc:
+            self.log_live(f"=== CONNECTION LOST ({exc}) ===")
+            try:
+                self.client.close()
+            except Exception:
+                pass
+            self.client = None
+            raise RuntimeError(f"Connection lost ({exc}). Call mud_connect to reconnect.") from exc
         self.log_live(f"[SERVER]\n{out}")
         self.last_output = out
         self._sync_needs_from_text(out)
@@ -804,28 +814,67 @@ class MudSession:
             self.memory.record_failure(self.current_room, open_cmd)
             self.memory.record_failure(self.current_room, move_dir)
 
-    def autopilot(self, goal: str, turns: int = 5, stop_hp: int = 8, personality: str = "") -> str:
+    @staticmethod
+    def _extract_hint_command(hint: str | None) -> str | None:
+        if not hint:
+            return None
+        m = re.search(r"use '([^']+)'", hint, re.IGNORECASE)
+        return m.group(1) if m else None
+
+    def _current_hint(self) -> str | None:
+        assert self.memory is not None
+        room_info = self.memory.data["rooms"].get(self.current_room or "", {})
+        unexplored = self.memory.unexplored_exits(self.current_room)
+        failed = room_info.get("failed", [])
+        path_hint = self.memory.next_step_to_unexplored(self.current_room or "")
+        stats = parse_score_stats(self.last_output)
+        return self._prioritized_hint(unexplored, path_hint, stats, failed)
+
+    def autopilot(
+        self,
+        goal: str,
+        turns: int = 5,
+        stop_hp: int = 8,
+        personality: str = "",
+        hint_only: bool = False,
+    ) -> str:
         """Delegate N tactical turns to local apfel CLI, pausing early on low HP or death."""
         if self.client is None or self.memory is None:
             raise RuntimeError("Not connected. Call mud_connect first.")
         if personality.strip():
             self.personality = personality.strip()
         max_turns = max(1, min(15, turns))
-        apfel_bin = find_apfel_bin()
-        self.log_live(f"=== AUTOPILOT START (turns={max_turns}, stop_hp={stop_hp}) goal={goal!r} ===")
+        apfel_bin: str | None = None
+        self.log_live(f"=== AUTOPILOT START (turns={max_turns}, stop_hp={stop_hp}, hint_only={hint_only}) goal={goal!r} ===")
         trace: list[str] = []
         recent: list[str] = []
         stop_reason = f"completed {max_turns} turns"
+        hint_total = 0
+        hint_followed = 0
 
         for step in range(1, max_turns + 1):
-            prompt = self._build_apfel_prompt(goal, recent, personality=self.personality)
-            try:
-                thought, cmd, note = ask_apfel_cli(prompt, apfel_bin=apfel_bin)
-            except RuntimeError as exc:
-                self.log_live(f"[APFEL #{step}] error={exc}")
-                stop_reason = f"apfel error: {exc}"
-                break
-            self.log_live(f"[APFEL #{step}] cmd={cmd!r} | thought={thought}")
+            hint_line = self._current_hint()
+            hint_cmd = self._extract_hint_command(hint_line)
+            if hint_only and hint_cmd is not None:
+                cmd = hint_cmd
+                thought = f"hint-only: {hint_line}"
+                note = ""
+            else:
+                if apfel_bin is None:
+                    apfel_bin = find_apfel_bin()
+                prompt = self._build_apfel_prompt(goal, recent, personality=self.personality)
+                try:
+                    thought, cmd, note = ask_apfel_cli(prompt, apfel_bin=apfel_bin)
+                except RuntimeError as exc:
+                    self.log_live(f"[APFEL #{step}] hint={hint_line!r} | error={exc}")
+                    stop_reason = f"apfel error: {exc}"
+                    break
+            if hint_cmd is not None:
+                hint_total += 1
+                cmd_norm = cmd.strip().lower()
+                if cmd_norm == hint_cmd.lower() or ("'kick' or 'wait'" in (hint_line or "") and cmd_norm in ("kick", "wait")):
+                    hint_followed += 1
+            self.log_live(f"[APFEL #{step}] hint={hint_line!r} | cmd={cmd!r} | thought={thought}")
             self.act(cmd, note=note)
             self.auto_open_door_if_closed(cmd)
             trace.append(f"{step}. {cmd} -> {self.current_room or '?'} ({thought})")
@@ -839,9 +888,14 @@ class MudSession:
                 stop_reason = f"low HP ({hp} <= {stop_hp})"
                 break
 
-        self.log_live(f"=== AUTOPILOT END ({stop_reason}) ===")
+        adherence = (
+            f"HINT adherence: {hint_followed}/{hint_total} ({round(100 * hint_followed / hint_total)}%)"
+            if hint_total
+            else "HINT adherence: n/a (0 hints)"
+        )
+        self.log_live(f"=== AUTOPILOT END ({stop_reason} | {adherence}) ===")
         return (
-            f"[AUTOPILOT] Stopped: {stop_reason}\n"
+            f"[AUTOPILOT] Stopped: {stop_reason} | {adherence}\n"
             f"Room: {self.current_room or 'Unknown'} | Known rooms: {len(self.memory.data['rooms'])}\n"
             + "\n".join(trace)
             + f"\n\nLast server output:\n{self.last_output}"
@@ -913,6 +967,7 @@ def handle_tool_call(session: MudSession, name: str, args: dict[str, Any]) -> tu
                 turns=int(args.get("turns", 5)),
                 stop_hp=int(args.get("stop_hp", 8)),
                 personality=str(args.get("personality", "")),
+                hint_only=bool(args.get("hint_only", False)),
             )
             return text, False
         return f"Unknown tool: {name}", True
