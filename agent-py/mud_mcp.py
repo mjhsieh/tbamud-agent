@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -90,7 +91,7 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "name": {"type": "string", "description": "Character name (default: Agy)"},
-                "password": {"type": "string", "description": "Optional password (default: pass1234)"},
+                "password": {"type": "string", "description": "Optional password (defaults to TBAMUD_PASSWORD env var)"},
             },
         },
     },
@@ -124,7 +125,7 @@ TOOLS = [
     },
     {
         "name": "mud_autopilot",
-        "description": "Delegate N tactical turns to local apfel CLI (--schema --permissive) for a specific goal, pausing early if HP drops low or player dies.",
+        "description": "Delegate N tactical turns to local apfel CLI (--schema --permissive) for a specific goal, pausing early if HP drops low or player dies. May take ~1-2 min at high turns when hint_only is false.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -762,7 +763,13 @@ class MudSession:
             return f"Follow path -> use '{path_hint[0]}'"
         return None
 
-    def _build_apfel_prompt(self, goal: str, recent: list[str], personality: str = "") -> str:
+    def _build_apfel_prompt(
+        self,
+        goal: str,
+        recent: list[str],
+        personality: str = "",
+        sanitize: bool = True,
+    ) -> str:
         assert self.memory is not None
         room_info = self.memory.data["rooms"].get(self.current_room or "", {})
         exits = room_info.get("exits", [])
@@ -792,9 +799,10 @@ class MudSession:
             lines.append(f"SKIP_MOBS (0 XP): {', '.join(skip)}")
         if failed:
             lines.append(f"AVOID: {', '.join(failed)}")
+        clean = sanitize_for_apfel if sanitize else (lambda s: s)
         if recent:
-            lines.append("RECENT: " + " ; ".join(sanitize_for_apfel(r) for r in recent[-2:]))
-        lines.append(f"SERVER:\n{sanitize_for_apfel(truncate(self.last_output, 450))}")
+            lines.append("RECENT: " + " ; ".join(clean(r) for r in recent[-2:]))
+        lines.append(f"SERVER:\n{clean(truncate(self.last_output, 450))}")
         return "\n".join(lines)
 
     def auto_open_door_if_closed(self, cmd: str) -> None:
@@ -941,13 +949,14 @@ def handle_tool_call(session: MudSession, name: str, args: dict[str, Any]) -> tu
     """Dispatch an MCP tools/call request and return (text, is_error)."""
     try:
         if name == "mud_connect":
+            default_pw = os.environ.get("TBAMUD_PASSWORD", "pass1234")
             text = session.connect(
                 name=str(args.get("name", "Agy")),
-                password=str(args.get("password", "pass1234")),
+                password=str(args.get("password", default_pw)),
                 char_class=str(args.get("char_class", "w")),
                 host=str(args.get("host", "127.0.0.1")),
                 port=int(args.get("port", 4000)),
-                memory_ttl=float(args.get("memory_ttl", 24.0)),
+                memory_ttl=float(args.get("memory_ttl", 0.0)),
             )
             return text, False
         if name == "mud_act":
@@ -985,12 +994,11 @@ def handle_request(session: MudSession, req: dict[str, Any]) -> dict[str, Any] |
         return None
 
     if method == "initialize":
-        client_ver = params.get("protocolVersion", SUPPORTED_PROTOCOL_VERSION)
         return {
             "jsonrpc": "2.0",
             "id": req_id,
             "result": {
-                "protocolVersion": client_ver,
+                "protocolVersion": SUPPORTED_PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "tbamud-mcp", "version": "0.1.0"},
             },

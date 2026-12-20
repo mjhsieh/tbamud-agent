@@ -25,5 +25,11 @@
 - **Direct CLI without `--serve`**: `apfel --mcp <path> --mcp-timeout 15 --permissive` attaches a local `stdio` MCP server directly without running a background HTTP server (`--mcp-timeout 15` prevents `mud_connect` login from hitting the default 5s timeout).
 - **Schema simplicity matters for ~3B models**: Extra optional parameters (`host`, `port`, `char_class`, `memory_ttl`, `debounce`) caused `apfel` to hallucinate parameter names (`username`, `action`). Trimming schemas to minimal properties (`{name}` for `mud_connect`, `{command, note}` for `mud_act`) with inline JSON examples fixed tool-calling immediately.
 
+## 6. Apple Foundation Model Guardrail Triggers (`sanitize_for_apfel`)
+- Even with `--permissive`, `apfel` returns `error: [guardrail]` on certain combinations of goal wording and tbaMUD text:
+  - `"hunt safe mobs"` with `"A janitor is walking around"` triggered `[guardrail]`; `"battle safe monsters"` passed.
+  - `"The Weapon Shop"` + `"equipment and weaponry"` + `"A Peacekeeper is standing here"` + `"battle safe monsters"` triggered `[guardrail]`.
+  - Graphic flavor text (`fragile little body`, `blood`, `death cry`, `R.I.P.`, `will slowly die`, `incapacitated`, `mouse's heart`, `corpse of`) is rewritten by `sanitize_for_apfel` only for `apfel` (`sanitize=True`). Note: keep `HINT` commands grounded in raw server text (`get all corpse`), and pass `sanitize=False` when calling frontier models.
+
 
 

@@ -13,7 +13,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from mud_lib import MemoryStore, TelnetClient, is_in_combat, parse_room, parse_score_stats, parse_zones, strip_telnet_iac  # noqa: E402
-from mud_mcp import MudSession  # noqa: E402
+from mud_mcp import MudSession, SUPPORTED_PROTOCOL_VERSION, handle_request  # noqa: E402
 
 
 class FakeClient:
@@ -446,6 +446,15 @@ class TestMudMcp(unittest.TestCase):
             log_text = s.live_log.read_text(encoding="utf-8")
             self.assertIn("hint=\"Explore exit -> use 'n'\"", log_text)
             self.assertIn("HINT adherence: 1/1 (100%)", log_text)
+
+    def test_initialize_negotiates_protocol_version_and_sanitize_optional(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            resp = handle_request(s, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2099-01-01"}})
+            self.assertEqual(resp["result"]["protocolVersion"], SUPPORTED_PROTOCOL_VERSION)
+            s.last_output = "The corpse of a mouse is lying here."
+            self.assertIn("corpse of", s._build_apfel_prompt("explore", [], sanitize=False))
+            self.assertNotIn("corpse of", s._build_apfel_prompt("explore", [], sanitize=True))
 
 
 if __name__ == "__main__":
