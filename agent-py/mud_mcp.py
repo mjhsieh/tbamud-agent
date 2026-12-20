@@ -210,6 +210,7 @@ class MudSession:
         self._recover_thirst_failed: bool = False
         self._recover_hunger_failed: bool = False
         self.food_status: str = "unknown"
+        self.water_status: str = "unknown"
 
     def _sync_light_from_text(self, text: str) -> None:
         lower = text.lower()
@@ -250,6 +251,10 @@ class MudSession:
             self.food_status = "none"
         elif any(m in lower for m in ("you buy ", "you get a potato", "you get a danish", "you get some bread")):
             self.food_status = "yes"
+        if "it is empty." in lower or "you don't seem to have a canteen" in lower:
+            self.water_status = "none"
+        elif "you gently fill a canteen" in lower or "you fill a canteen" in lower:
+            self.water_status = "yes"
 
     def _needs_label(self) -> str:
         needs = [n for n, active in (("hungry", self.hungry), ("thirsty", self.thirsty)) if active]
@@ -491,10 +496,16 @@ class MudSession:
             raise RuntimeError("Not connected. Call mud_connect first.")
         actions_taken: list[str] = []
         if self.thirsty:
-            arrived, _ = self._goto_target("Temple Square")
-            if arrived:
-                self.act("drink fountain")
-                actions_taken.append("drink fountain")
+            if self.water_status != "none":
+                self.act("drink canteen")
+                if not self.thirsty:
+                    actions_taken.append("drink canteen")
+            if self.thirsty:
+                arrived, _ = self._goto_target("Temple Square")
+                if arrived:
+                    self.act("drink fountain")
+                    self.act("fill canteen fountain")
+                    actions_taken.append("drink fountain + fill canteen")
             self._recover_thirst_failed = self.thirsty
         else:
             self._recover_thirst_failed = False

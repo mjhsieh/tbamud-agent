@@ -270,6 +270,10 @@ class TestMudMcp(unittest.TestCase):
             ])
             s.last_output = "Room\n   Desc.\n[ Exits: n ]\nA small dagger is lying here."
             self.assertIsNone(s._unknown_npc_keyword())
+            s.last_output = "Field\n   Desc.\n[ Exits: n ]\nA small pile of cracked corn is here.\nA large boulder is here."
+            self.assertIsNone(s._unknown_npc_keyword())
+            s.last_output = "Field\n   Desc.\n[ Exits: n ]\nA small pile of cracked corn is here.\nA fluffy bunny is here."
+            self.assertEqual(s._unknown_npc_keyword(), "bunny")
             s.act("consider dragon")
             s.act("wait")
             self.assertFalse(s.memory.is_mob_safe("dragon", level=1))
@@ -378,14 +382,38 @@ class TestMudMcp(unittest.TestCase):
 
     def test_recover_skips_buy_and_drink_when_goto_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            s = self._make_session(tmp, ["You don't seem to have a danish."])
+            s = self._make_session(tmp, ["It is empty.", "You don't seem to have a danish."])
             s.thirsty = True
             s.hungry = True
             out = s.recover()
             self.assertIn("Recovery skipped", out)
-            self.assertEqual(s.client.sent, ["eat danish"])
+            self.assertEqual(s.client.sent, ["drink canteen", "eat danish"])
+            self.assertEqual(s.water_status, "none")
             self.assertNotIn("drink fountain", s.client.sent)
             self.assertNotIn("buy 2 danish", s.client.sent)
+
+    def test_recover_drinks_canteen_before_temple_and_refills_at_fountain(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, ["You drink the water.\nYou don't feel thirsty any more."])
+            s.thirsty = True
+            out = s.recover()
+            self.assertIn("drink canteen", out)
+            self.assertEqual(s.client.sent, ["drink canteen"])
+            self.assertFalse(s.thirsty)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "It is empty.",
+                "You drink the clear water.\nYou don't feel thirsty any more.",
+                "You gently fill a canteen from the large fountain.",
+            ])
+            s.current_room = "The Temple Square [e,n,s,w]"
+            s.memory.ensure_room(s.current_room, ["e", "n", "s", "w"])
+            s.thirsty = True
+            out = s.recover()
+            self.assertIn("drink fountain + fill canteen", out)
+            self.assertEqual(s.client.sent, ["drink canteen", "drink fountain", "fill canteen fountain"])
+            self.assertEqual(s.water_status, "yes")
 
     def test_telnet_eof_raises_connection_error_and_session_clears_client(self) -> None:
         class FakeSock:

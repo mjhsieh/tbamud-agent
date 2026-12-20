@@ -25,7 +25,11 @@ def unknown_npc_keyword(session) -> str | None:
     skip_words = (
         "corpse", "fountain", "board", "teleporter", "teller machine",
         "sign", "note", "chest", "lying here", "dropped here",
-        "left here", "growing here", "babbles here",
+        "left here", "growing here", "babbles here", "pile of",
+        "pool of", "puddle", "boulder", "rock", "stone", "statue",
+        "altar", "well", "pond", "barrel", "crate", "table", "chair",
+        "bench", "plaque", "pedestal", "corn", "potato", "mushroom",
+        "flower", "tree", "bush", "portal", "lever", "button",
     )
     mob_verbs = r"\s+(?:is here|stands here|sits here|is scuttling|is sneaking|is wandering|is roaming|is sniffing|is looking|is waiting)\b"
     considered = session.memory.data.get("mob_consider", {}) if session.memory else {}
