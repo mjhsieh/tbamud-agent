@@ -5,7 +5,7 @@ Single active TODO list. Completed milestones are collapsed at the bottom.
 ## Active TODOs
 
 ### 1. Hierarchical World Knowledge (3-tier RAG)
-- [ ] **Tier 0 — Zone cards**: Compact structured summary per zone (name, level range, entry route, services like `Bakery`/`Weapon Shop`/`Guild`, global hazards like *East Gate locks at night* or *cityguards assist citizens*).
+- [x] **Tier 0 — Zone cards**: Compact `zone_cards` (`DEFAULT_ZONE_CARDS`, `upsert_zone_card`, `find_zone_card`, `format_zone_card`) in `mud_lib/memory.py`, surfaced in `mud_map` and as a single `ZONE:` line in `mud_lib/policy.py`.
 - [x] **Tier 1 — Room graph**: Deterministic BFS `goto` and `EXITS:` retrieval backed by `agent-py/memory_agy.json` (`ttl_hours=0.0`, atomic saves).
 - [ ] **Tier 2 — Entity / sign / NPC snippets**: Record `read sign`/board text and NPC trigger facts keyed by room/keyword; inject *only* the matching 1–2 lines into `policy.py` prompts.
 - [ ] **World digest export**: Script to generate a readable Markdown guide from `memory_agy.json` + zone cards (for demo/storytelling, outside `apfel`'s prompt).

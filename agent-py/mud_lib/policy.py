@@ -212,6 +212,12 @@ def build_apfel_prompt(
     if exits:
         exits_desc = ", ".join(f"{d}->{neighbors[d]}" if d in neighbors else f"{d}->?" for d in exits)
         lines.append(f"EXITS: {exits_desc}")
+    if hasattr(session.memory, "find_zone_card") and (zcard := session.memory.find_zone_card(session.current_room)) is not None:
+        hazards = "; ".join(zcard.get("hazards", []))
+        zline = f"ZONE: {zcard.get('name', '?')} ({zcard.get('levels', '?')})"
+        if hazards:
+            zline += f" | Hazards: {hazards}"
+        lines.append(zline)
     if (session.thirsty or session.hungry) and session._recovery_blocked():
         lines.append("NEEDS_NOTE: Food/water not in bag and Bakery/fountain not mapped yet; explore to find them.")
     if (single_hint := prioritized_hint(session, unexplored, hint, stats, failed)) is not None:

@@ -603,6 +603,23 @@ class TestMudMcp(unittest.TestCase):
             s.act("practice")
             self.assertFalse(s.practice_pending)
 
+    def test_zone_cards_match_room_and_surface_in_map_and_prompt(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            s.current_room = "The Watery Sewer Bend | Dark water [s,w]"
+            s.memory.ensure_room(s.current_room, ["s", "w"])
+            card = s.memory.find_zone_card(s.current_room)
+            self.assertIsNotNone(card)
+            self.assertEqual(card["name"], "Midgaard Sewers")
+
+            summary = s.map_summary()
+            self.assertIn("Zone: Midgaard Sewers (4-8)", summary)
+            prompt = s._build_apfel_prompt("explore sewers", [])
+            self.assertIn("ZONE: Midgaard Sewers (4-8) | Hazards:", prompt)
+
+            s.memory.upsert_zone_card("custom_zone", name="Crystal Cavern", levels="6-9", keywords=["crystal"], hazards=["falling rocks"])
+            self.assertEqual(s.memory.find_zone_card("Crystal Cavern [n]")["name"], "Crystal Cavern")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,6 +10,58 @@ import shutil
 import time
 
 
+DEFAULT_ZONE_CARDS: dict[str, dict] = {
+    "midgaard": {
+        "name": "Midgaard",
+        "levels": "1-8",
+        "entry": "recall",
+        "keywords": ["midgaard", "temple", "market square", "main street", "common square", "poor alley", "wall road", "emerald avenue", "park road", "promenade", "penny lane", "elm street", "bakery", "weapon shop", "pet shop", "armory", "general store", "magic shop", "swordsmen", "thieves", "clerics", "mages", "levee", "grunting boar", "grubby inn", "mayor", "warehouse"],
+        "services": ["Temple Square (fountain)", "Bakery (danish)", "Weapon Shop", "Armory", "General Store", "Pet Shop", "Donation Room", "Guild Of Swordsmen (practice)"],
+        "hazards": ["cityguards/peacekeepers assist citizens", "East Gate locks at night", "water south of Levee needs a boat"],
+    },
+    "newbie_farm": {
+        "name": "Newbie Farm",
+        "levels": "1-5",
+        "entry": "teleport newbie",
+        "keywords": ["farm", "barn", "small path", "trail", "corn field"],
+        "services": ["little spring", "potatoes"],
+        "hazards": ["farmer hits hard for low levels"],
+    },
+    "sewers": {
+        "name": "Midgaard Sewers",
+        "levels": "4-8",
+        "entry": "d from The Dump or Tournament Yard",
+        "keywords": ["sewer", "pipe", "fissure", "under the pit", "the pit", "the shaft", "odd intersection", "narrow ledge", "narrow eastern ledge", "another intersection", "dark passageway", "dark hallway", "edge of the water"],
+        "services": [],
+        "hazards": ["darkness (keep torch)", "aggressive sewer rats/spiders/maggots", "deep water & high MV drain"],
+    },
+    "haon_dor": {
+        "name": "Haon Dor",
+        "levels": "4-10",
+        "entry": "w from Outside The West Gate Of Midgaard",
+        "keywords": ["light forest", "shaded path", "forest clearing", "small cabin", "edge of the forest"],
+        "services": [],
+        "hazards": ["forest maze", "high MV drain"],
+    },
+    "hills_foothills": {
+        "name": "Hills / Caves / Foothills",
+        "levels": "5-10",
+        "entry": "e from East Gate -> n from The Plains",
+        "keywords": ["the plains", "the hills", "the cave", "the tunnel", "many tunnels", "smelly tunnel", "light cave", "the valley", "foothills", "shadow grove", "high tower", "copse of trees"],
+        "services": [],
+        "hazards": ["East Gate locks at night", "mountain lions", "closed gate at High Tower"],
+    },
+    "great_chain": {
+        "name": "The Great Chain Of Naris",
+        "levels": "5+",
+        "entry": "u from The Road Crossing",
+        "keywords": ["chain", "naris"],
+        "services": [],
+        "hazards": ["steep vertical chain", "high MV drain"],
+    },
+}
+
+
 class MemoryStore:
     """Persistent long-term map + learned facts stored as JSON."""
 
@@ -24,6 +76,7 @@ class MemoryStore:
             "mob_consider": {},
             "mob_yield": {},
             "zones": [],
+            "zone_cards": {},
         }
         bak_path = path.with_name(path.name + ".bak")
         for candidate in (path, bak_path):
@@ -39,6 +92,10 @@ class MemoryStore:
                     break
             except (OSError, json.JSONDecodeError):
                 continue
+        if not isinstance(self.data.get("zone_cards"), dict):
+            self.data["zone_cards"] = {}
+        for zid, card in DEFAULT_ZONE_CARDS.items():
+            self.data["zone_cards"].setdefault(zid, dict(card))
 
     def _normalize_and_prune(self):
         now = time.time()
@@ -313,9 +370,48 @@ class MemoryStore:
                 lines.append("Top Yield Mobs: " + ", ".join(f"{m} (~{xp}xp/{g}g)" for m, xp, g in top))
         if (zone := self.recommend_zone(level)) is not None:
             lines.append(f"Recommended Zone (L{level}): {zone['area']} (teleport {zone['keyword']}, {zone['min_level']}-{zone['max_level']})")
+        if (card := self.find_zone_card(current_room)) is not None:
+            lines.append(self.format_zone_card(card))
         if self.data["notes"]:
             lines.append("Learned Notes:")
             for n in self.data["notes"][-6:]:
                 text = n["text"] if isinstance(n, dict) else str(n)
                 lines.append(f"- {text}")
         return "\n".join(lines)
+
+    def upsert_zone_card(self, zone_id: str, **fields) -> dict:
+        cards = self.data.setdefault("zone_cards", {})
+        entry = dict(cards.get(zone_id, {"name": zone_id, "levels": "?", "entry": "", "keywords": [zone_id], "services": [], "hazards": []}))
+        entry.update(fields)
+        entry["updated_at"] = time.time()
+        cards[zone_id] = entry
+        self.save()
+        return entry
+
+    def find_zone_card(self, room_or_zone: str | None) -> dict | None:
+        if not room_or_zone:
+            return None
+        low = room_or_zone.lower()
+        cards = self.data.get("zone_cards", {})
+        if low in cards:
+            return cards[low]
+        title = low.split(" | ", 1)[0]
+        # Prefer more specific zones (non-midgaard) before broad midgaard keywords.
+        ordered = sorted(cards.items(), key=lambda kv: (kv[0] == "midgaard", kv[0]))
+        for _zid, card in ordered:
+            if card.get("name", "").lower() in title:
+                return card
+            if any(kw.lower() in title for kw in card.get("keywords", [])):
+                return card
+        return None
+
+    @staticmethod
+    def format_zone_card(card: dict) -> str:
+        parts = [f"Zone: {card.get('name', '?')} ({card.get('levels', '?')})"]
+        if card.get("entry"):
+            parts.append(f"Entry: {card['entry']}")
+        if card.get("services"):
+            parts.append("Services: " + ", ".join(card["services"]))
+        if card.get("hazards"):
+            parts.append("Hazards: " + "; ".join(card["hazards"]))
+        return " | ".join(parts)
