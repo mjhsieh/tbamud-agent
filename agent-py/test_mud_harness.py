@@ -516,6 +516,22 @@ class TestMudMcp(unittest.TestCase):
             s.auto_open_door_if_closed("n")
             self.assertEqual(s.client.sent, ["open gate n", "n"])
 
+    def test_last_error_in_prompt_and_autopilot_stats_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "North Room\n   Desc.\n[ Exits: s ]\n"
+                "A rat is dead!  R.I.P.\n"
+                "You receive 42 experience points.\n"
+                "There were 15 coins.\n"
+                "60H 100M 88V >",
+            ])
+            s.last_output = "You need a boat to go there.\n65H 100M 88V >"
+            prompt = s._build_apfel_prompt("explore", [])
+            self.assertIn("LAST_ERROR: You need a boat to go there.", prompt)
+
+            out = s.autopilot("explore", turns=1, hint_only=True)
+            self.assertIn("Stats: HP 65->60 | XP +42 | Gold +15 | Kills: 1 | New rooms: +1", out)
+
 
 if __name__ == "__main__":
     unittest.main()

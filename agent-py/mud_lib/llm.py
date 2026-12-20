@@ -14,8 +14,8 @@ APFEL_SCHEMA_PATH = AGENT_DIR / "apfel_action_schema.json"
 APFEL_SYSTEM_PROMPT = """You are an AI game assistant for a classic text-based medieval multiplayer dungeon game (tbaMUD). Pick ONE valid game command per turn based on fictional game state.
 Rules:
 1. If HINT is present, follow HINT directly.
-2. Never repeat commands in AVOID, and ignore targets in SKIP_MOBS.
-3. If Needs=none, never eat, drink, or recover.
+2. Never repeat commands in AVOID or retry LAST_ERROR blindly; ignore targets in SKIP_MOBS.
+3. Only move in EXITS and only reference items/NPCs present in SERVER. If Needs=none, never eat, drink, or recover.
 Leave note empty "" unless you learn a concrete room/item fact.
 
 Examples:

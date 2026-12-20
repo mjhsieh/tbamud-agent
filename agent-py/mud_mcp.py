@@ -654,6 +654,12 @@ class MudSession:
         stop_reason = f"completed {max_turns} turns"
         hint_total = 0
         hint_followed = 0
+        rooms_start = len(self.memory.data["rooms"])
+        hp_start = parse_score_stats(self.last_output).get("hp")
+        hp_end = hp_start
+        xp_gain = 0
+        gold_gain = 0
+        kills = 0
 
         for step in range(1, max_turns + 1):
             hint_line = self._current_hint()
@@ -683,22 +689,40 @@ class MudSession:
             trace.append(f"{step}. {cmd} -> {self.current_room or '?'} ({thought})")
             recent.append(f"{cmd} -> {truncate(self.last_output, 100)}")
 
+            xp_m = re.search(
+                r"^(?:The\s+)?(.+?)\s+is dead!\s+R\.I\.P\.\s+You receive (\d+|one lousy|no) experience points?\.",
+                self.last_output,
+                re.MULTILINE,
+            )
+            if xp_m:
+                kills += 1
+                raw_xp = xp_m.group(2)
+                xp_gain += 1 if raw_xp == "one lousy" else (0 if raw_xp == "no" else int(raw_xp))
+            for gm in re.finditer(r"There were (\d+) coins\.", self.last_output):
+                gold_gain += int(gm.group(1))
+
             if "You are dead!" in self.last_output:
                 stop_reason = "player died"
                 break
             hp = parse_score_stats(self.last_output).get("hp")
+            if hp is not None:
+                hp_end = hp
             if hp is not None and hp <= stop_hp:
                 stop_reason = f"low HP ({hp} <= {stop_hp})"
                 break
 
+        rooms_gained = len(self.memory.data["rooms"]) - rooms_start
+        hp_delta = f"{hp_start}->{hp_end}" if hp_start is not None and hp_end is not None else f"{hp_end if hp_end is not None else '?'}"
+        stats_line = f"Stats: HP {hp_delta} | XP +{xp_gain} | Gold +{gold_gain} | Kills: {kills} | New rooms: +{rooms_gained}"
         adherence = (
             f"HINT adherence: {hint_followed}/{hint_total} ({round(100 * hint_followed / hint_total)}%)"
             if hint_total
             else "HINT adherence: n/a (0 hints)"
         )
-        self.log_live(f"=== AUTOPILOT END ({stop_reason} | {adherence}) ===")
+        self.log_live(f"=== AUTOPILOT END ({stop_reason} | {adherence} | {stats_line}) ===")
         return (
             f"[AUTOPILOT] Stopped: {stop_reason} | {adherence}\n"
+            f"{stats_line}\n"
             f"Room: {self.current_room or 'Unknown'} | Known rooms: {len(self.memory.data['rooms'])}\n"
             + "\n".join(trace)
             + f"\n\nLast server output:\n{self.last_output}"

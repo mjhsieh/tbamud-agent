@@ -112,6 +112,27 @@ def prioritized_hint(
     return None
 
 
+_LAST_ERROR_MARKERS = (
+    "Alas, you cannot go that way",
+    "You do not see that here",
+    "They aren't here",
+    "You don't seem to have",
+    "It seems to be locked",
+    "You need a boat to go there",
+    "In your dreams, or what?",
+    "Drink from what?",
+    "Huh?!",
+)
+
+
+def _extract_last_error(text: str) -> str | None:
+    for line in text.splitlines():
+        s = line.strip()
+        if any(marker in s for marker in _LAST_ERROR_MARKERS):
+            return s
+    return None
+
+
 def build_apfel_prompt(
     session,
     goal: str,
@@ -149,6 +170,8 @@ def build_apfel_prompt(
         lines.append(f"SKIP_MOBS (0 XP): {', '.join(skip)}")
     if failed:
         lines.append(f"AVOID: {', '.join(failed)}")
+    if (last_err := _extract_last_error(session.last_output)) is not None:
+        lines.append(f"LAST_ERROR: {last_err} (do not retry blindly)")
     clean = sanitize_for_apfel if sanitize else (lambda s: s)
     if recent:
         lines.append("RECENT: " + " ; ".join(clean(r) for r in recent[-2:]))
