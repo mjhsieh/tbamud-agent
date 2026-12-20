@@ -13,6 +13,23 @@ _PROTECTED_NPCS = (
     "weaponsmith", "armorer", "baker", "shopkeeper", "waiter",
     "maid", "guildmaster", "receptionist", "bartender", "soul",
 )
+PROTECTED_ITEMS = ("teleporter", "canteen", "danish", "potato", "torch", "lantern")
+
+
+def is_protected_item(name: str) -> bool:
+    low = name.lower()
+    return any(tok in low for tok in PROTECTED_ITEMS)
+
+
+def can_afford_purchase(gold: int, price: int, reserve: int = 30) -> tuple[bool, str]:
+    """Enforce food gold reserve and >50% spend confirmation rule for vendor buys."""
+    if price < 0:
+        return False, "invalid price"
+    if gold - price < reserve:
+        return False, f"keeps < {reserve}g reserve ({gold}g - {price}g)"
+    if price > gold * 0.5:
+        return False, f"confirm >50% gold spend ({price}g / {gold}g)"
+    return True, "ok"
 
 
 def extract_hint_command(hint: str | None) -> str | None:
@@ -97,6 +114,12 @@ def prioritized_hint(
         return "Loot corpse -> use 'get all corpse'"
     if "the corpse of" in lower and "seems to be empty" in lower:
         return "Clean up empty corpse -> use 'sac corpse'"
+    if getattr(session, "practice_pending", False) and "guildmaster" in lower:
+        return "Leveled up! -> use 'practice'"
+    if getattr(session, "bag_full", False) and not in_combat:
+        if any(v in lower for v in ("weaponsmith", "armorer", "shopkeeper")):
+            return "Bag full at shop -> use 'inventory'"
+        return "Bag full -> use 'inventory'"
     if (rec := session._recovery_hint()) is not None:
         if "eat danish" in failed and session.hungry and not session.thirsty:
             return "No food in bag -> use 'recover'"

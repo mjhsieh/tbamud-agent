@@ -145,6 +145,23 @@ def parse_zones(text: str) -> list[dict]:
     return zones
 
 
+def parse_inventory_items(text: str) -> list[str]:
+    """Extract clean item names from tbaMUD `inventory` output."""
+    m = re.search(r"You are carrying:\s*\n(.*)", text, re.DOTALL | re.IGNORECASE)
+    if not m:
+        return []
+    items: list[str] = []
+    for raw in m.group(1).splitlines():
+        line = raw.strip()
+        if not line or line.lower() == "nothing." or re.match(r"^\d+H\s+\d+M\s+\d+V\b", line):
+            continue
+        line = re.sub(r"^\(\s*\d+\)\s*", "", line)
+        line = re.sub(r"\s*\.\..*$", "", line).strip()
+        if line:
+            items.append(line)
+    return items
+
+
 def truncate(text: str, max_chars: int = 450) -> str:
     if len(text) <= max_chars:
         return text

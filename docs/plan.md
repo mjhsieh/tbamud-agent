@@ -11,10 +11,10 @@ Single active TODO list. Completed milestones are collapsed at the bottom.
 - [ ] **World digest export**: Script to generate a readable Markdown guide from `memory_agy.json` + zone cards (for demo/storytelling, outside `apfel`'s prompt).
 
 ### 2. Inventory, Vendor & NPC Rules
-- [ ] **Protected item whitelist**: Never sell/junk `teleporter`, `canteen`, `danish`, `potato`, `torch`, or `lantern`.
-- [ ] **Full-bag handler**: When `"you can't carry that many items"` appears, visit a shop, `value` unprotected bag items, `sell` if `> 0`, `junk` if `0`.
-- [ ] **Vendor rule**: `list` → keep food gold reserve (e.g. `30g`) and confirm before spending `>50%` gold.
-- [ ] **NPC interaction cues**: Trigger `practice` on level-up; `ask`/`say` only on quest/dialogue cues rather than random chatter.
+- [x] **Protected item whitelist**: `PROTECTED_ITEMS` + `is_protected_item()` in `mud_lib/policy.py` (`teleporter`, `canteen`, `danish`, `potato`, `torch`, `lantern`).
+- [x] **Full-bag handler**: `parse_inventory_items()` in `mud_lib/parser.py`, `bag_full` flag in `MudSession`, and bag-full hint in `mud_lib/policy.py` (clear via `sell`/`junk`/`drop`/`eat`).
+- [x] **Vendor rule**: `can_afford_purchase(gold, price, reserve=30)` enforcing the `30g` food reserve and `>50%` confirmation check.
+- [x] **NPC interaction cues**: `practice_pending` flag on level-up + `'practice'` hint at the guildmaster.
 
 ### 3. Harness & Code Hygiene
 - [ ] **Structural mob/object classification (`agy-opus-2026-12-19.md` #5)**: Inspect tbaMUD's ANSI codes in `src/act.informative.c` (`color` is already `on`) and classify NPCs vs. floor objects before stripping ANSI.

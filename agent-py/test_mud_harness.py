@@ -560,6 +560,49 @@ class TestMudMcp(unittest.TestCase):
             s.last_output = "The corpse of the sewer rat seems to be empty.\n68H 100M 55V >"
             self.assertEqual(s._prioritized_hint([], None, {"hp": 68, "mv": 55}, []), "Clean up empty corpse -> use 'sac corpse'")
 
+    def test_inventory_vendor_and_level_up_practice_rules(self) -> None:
+        from mud_lib.parser import parse_inventory_items
+        from mud_lib.policy import can_afford_purchase, is_protected_item
+
+        inv_text = (
+            "You are carrying:\n"
+            "( 2) the teleporter\n"
+            "a canteen\n"
+            "( 4) a shiny newbie dagger ..It has a soft glowing aura!\n"
+            "a pitchfork\n"
+            "68H 100M 80V >"
+        )
+        items = parse_inventory_items(inv_text)
+        self.assertEqual(items, ["the teleporter", "a canteen", "a shiny newbie dagger", "a pitchfork"])
+        self.assertTrue(is_protected_item("the teleporter"))
+        self.assertTrue(is_protected_item("a canteen"))
+        self.assertFalse(is_protected_item("a shiny newbie dagger"))
+        self.assertFalse(is_protected_item("a pitchfork"))
+
+        self.assertEqual(can_afford_purchase(200, 50), (True, "ok"))
+        self.assertFalse(can_afford_purchase(100, 80)[0])  # below 30g reserve
+        self.assertFalse(can_afford_purchase(200, 120)[0])  # >50% spend confirmation
+        self.assertIn(">50%", can_afford_purchase(200, 120)[1])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "A little pile of gold coins: you can't carry that many items.",
+                "You rise a level!",
+                "You junk a shiny newbie dagger.  It vanishes in a puff of smoke!",
+                "You have 5 practice sessions remaining.",
+            ])
+            s.act("get all corpse")
+            self.assertTrue(s.bag_full)
+            self.assertEqual(s._prioritized_hint(["n"], None, {"hp": 68, "mv": 80}, []), "Bag full -> use 'inventory'")
+            s.act("wait")
+            self.assertTrue(s.practice_pending)
+            s.last_output = "Practice Yard\n   Yard.\n[ Exits: n ]\nYour guildmaster is standing here."
+            self.assertEqual(s._prioritized_hint(["n"], None, {"hp": 68, "mv": 80}, []), "Leveled up! -> use 'practice'")
+            s.act("junk dagger")
+            self.assertFalse(s.bag_full)
+            s.act("practice")
+            self.assertFalse(s.practice_pending)
+
 
 if __name__ == "__main__":
     unittest.main()

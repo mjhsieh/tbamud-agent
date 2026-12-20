@@ -212,6 +212,8 @@ class MudSession:
         self._recover_hunger_failed: bool = False
         self.food_status: str = "unknown"
         self.water_status: str = "unknown"
+        self.bag_full: bool = False
+        self.practice_pending: bool = False
 
     def _sync_light_from_text(self, text: str) -> None:
         lower = text.lower()
@@ -394,6 +396,15 @@ class MudSession:
         self._sync_needs_from_text(out)
         self._sync_position_from_text(out)
         self._sync_light_from_text(out)
+        low_out = out.lower()
+        if "you can't carry that many items" in low_out:
+            self.bag_full = True
+        elif cmd_lower.startswith(("sell ", "junk ", "drop ", "eat ")) and "don't seem to have" not in low_out:
+            self.bag_full = False
+        if "you rise a level!" in low_out:
+            self.practice_pending = True
+        elif cmd_lower == "practice" or "you have 0 practice sessions" in low_out:
+            self.practice_pending = False
 
         move_dir = DIR_ALIASES.get(cmd_lower)
         self._sync_room_from_text(out, move_dir=move_dir)
