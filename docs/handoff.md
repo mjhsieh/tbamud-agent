@@ -18,7 +18,7 @@
 - The winning architecture is **MCP + deterministic reflex macros (`goto`, `recover`, `unexplored_exits`) + frontier model (`agy`)**, using `apfel` only for cheap tactical sub-loops (and `hint_only: true` when you want deterministic speed).
 - Enabling tbaMUD's built-in `toggle autodoor`, `autokey`, `autoloot`, and `autogold` offloads door/looting mechanics to the server itself.
 
-## Completed From `docs/antigravity-opus-review.md`
+## Completed From `docs/reviews/antigravity-opus-review.md`
 - [x] #1 Named volume `tbamud-lib:/opt/tbamud/lib` and `127.0.0.1:4000:4000` bind in `server/compose.yaml`.
 - [x] #2 `ttl_hours=0.0` default (in `MemoryStore`, `MudSession.connect`, and MCP `handle_tool_call`) + atomic `save()` with `.bak` fallback.
 - [x] #3 `_goto_target()` arrival gating in `recover()` + explicit unmapped-target flags.
@@ -42,5 +42,5 @@
    - **Pin tbaMUD commit/tag in `server/Dockerfile`** (`antigravity-opus-review.md` #1 — currently `git clone --depth 1` unpinned `HEAD`).
    - **Tighten `MemoryStore` migration rule** (`antigravity-opus-review.md` #2 — currently wipes *all* rooms if a single key has exits without ending in `]`).
    - **Add replay tests** (`opencode-deepseek-review.md` #10 — `login_tbamud`, `read_turn` debounce loop, multi-step `goto`/door failure).
-   - **Consolidate docs layout** (`docs/README.md` & `antigravity-opus-review.md` #10 — move reviews into `docs/reviews/` with open/fixed status per finding; migrate flat docs to `docs/decisions/`).
+   - **Consolidate docs layout** (`docs/README.md` — add open/fixed status per finding inside `docs/reviews/`; migrate flat docs to `docs/decisions/`).
 5. **Gameplay**: Explore Level 6+ zones (`Miden'Nir` `4-10`, `River Island Of Minos` `4-25`, or deeper into `Haon Dor` / `The Great Chain Of Naris`).
