@@ -67,7 +67,7 @@ def prioritized_hint(
         return "HP critical! Use 'flee'"
     if in_combat:
         return "In combat -> use 'kick' or 'wait'"
-    if session.position != "standing" and session._needs_rest(stats):
+    if session.position != "standing" and (not stats or session._needs_rest(stats)):
         return "Resting -> use 'wait'"
     if session.position == "sleeping" and not session._needs_rest(stats):
         return "Recovered -> use 'wake'"

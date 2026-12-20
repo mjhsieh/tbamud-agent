@@ -144,6 +144,7 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(s.client.sent, ["sleep"])
             self.assertEqual(s.position, "sleeping")
             self.assertEqual(s._prioritized_hint([], None, {"hp": 10, "mv": 12}, []), "Resting -> use 'wait'")
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Resting -> use 'wait'")
 
             s.recover()
             self.assertEqual(s.client.sent, ["sleep"])
