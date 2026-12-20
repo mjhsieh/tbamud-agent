@@ -38,4 +38,9 @@
    - Vendor rule: `list` → enforce food gold reserve (e.g. `30g`) + confirm before spending `>50%` gold.
    - NPC interaction cues: trigger `practice` on level-up (and `ask`/`say` only on quest/dialogue cues rather than random chatter).
 3. **Structural mob/object classification (#5)**: Inspect tbaMUD's ANSI codes in `src/act.informative.c` (`color` is already `on`) and classify NPCs vs. floor objects before stripping ANSI.
-4. **Gameplay**: Explore Level 6+ zones (`Miden'Nir` `4-10`, `River Island Of Minos` `4-25`, or deeper into `Haon Dor` / `The Great Chain Of Naris`).
+4. **Missed items recovered from earlier docs/reviews**:
+   - **Pin tbaMUD commit/tag in `server/Dockerfile`** (`antigravity-opus-review.md` #1 — currently `git clone --depth 1` unpinned `HEAD`).
+   - **Tighten `MemoryStore` migration rule** (`antigravity-opus-review.md` #2 — currently wipes *all* rooms if a single key has exits without ending in `]`).
+   - **Add replay tests** (`opencode-deepseek-review.md` #10 — `login_tbamud`, `read_turn` debounce loop, multi-step `goto`/door failure).
+   - **Consolidate docs layout** (`docs/README.md` & `antigravity-opus-review.md` #10 — move reviews into `docs/reviews/` with open/fixed status per finding; migrate flat docs to `docs/decisions/`).
+5. **Gameplay**: Explore Level 6+ zones (`Miden'Nir` `4-10`, `River Island Of Minos` `4-25`, or deeper into `Haon Dor` / `The Great Chain Of Naris`).

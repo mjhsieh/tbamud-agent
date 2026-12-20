@@ -1,8 +1,8 @@
 # MUD — Docs Index
 
 Long-lived documentation for the Dockerized tbaMUD + local-model agent project.
-Operational facts live in [`handoff.md`](handoff.md) (a root `README.md` is still
-to do); reasoning and background live here.
+Operational facts live in [`handoff.md`](handoff.md) and [`../README.md`](../README.md);
+reasoning and background live here.
 
 | Doc | Description |
 | --- | --- |

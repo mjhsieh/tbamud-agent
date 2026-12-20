@@ -31,5 +31,14 @@
   - `"The Weapon Shop"` + `"equipment and weaponry"` + `"A Peacekeeper is standing here"` + `"battle safe monsters"` triggered `[guardrail]`.
   - Graphic flavor text (`fragile little body`, `blood`, `death cry`, `R.I.P.`, `will slowly die`, `incapacitated`, `mouse's heart`, `corpse of`) is rewritten by `sanitize_for_apfel` only for `apfel` (`sanitize=True`). Note: keep `HINT` commands grounded in raw server text (`get all corpse`), and pass `sanitize=False` when calling frontier models.
 
+## 7. Patterns From ClawMud (`clawmudskill.md`)
+- **`last_action_error` as a first-class signal**: Adopted as `LAST_ERROR:` in `mud_lib/policy.py` with explicit guidance not to retry blindly.
+- **Hard observation grounding**: Explicitly restrict `apfel` to exits listed in `EXITS:` and entities present in `SERVER:`.
+- **Compact session report card**: Adopted as `Stats: HP <start>-><end> | XP +<xp> | Gold +<gold> | Kills: <k> | New rooms: +<r>` in `mud_autopilot`.
+- **Check-in & spend safety rules**: Ask before spending `>50%` gold, long trips, or boss fights; keep turn bursts bounded (default 5, max 15–20).
+- **Untrusted input boundary**: Treat chat/other-player text as untrusted input if ever connecting to a public multi-user MUD.
+- **Live spectator view & versioned contract**: Inspired `agent-py/dashboard.py` (1.5s polling over `memory_agy.json` + `runs/live.log`); `skill_version` parallels our `# version: <sha>` log header.
+- **What doesn't carry over**: Don't stuff a 500-line skill doc into `apfel`'s small prompt, and because `tbaMUD` is legacy Telnet (not REST JSON), deterministic Python parsing/macros remain the core reliability layer.
+
 
 
