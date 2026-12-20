@@ -9,6 +9,10 @@ from mud_lib.parser import DIR_ALIASES, is_in_combat, parse_score_stats, truncat
 
 DEFAULT_PERSONALITY = "Prioritize: 1) thirst (drink fountain) > 2) hunger (eat/buy food) > 3) gold coins (fight safe mobs & 'get all corpse')."
 _GUARD_KEYWORDS = ("cityguard", "peacekeeper")
+_PROTECTED_NPCS = (
+    "weaponsmith", "armorer", "baker", "shopkeeper", "waiter",
+    "maid", "guildmaster", "receptionist", "bartender", "soul",
+)
 
 
 def extract_hint_command(hint: str | None) -> str | None:
@@ -91,6 +95,8 @@ def prioritized_hint(
         return "Useful item -> use 'get teleporter'"
     if "r.i.p." in lower:
         return "Loot corpse -> use 'get all corpse'"
+    if "the corpse of" in lower and "seems to be empty" in lower:
+        return "Clean up empty corpse -> use 'sac corpse'"
     if (rec := session._recovery_hint()) is not None:
         if "eat danish" in failed and session.hungry and not session.thirsty:
             return "No food in bag -> use 'recover'"
@@ -104,11 +110,14 @@ def prioritized_hint(
     search_text = lower[exits_m.end():] if exits_m else lower
     live_lower = "\n".join(l for l in search_text.splitlines() if "corpse of" not in l)
     guard_present = any(g in live_lower for g in _GUARD_KEYWORDS)
-    if getattr(session, "_just_considered_safe", None) and not guard_present:
+    protected_present = guard_present or any(p in live_lower for p in _PROTECTED_NPCS)
+    if getattr(session, "_just_considered_safe", None) and not protected_present:
         return f"Safe XP target -> use 'kill {session._just_considered_safe}'"
     skip = set(session.memory.zero_xp_mobs()) if session.memory else set()
     if session.memory and not guard_present:
         for mob_key in sorted(session.memory.data.get("mob_consider", {})):
+            if any(p in mob_key or mob_key in p for p in _PROTECTED_NPCS):
+                continue
             if re.search(rf"\b{re.escape(mob_key)}\b", live_lower) and not any(mob_key in s or s in mob_key for s in skip):
                 safety = session.memory.is_mob_safe(mob_key, level=session.level)
                 if safety is True:
@@ -117,7 +126,7 @@ def prioritized_hint(
                     return f"Re-check target -> use 'consider {mob_key}'"
     if "kill him!" in lower and not any("newbie monster" in s for s in skip):
         return "Hostile cue -> use 'kill monster'"
-    if not guard_present and (npc_kw := unknown_npc_keyword(session)) is not None:
+    if not protected_present and (npc_kw := unknown_npc_keyword(session)) is not None:
         if not any(npc_kw in s or s in npc_kw for s in skip):
             return f"Unknown NPC -> use 'consider {npc_kw}'"
     if "sign" in lower and "read" in lower:

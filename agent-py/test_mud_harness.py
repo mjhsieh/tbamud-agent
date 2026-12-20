@@ -550,6 +550,16 @@ class TestMudMcp(unittest.TestCase):
             s.last_output = "The cityguard slashes you.\n37H 100M 39V >"
             self.assertEqual(s._prioritized_hint([], None, {"hp": 37, "mv": 39}, []), "Guard aggro! Use 'flee'")
 
+    def test_protected_npcs_and_empty_corpse_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            s.memory.record_consider("weaponsmith", "Easy.", level=6)
+            s.last_output = "The Weapon Shop\n   Metal.\n[ Exits: s ]\nA weaponsmith is standing here."
+            self.assertEqual(s._prioritized_hint(["s"], None, {"hp": 68, "mv": 80}, []), "Explore exit -> use 's'")
+
+            s.last_output = "The corpse of the sewer rat seems to be empty.\n68H 100M 55V >"
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 68, "mv": 55}, []), "Clean up empty corpse -> use 'sac corpse'")
+
 
 if __name__ == "__main__":
     unittest.main()
