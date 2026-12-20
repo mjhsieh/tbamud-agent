@@ -11,7 +11,7 @@
 - [x] **Memory-consolidated skills (`goto <room>`, `recover`) & room-key disambiguation**: BFS `MemoryStore.find_path`, asymmetric exit pruning, `title | first_desc [exits]` keys, and `thirst > hunger > coins` preference (`GEMINI.md` + `mud_mcp.py`).
 - [x] **Gear compare & trade pattern**: Armor AC comparison via `remove`/`wear`/`score`, weapon comparison via `value <item>`, and `sell <item>` at Armory / Weapon Shop.
 
-## P0 — Next (Per `docs/reviews/review.md`)
+## P0 — Next (Per `docs/reviews/agy-opus-2026-12-17.md`)
 - [x] **Reorder `apfel_action_schema.json` (`thought` -> `command` -> `note`) + offline `apfel` eval set**: `eval_apfel.py` (`11/12` on `apfel`, `12/12` baseline).
 - [x] **Fix 5 harness bugs & add `unittest` replay tests**: Fixed XP regex (`one lousy`), canonical skip names, `COMBAT_MARKERS`/`FAILURE_MARKERS`, `recover` check, and `goto` pre-check (`test_mud_harness.py`).
 
