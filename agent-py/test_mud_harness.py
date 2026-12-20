@@ -137,20 +137,19 @@ class TestMudMcp(unittest.TestCase):
             s = self._make_session(tmp, [
                 "You go to sleep.",
                 "40H 100M 75V >",
-                "You awaken, and sit up.",
-                "You stand up.",
             ])
             s.last_output = "10H 100M 12V >"
             self.assertEqual(s._prioritized_hint([], None, parse_score_stats(s.last_output), []), "Low HP/stamina -> use 'recover'")
             s.recover()
-            self.assertEqual(s.client.sent, ["sleep", "wake", "stand"])
-            self.assertEqual(s.position, "standing")
-
-            s._sync_position_from_text("You go to sleep.")
+            self.assertEqual(s.client.sent, ["sleep"])
             self.assertEqual(s.position, "sleeping")
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 10, "mv": 12}, []), "Resting -> use 'wait'")
+
+            s.recover()
+            self.assertEqual(s.client.sent, ["sleep"])
             self.assertEqual(s._prioritized_hint([], None, {"hp": 45, "mv": 80}, []), "Recovered -> use 'wake'")
 
-            s._sync_position_from_text("You sit down and rest your tired bones.")
+            s._sync_position_from_text("You awaken, and sit up.")
             self.assertEqual(s.position, "resting")
             self.assertEqual(s._prioritized_hint([], None, {"hp": 45, "mv": 80}, []), "Recovered -> use 'stand'")
 

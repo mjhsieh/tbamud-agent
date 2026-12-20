@@ -226,7 +226,7 @@ class MudSession:
             self.position = "standing"
         elif any(m in lower for m in ("you awaken, and sit up", "you are already awake", "you sit down and rest", "you are resting", "you are sitting")):
             self.position = "resting"
-        elif "you go to sleep" in lower or "you are sleeping" in lower:
+        elif any(m in lower for m in ("you go to sleep", "you are sleeping", "already sleeping")):
             self.position = "sleeping"
 
     def _needs_rest(self, stats: dict | None = None) -> bool:
@@ -541,12 +541,12 @@ class MudSession:
             else:
                 actions_taken.append("hold torch")
         if not is_in_combat(self.last_output) and self._needs_rest():
-            self.act("sleep")
-            self.act("wait", debounce=2.5)
-            if self.position == "sleeping":
-                self.act("wake")
-            self.act("stand")
-            actions_taken.append("sleep -> wait -> wake -> stand")
+            if self.position != "sleeping":
+                self.act("sleep")
+                actions_taken.append("sleep")
+            else:
+                self.act("wait", debounce=4.0)
+                actions_taken.append("wait")
         if not actions_taken:
             if self.thirsty or self.hungry:
                 return self._format_turn_result("Recovery skipped: target location unmapped or unreachable.")
