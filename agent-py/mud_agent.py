@@ -26,7 +26,7 @@ from mud_mcp import (  # noqa: E402
     ask_openai,
 )
 
-DEFAULT_GOAL = "hunt safe mobs for XP, collect gold coins, solve thirst > hunger"
+DEFAULT_GOAL = "explore and battle safe monsters for XP, collect gold coins, solve thirst > hunger"
 
 
 def main() -> None:
@@ -44,7 +44,7 @@ def main() -> None:
     parser.add_argument("--apfel-cli", action="store_true", help="Use local apfel CLI (--schema) instead of --api-url")
     parser.add_argument("--goal", default=DEFAULT_GOAL, help="High-level goal passed to the model")
     parser.add_argument("--memory", default="", help="Path to JSON memory file")
-    parser.add_argument("--memory-ttl", type=float, default=24.0, help="Expire rooms/notes older than N hours (0 to disable)")
+    parser.add_argument("--memory-ttl", type=float, default=0.0, help="Expire rooms/notes older than N hours (0 to disable)")
     parser.add_argument("--runs-dir", default="", help="Directory for episode summary JSONL logs")
     parser.add_argument("--policy", choices=["llm", "random", "script"], default="llm", help="Action policy: llm, random, or script")
     parser.add_argument("--actions", default="", help="Semicolon-separated commands for --policy script")
@@ -113,7 +113,7 @@ def main() -> None:
                 command = rng.choice(exits or ["n", "s", "e", "w", "look", "score"])
                 thought = "(random policy)"
             else:
-                prompt = session._build_apfel_prompt(args.goal, recent)
+                prompt = session._build_apfel_prompt(args.goal, recent, sanitize=args.apfel_cli)
                 llm_calls += 1
                 try:
                     if args.apfel_cli:
