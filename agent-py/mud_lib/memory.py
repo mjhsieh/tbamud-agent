@@ -86,8 +86,10 @@ class MemoryStore:
                 loaded = json.loads(candidate.read_text(encoding="utf-8"))
                 if isinstance(loaded, dict):
                     self.data.update({k: loaded[k] for k in self.data if k in loaded})
-                    if any(info.get("exits") and not k.endswith("]") for k, info in self.data["rooms"].items()):
-                        self.data["rooms"] = {}
+                    self.data["rooms"] = {
+                        k: info for k, info in self.data["rooms"].items()
+                        if isinstance(info, dict) and (not info.get("exits") or k.endswith("]"))
+                    }
                     self._normalize_and_prune()
                     break
             except (OSError, json.JSONDecodeError):

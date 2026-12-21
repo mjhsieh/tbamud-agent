@@ -19,7 +19,7 @@ Single active TODO list. Completed milestones are collapsed at the bottom.
 ### 3. Harness & Code Hygiene
 - [ ] **Structural mob/object classification (`agy-opus-2026-12-19.md` #5)**: Inspect tbaMUD's ANSI codes in `src/act.informative.c` (`color` is already `on`) and classify NPCs vs. floor objects before stripping ANSI.
 - [ ] **Pin tbaMUD commit/tag in `server/Dockerfile`** (`agy-opus-2026-12-19.md` #1 — currently `git clone --depth 1` unpinned `HEAD`).
-- [ ] **Tighten `MemoryStore` migration rule** (`agy-opus-2026-12-19.md` #2 — currently wipes *all* rooms if a single key has exits without ending in `]`).
+- [x] **Tighten `MemoryStore` migration rule** (`agy-opus-2026-12-19.md` #2 — drops only malformed room keys without `]` instead of wiping all rooms).
 - [ ] **Add replay tests** (`opencode-deepseek-2026-12-17.md` #10 — `login_tbamud`, `read_turn` debounce loop, multi-step `goto`/door failure).
 - [x] **State-populating kickoff** (from `mudplayersolo`): `_kickoff_state()` runs `score` + `inventory` on `mud_connect` to populate `level`/`max_hp`/`max_mv`/`position`/`food_status`/`water_status` while preserving the opening room description.
 - [x] **Per-step `gameplay.jsonl` trace** (from `mudplayersolo`): `MudSession.log_gameplay_step()` appends structured `{ts, version, step, goal, room, room_after, hint, cmd, thought, hp, mv, output}` JSONL to `runs/gameplay.jsonl` on every autopilot turn.

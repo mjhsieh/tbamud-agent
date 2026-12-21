@@ -389,6 +389,20 @@ class TestMudMcp(unittest.TestCase):
             recovered = MemoryStore(p)
             self.assertIn("The Bakery [e]", recovered.data["rooms"])
 
+    def test_memory_store_drops_only_malformed_room_keys(self) -> None:
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp) / "mem.json"
+            p.write_text(json.dumps({
+                "rooms": {
+                    "Valid Room [n,s]": {"exits": ["n", "s"], "neighbors": {}, "failed": []},
+                    "Legacy Bad Key": {"exits": ["n"], "neighbors": {}, "failed": []},
+                }
+            }), encoding="utf-8")
+            m = MemoryStore(p)
+            self.assertIn("Valid Room [n,s]", m.data["rooms"])
+            self.assertNotIn("Legacy Bad Key", m.data["rooms"])
+
     def test_recover_skips_buy_and_drink_when_goto_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp, ["It is empty.", "You don't seem to have a danish."])
