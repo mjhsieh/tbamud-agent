@@ -7,8 +7,8 @@ Single active TODO list. Completed milestones are collapsed at the bottom.
 ### 1. Hierarchical World Knowledge (3-tier RAG)
 - [x] **Tier 0 — Zone cards**: Compact `zone_cards` (`DEFAULT_ZONE_CARDS`, `upsert_zone_card`, `find_zone_card`, `format_zone_card`) in `mud_lib/memory.py`, surfaced in `mud_map` and as a single `ZONE:` line in `mud_lib/policy.py`.
 - [x] **Tier 1 — Room graph**: Deterministic BFS `goto` and `EXITS:` retrieval backed by `agent-py/memory_agy.json` (`ttl_hours=0.0`, atomic saves).
-- [ ] **Tier 2 — Entity / sign / NPC snippets**: Record `read sign`/board text and NPC trigger facts keyed by room/keyword; inject *only* the matching 1–2 lines into `policy.py` prompts.
-- [ ] **World digest export**: Script to generate a readable Markdown guide from `memory_agy.json` + zone cards (for demo/storytelling, outside `apfel`'s prompt).
+- [x] **Tier 2 — Entity / sign / NPC snippets**: `record_snippet()` / `get_snippets()` in `mud_lib/memory.py`, auto-recorded on `read <target>` in `mud_mcp.py`, injected as max 2 `FACTS:` lines in `mud_lib/policy.py`.
+- [x] **World digest export**: `agent-py/export_world_digest.py` generates a Markdown world guide from `memory_agy.json` + zone cards (outside `apfel`'s prompt).
 
 ### 2. Inventory, Vendor & NPC Rules
 - [x] **Protected item whitelist**: `PROTECTED_ITEMS` + `is_protected_item()` in `mud_lib/policy.py` (`teleporter`, `canteen`, `danish`, `potato`, `torch`, `lantern`).

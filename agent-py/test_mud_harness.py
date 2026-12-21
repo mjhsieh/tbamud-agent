@@ -686,6 +686,26 @@ class TestMudMcp(unittest.TestCase):
             self.assertIn("HINT adherence: 1/1 (100%)", out)
             self.assertFalse(s.override_queue.exists())
 
+    def test_tier2_snippets_and_world_digest_export(self) -> None:
+        from export_world_digest import render_world_digest
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, ["Welcome to the Guild of Swordsmen."])
+            s.act("read sign")
+            snips = s.memory.get_snippets(s.current_room, "", limit=2)
+            self.assertEqual(len(snips), 1)
+            self.assertIn("Welcome to the Guild of Swordsmen.", snips[0])
+
+            s.memory.record_snippet("cityguard", "Guards assist citizens in Midgaard.")
+            s.last_output = "Main St\n   Road.\n[ Exits: e ]\nA cityguard stands here."
+            prompt = s._build_apfel_prompt("explore", [])
+            self.assertIn("FACTS:", prompt)
+            self.assertIn("Guards assist citizens", prompt)
+
+            md = render_world_digest(s.memory)
+            self.assertIn("# World Digest", md)
+            self.assertIn("## Tier 2 Snippets", md)
+
 
 if __name__ == "__main__":
     unittest.main()

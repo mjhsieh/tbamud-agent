@@ -77,6 +77,7 @@ class MemoryStore:
             "mob_yield": {},
             "zones": [],
             "zone_cards": {},
+            "snippets": {},
         }
         bak_path = path.with_name(path.name + ".bak")
         for candidate in (path, bak_path):
@@ -96,6 +97,8 @@ class MemoryStore:
                 continue
         if not isinstance(self.data.get("zone_cards"), dict):
             self.data["zone_cards"] = {}
+        if not isinstance(self.data.get("snippets"), dict):
+            self.data["snippets"] = {}
         for zid, card in DEFAULT_ZONE_CARDS.items():
             self.data["zone_cards"].setdefault(zid, dict(card))
 
@@ -417,3 +420,41 @@ class MemoryStore:
         if card.get("hazards"):
             parts.append("Hazards: " + "; ".join(card["hazards"]))
         return " | ".join(parts)
+
+    def record_snippet(self, key: str | None, text: str, max_per_key: int = 5) -> None:
+        if not key:
+            return
+        cleaned = " ".join(text.split()).strip()
+        if not cleaned:
+            return
+        if len(cleaned) > 180:
+            cleaned = cleaned[:177] + "..."
+        bucket = self.data.setdefault("snippets", {}).setdefault(key, [])
+        if cleaned not in bucket:
+            bucket.append(cleaned)
+            if len(bucket) > max_per_key:
+                del bucket[:-max_per_key]
+
+    def get_snippets(self, room: str | None = None, text: str = "", limit: int = 2) -> list[str]:
+        snippets = self.data.get("snippets", {})
+        if not isinstance(snippets, dict) or limit <= 0:
+            return []
+        hits: list[str] = []
+        if room and room in snippets:
+            for item in reversed(snippets[room]):
+                if item not in hits:
+                    hits.append(item)
+                if len(hits) >= limit:
+                    return hits
+        low = text.lower()
+        if low:
+            for key, items in snippets.items():
+                if key == room or len(key) < 3:
+                    continue
+                if key.lower() in low:
+                    for item in reversed(items):
+                        if item not in hits:
+                            hits.append(item)
+                        if len(hits) >= limit:
+                            return hits
+        return hits

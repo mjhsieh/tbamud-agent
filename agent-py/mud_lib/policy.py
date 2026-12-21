@@ -218,6 +218,10 @@ def build_apfel_prompt(
         if hazards:
             zline += f" | Hazards: {hazards}"
         lines.append(zline)
+    if hasattr(session.memory, "get_snippets"):
+        snips = session.memory.get_snippets(session.current_room, session.last_output, limit=2)
+        if snips:
+            lines.append("FACTS: " + " ; ".join(snips))
     if (session.thirsty or session.hungry) and session._recovery_blocked():
         lines.append("NEEDS_NOTE: Food/water not in bag and Bakery/fountain not mapped yet; explore to find them.")
     if (single_hint := prioritized_hint(session, unexplored, hint, stats, failed)) is not None:

@@ -478,6 +478,8 @@ class MudSession:
             self._just_considered_safe = None
         if (zones := parse_zones(out)):
             self.memory.update_zones(zones)
+        if cmd_lower.startswith("read ") and self.current_room and out and not any(err in out for err in FAILURE_MARKERS):
+            self.memory.record_snippet(self.current_room, f"{cmd}: {truncate(out, 160)}")
 
         xp_m = re.search(
             r"^(?:The\s+)?(.+?)\s+is dead!\s+R\.I\.P\.\s+You receive (\d+|one lousy|no) experience points?\.",
