@@ -39,9 +39,35 @@ def extract_hint_command(hint: str | None) -> str | None:
     return m.group(1) if m else None
 
 
+_LEADING_ANSI_SEQ_RE = re.compile(r"^\s*((?:\x1b\[[0-9;]+m)+)")
+_ANSI_MOB_CODES = {"33", "93"}    # yellow (tbaMUD CCYEL, act.informative.c:408)
+_ANSI_OBJ_CODES = {"32", "92"}    # green  (tbaMUD CCGRN, act.informative.c:103,211)
+_ANSI_STRIP_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
+def classify_entity_line_ansi(raw_line: str) -> str | None:
+    """Classify a room entity line via its leading ANSI SGR color code ('mob', 'object', or None)."""
+    m = _LEADING_ANSI_SEQ_RE.match(raw_line)
+    if not m:
+        return None
+    last_cls: str | None = None
+    for sgr in re.findall(r"\x1b\[([0-9;]+)m", m.group(1)):
+        codes = set(sgr.split(";"))
+        if codes & _ANSI_MOB_CODES:
+            last_cls = "mob"
+        elif codes & _ANSI_OBJ_CODES:
+            last_cls = "object"
+        elif codes == {"0"}:
+            last_cls = None
+    return last_cls
+
+
 def unknown_npc_keyword(session) -> str | None:
     """Extract a target keyword for the first un-considered NPC line in session.last_output."""
-    m = re.search(r"\[\s*Exits:[^\]]*\]", session.last_output)
+    raw_source = getattr(session, "last_raw_output", "") or ""
+    use_raw = bool(raw_source) and bool(re.search(r"\[\s*Exits:[^\]]*\]", _ANSI_STRIP_RE.sub("", raw_source)))
+    source = raw_source if use_raw else session.last_output
+    m = re.search(r"\[\s*Exits:[^\]]*\]", source)
     if not m:
         return None
     skip_words = (
@@ -55,14 +81,20 @@ def unknown_npc_keyword(session) -> str | None:
     )
     mob_verbs = r"\s+(?:is here|stands here|sits here|is scuttling|is sneaking|is wandering|is roaming|is sniffing|is looking|is waiting)\b"
     considered = session.memory.data.get("mob_consider", {}) if session.memory else {}
-    for line in session.last_output[m.end():].splitlines():
-        s = line.strip()
+    for raw_line in source[m.end():].splitlines():
+        ansi_cls = classify_entity_line_ansi(raw_line) if use_raw else None
+        if ansi_cls == "object":
+            continue
+        s = _ANSI_STRIP_RE.sub("", raw_line).strip()
         low = s.lower()
-        if not s or re.match(r"^\d+H\s+\d+M\s+\d+V\b", s) or any(w in low for w in skip_words):
+        if not s or re.match(r"^\d+H\s+\d+M\s+\d+V\b", s):
             continue
-        if not re.search(mob_verbs, low):
+        if ansi_cls != "mob":
+            if any(w in low for w in skip_words) or not re.search(mob_verbs, low):
+                continue
+        elif "corpse" in low:
             continue
-        subj = re.split(r"\s+(?:is|stands|sits|lies|watches|looks)\b", low, maxsplit=1)[0]
+        subj = re.split(r"\s+(?:is|stands|sits|lies|watches|looks|patrols|wanders|waits)\b", low, maxsplit=1)[0]
         words = re.findall(r"[a-z]{3,}", subj)
         if not words:
             continue

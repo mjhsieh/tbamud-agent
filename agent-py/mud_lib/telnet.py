@@ -61,6 +61,7 @@ class TelnetClient:
         self.sock = socket.create_connection((host, port), timeout=5)
         self.sock.setblocking(False)
         self.closed = False
+        self.last_raw = ""
         self.iac_state = {"in_sb": False, "sb_iac": False, "pending_iac": False, "iac_skip": 0}
 
     def close(self):
@@ -113,9 +114,9 @@ class TelnetClient:
                 break
             time.sleep(0.05)
 
-        text = b"".join(chunks).decode("utf-8", errors="replace")
-        text = ANSI_RE.sub("", text)
-        return text.replace("\r\n", "\n").replace("\r", "")
+        raw_text = b"".join(chunks).decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "")
+        self.last_raw = raw_text
+        return ANSI_RE.sub("", raw_text)
 
 
 def login_tbamud(client: TelnetClient, name: str, password: str, char_class: str, log_fn=print) -> str:

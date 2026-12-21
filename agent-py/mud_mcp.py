@@ -201,6 +201,7 @@ class MudSession:
         self.char_name: str = ""
         self.last_command: str = ""
         self.last_output: str = ""
+        self.last_raw_output: str = ""
         self._just_considered_safe: str | None = None
         self.hungry: bool = False
         self.thirsty: bool = False
@@ -386,6 +387,7 @@ class MudSession:
                 opening = self.client.read_turn(debounce=0.45, max_wait=3.5).strip()
             self.log_live(f"[OPENING]\n{opening}")
             self.last_output = opening
+            self.last_raw_output = getattr(self.client, "last_raw", opening)
             self._sync_needs_from_text(opening)
             self._sync_position_from_text(opening)
             self._sync_light_from_text(opening)
@@ -437,6 +439,7 @@ class MudSession:
             raise RuntimeError(f"Connection lost ({exc}). Call mud_connect to reconnect.") from exc
         self.log_live(f"[SERVER]\n{out}")
         self.last_output = out
+        self.last_raw_output = getattr(self.client, "last_raw", out)
         self._sync_needs_from_text(out)
         self._sync_position_from_text(out)
         self._sync_light_from_text(out)

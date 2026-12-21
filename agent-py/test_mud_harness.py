@@ -706,6 +706,30 @@ class TestMudMcp(unittest.TestCase):
             self.assertIn("# World Digest", md)
             self.assertIn("## Tier 2 Snippets", md)
 
+    def test_ansi_structural_mob_object_classification(self) -> None:
+        from mud_lib.policy import classify_entity_line_ansi
+
+        self.assertEqual(classify_entity_line_ansi("\x1b[32mA glowing widget is here.\x1b[0m"), "object")
+        self.assertEqual(classify_entity_line_ansi("\x1b[1;33mA sneaky kobold patrols.\x1b[0m"), "mob")
+        self.assertEqual(classify_entity_line_ansi("\x1b[0m\x1b[33mA goblin lurks here.\x1b[0m"), "mob")
+        self.assertIsNone(classify_entity_line_ansi("A plain line."))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            s.last_raw_output = (
+                "Cavern\n   Dark.\n[ Exits: n ]\n"
+                "\x1b[32mA strange glowing widget is here.\x1b[0m\n"
+                "\x1b[33mA sneaky kobold patrols the hall.\x1b[0m\n"
+                "68H 100M 80V >"
+            )
+            s.last_output = (
+                "Cavern\n   Dark.\n[ Exits: n ]\n"
+                "A strange glowing widget is here.\n"
+                "A sneaky kobold patrols the hall.\n"
+                "68H 100M 80V >"
+            )
+            self.assertEqual(s._unknown_npc_keyword(), "kobold")
+
 
 if __name__ == "__main__":
     unittest.main()
