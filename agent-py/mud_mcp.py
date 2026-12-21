@@ -213,9 +213,9 @@ class MudSession:
         self.light_out: bool = False
         self.personality: str = DEFAULT_PERSONALITY
         self._recover_thirst_failed: bool = False
-        self._recover_thirst_failed_at: tuple[str | None, bool] | None = None
+        self._recover_thirst_cooldown: int = 0
         self._recover_hunger_failed: bool = False
-        self._recover_hunger_failed_at: tuple[str | None, bool] | None = None
+        self._recover_hunger_cooldown: int = 0
         self.food_status: str = "unknown"
         self.water_status: str = "unknown"
         self.bag_full: bool = False
@@ -444,6 +444,10 @@ class MudSession:
         self.log_live(f"[SERVER]\n{out}")
         self.last_output = out
         self.last_raw_output = getattr(self.client, "last_raw", out)
+        if self._recover_thirst_cooldown > 0:
+            self._recover_thirst_cooldown -= 1
+        if self._recover_hunger_cooldown > 0:
+            self._recover_hunger_cooldown -= 1
         self._sync_needs_from_text(out)
         self._sync_position_from_text(out)
         self._sync_light_from_text(out)
@@ -572,10 +576,10 @@ class MudSession:
                     self.act("fill canteen fountain")
                     actions_taken.append("drink fountain + fill canteen")
             self._recover_thirst_failed = self.thirsty
-            self._recover_thirst_failed_at = (self.current_room, self._has_mapped_room("temple square")) if self.thirsty else None
+            self._recover_thirst_cooldown = 12 if (self.thirsty and self._has_mapped_room("temple square")) else 0
         else:
             self._recover_thirst_failed = False
-            self._recover_thirst_failed_at = None
+            self._recover_thirst_cooldown = 0
 
         if self.hungry:
             need_bakery = self.food_status == "none"
@@ -592,10 +596,10 @@ class MudSession:
                     self.act("eat danish")
                     actions_taken.append("bakery -> buy 2 danish -> eat danish")
             self._recover_hunger_failed = self.hungry
-            self._recover_hunger_failed_at = (self.current_room, self._has_mapped_room("bakery")) if self.hungry else None
+            self._recover_hunger_cooldown = 12 if (self.hungry and self._has_mapped_room("bakery")) else 0
         else:
             self._recover_hunger_failed = False
-            self._recover_hunger_failed_at = None
+            self._recover_hunger_cooldown = 0
 
         if self.light_out:
             self.act("hold torch")
@@ -629,16 +633,10 @@ class MudSession:
 
     def _recovery_blocked(self) -> bool:
         if self.thirsty and self._recover_thirst_failed:
-            had_temple = self._has_mapped_room("temple square")
-            if not had_temple:
-                return True
-            if self._recover_thirst_failed_at == (self.current_room, True):
+            if not self._has_mapped_room("temple square") or self._recover_thirst_cooldown > 0:
                 return True
         if self.hungry and self._recover_hunger_failed and self.food_status == "none":
-            had_bakery = self._has_mapped_room("bakery")
-            if not had_bakery:
-                return True
-            if self._recover_hunger_failed_at == (self.current_room, True):
+            if not self._has_mapped_room("bakery") or self._recover_hunger_cooldown > 0:
                 return True
         return False
 
