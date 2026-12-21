@@ -24,7 +24,7 @@ Single active TODO list. Completed milestones are collapsed at the bottom.
 - [x] **State-populating kickoff** (from `mudplayersolo`): `_kickoff_state()` runs `score` + `inventory` on `mud_connect` to populate `level`/`max_hp`/`max_mv`/`position`/`food_status`/`water_status` while preserving the opening room description.
 - [x] **Per-step `gameplay.jsonl` trace** (from `mudplayersolo`): `MudSession.log_gameplay_step()` appends structured `{ts, version, step, goal, room, room_after, hint, cmd, thought, hp, mv, output}` JSONL to `runs/gameplay.jsonl` on every autopilot turn.
 - [x] **Webapp `live.log` manual override** (replaces TTY override): Input bar under `live.log` in `agent-py/dashboard.py` posts to `POST /api/override` → `runs/override.queue`, popped FIFO by `MudSession.autopilot()` before hints/LLM.
-- [ ] **Consolidate docs layout** (`docs/README.md` — add open/fixed status per finding inside `docs/reviews/`; migrate flat docs to `docs/decisions/`).
+- [x] **Consolidate docs layout** (`docs/README.md` — migrated `decisions.md` to `docs/decisions/0001..0003` and added `docs/reviews/README.md` status tracker).
 
 ### 4. Gameplay
 - [ ] Explore Level 6+ zones (`Miden'Nir` `4-10`, `River Island Of Minos` `4-25`, or deeper into `Haon Dor` / `The Great Chain Of Naris`).
