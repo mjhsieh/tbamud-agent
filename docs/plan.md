@@ -4,9 +4,6 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 
 ## Open
 
-### Economy & Banking
-- [ ] **ATM banking & upgrade reflex**: Track `bank_gold` (from `balance`/`deposit`/`withdraw`) in `MemoryStore`; when `gold >= 200` in an ATM room (`automatic teller machine`), hint `deposit <gold - 100>` to protect coins on death while keeping pocket cash, and support `withdraw` when `gold + bank_gold` reaches a target gear upgrade (e.g. `A long sword` `791g`).
-
 ### Gameplay
 - [ ] Explore Level 6+ zones (`Miden'Nir` `4-10`, `River Island Of Minos` `4-25`, or deeper into `Haon Dor` / `The Great Chain Of Naris`):
   - [x] **Zone coverage & mapping**: Reached `Haon-Dor` and `Miden'Nir` (`+60` new rooms, `343 → 403`) with `zone_cards` updated.
@@ -39,6 +36,7 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 - [x] **First-encounter `look <npc>` + LLM role classification**: `Inspect NPC -> use 'look <npc>'` runs once on safe/unclassified NPCs, `classify_npc_role_apfel()` (`apfel_npc_role_schema.json`) classifies `monster`/`peaceful`/`vendor`/`guard` + alignment, and `MemoryStore` caches it so `peaceful`/`vendor`/`guard` NPCs are skipped without hardcoding names.
 - [x] **Unlearned `kick` guard**: `MudSession.has_kick` disables `kick` hints on `"You have no idea how."` (switching to `wait` in combat) until `practice` succeeds.
 - [x] **Hard critical-HP `flee` guardrail & zone-level retreat hint**: `mud_agent.py` and `mud_mcp.py` (`hint_only=False`) enforce `flee` directly without invoking the LLM when `HINT` says `flee`, and `policy.py` emits a back-out/`recall` hint when entering a `zone_cards` zone above `level + 2`.
+- [x] **ATM banking & upgrade reflex**: Tracks `gold` and persisted `bank_gold` across `score`/`deposit`/`withdraw`/`balance`, hints `deposit <gold - 100>` when `gold >= 200` at an ATM, and hints `withdraw` → `buy long sword` once `gold + bank_gold >= 821` (791g + 30g reserve).
 - [x] **Tighten `MemoryStore` migration rule** (`agy-opus-2026-12-19.md` #2 — drops only malformed room keys without `]` instead of wiping all rooms).
 - [x] **State-populating kickoff** (from `mudplayersolo`): `_kickoff_state()` runs `score` + `inventory` on `mud_connect` to populate `level`/`max_hp`/`max_mv`/`position`/`food_status`/`water_status` while preserving the opening room description.
 - [x] **Per-step `gameplay.jsonl` trace** (from `mudplayersolo`): `MudSession.log_gameplay_step()` appends structured `{ts, version, step, goal, room, room_after, hint, cmd, thought, hp, mv, output}` JSONL to `runs/gameplay.jsonl` on every autopilot turn.

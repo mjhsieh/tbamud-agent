@@ -1178,6 +1178,42 @@ class TestMudMcp(unittest.TestCase):
                 "Zone Chessboard (15-25) too high for L1 -> back out via 'w'",
             )
 
+    def test_atm_banking_and_weapon_upgrade_reflex(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "You deposit 450 coins.",
+                "You withdraw 721 coins.",
+                "The weaponsmith tells you, 'That costs just 791 coins.'\nYou now have a long sword.",
+            ])
+            s.gold = 550
+            s.last_output = "The Temple Of Midgaard\n   Marble.\n[ Exits: n s ]\nAn automatic teller machine has been installed in the wall here."
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Bank excess gold -> use 'deposit 450'")
+            s.act("deposit 450")
+            self.assertEqual(s.bank_gold, 450)
+            self.assertEqual(s.gold, 100)
+            self.assertEqual(s.memory.data["bank_gold"], 450)
+
+            # Once gold + bank_gold >= 821 (791 + 30 reserve), ATM hints withdraw
+            s.gold = 400
+            s.bank_gold = 450
+            s.last_output = "The Temple Of Midgaard\n   Marble.\n[ Exits: n s ]\nAn automatic teller machine has been installed in the wall here."
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Upgrade ready (850g) -> use 'withdraw 421'")
+            s.gold = 100
+            s.bank_gold = 750
+            s.act("withdraw 721")
+            self.assertEqual(s.gold, 821)
+            self.assertEqual(s.bank_gold, 29)
+            self.assertTrue(s._upgrade_withdraw_active)
+            # Does not re-deposit withdrawn upgrade gold at ATM
+            self.assertIsNone(s._prioritized_hint([], None, {}, []))
+
+            # At Weapon Shop with >= 821g, hints buying long sword
+            s.last_output = "The Weapon Shop\n   Swords.\n[ Exits: s ]\nA weaponsmith is standing here."
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Upgrade weapon -> use 'buy long sword'")
+            s.act("buy long sword")
+            self.assertTrue(s.has_long_sword)
+            self.assertFalse(s._upgrade_withdraw_active)
+
 
 if __name__ == "__main__":
     unittest.main()

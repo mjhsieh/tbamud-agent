@@ -235,6 +235,10 @@ class MudSession:
         self.bag_full: bool = False
         self.practice_pending: bool = False
         self.has_kick: bool = True
+        self.gold: int = 0
+        self.bank_gold: int = 0
+        self.has_long_sword: bool = False
+        self._upgrade_withdraw_active: bool = False
 
     def _sync_light_from_text(self, text: str) -> None:
         lower = text.lower()
@@ -407,6 +411,7 @@ class MudSession:
 
         mem_path = memory_path or (HERE / f"memory_{name.lower()}.json")
         self.memory = MemoryStore(mem_path, ttl_hours=memory_ttl)
+        self.bank_gold = int(self.memory.data.get("bank_gold", 0))
         self.char_name = name
         self.log_live(f"=== CONNECTING {name} -> {host}:{port} ===")
         self.client = TelnetClient(host, port)
@@ -511,10 +516,39 @@ class MudSession:
                     self.max_hp = parsed["max_hp"]
                 if "max_mv" in parsed:
                     self.max_mv = parsed["max_mv"]
+                if "gold" in parsed:
+                    self.gold = parsed["gold"]
         if "You are using:" in out:
             self.memory.data["latest_equipment"] = truncate(out)
+            if "long sword" in low_out:
+                self.has_long_sword = True
         if "You are carrying:" in out:
             self.memory.data["latest_inventory"] = truncate(out)
+            if "long sword" in low_out:
+                self.has_long_sword = True
+        if (dep_m := re.search(r"you deposit (\d+) coins\.", low_out)):
+            amt = int(dep_m.group(1))
+            self.bank_gold += amt
+            self.gold = max(0, self.gold - amt)
+            self.memory.data["bank_gold"] = self.bank_gold
+        elif (wd_m := re.search(r"you withdraw (\d+) coins\.", low_out)):
+            amt = int(wd_m.group(1))
+            self.bank_gold = max(0, self.bank_gold - amt)
+            self.gold += amt
+            self.memory.data["bank_gold"] = self.bank_gold
+            self._upgrade_withdraw_active = True
+        elif "currently have no money deposited" in low_out:
+            self.bank_gold = 0
+            self.memory.data["bank_gold"] = 0
+        elif (bal_m := re.search(r"(?:balance is|have)\s+(\d+)\s+coins?\s+(?:deposited|in the bank)", low_out)):
+            self.bank_gold = int(bal_m.group(1))
+            self.memory.data["bank_gold"] = self.bank_gold
+        if "you now have a long sword" in low_out or (cmd_lower == "wield sword" and "you wield" in low_out):
+            self.has_long_sword = True
+            self._upgrade_withdraw_active = False
+        if "you are dead!" in low_out:
+            self.gold = 0
+            self._upgrade_withdraw_active = False
 
         if cmd_lower.startswith("consider ") and " " in cmd_lower:
             target = cmd_lower.split(None, 1)[1].strip()

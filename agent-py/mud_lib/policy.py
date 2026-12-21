@@ -191,6 +191,18 @@ def prioritized_hint(
         return "Clean up empty corpse -> use 'sac corpse'"
     if getattr(session, "practice_pending", False) and "guildmaster" in lower:
         return "Leveled up! -> use 'practice'"
+    gold = int(getattr(session, "gold", 0) or stats.get("gold", 0) or 0)
+    bank_gold = int(getattr(session, "bank_gold", 0) or 0)
+    has_long_sword = bool(getattr(session, "has_long_sword", False))
+    if "automatic teller machine" in lower and not in_combat:
+        if not has_long_sword and bank_gold > 0 and gold < 821 and (gold + bank_gold) >= 821 and not getattr(session, "_upgrade_withdraw_active", False):
+            need_amt = 821 - gold
+            return f"Upgrade ready ({gold + bank_gold}g) -> use 'withdraw {need_amt}'"
+        if gold >= 200 and not getattr(session, "_upgrade_withdraw_active", False):
+            return f"Bank excess gold -> use 'deposit {gold - 100}'"
+    if "weaponsmith" in lower and not in_combat and not has_long_sword:
+        if gold >= 821 and "buy long sword" not in failed:
+            return "Upgrade weapon -> use 'buy long sword'"
     if getattr(session, "bag_full", False) and not in_combat:
         if any(v in lower for v in ("weaponsmith", "armorer", "shopkeeper")):
             return "Bag full at shop -> use 'inventory'"
