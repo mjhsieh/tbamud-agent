@@ -161,14 +161,14 @@ HTML_PAGE = r"""<!doctype html>
   }
   .tab-btns { display: flex; gap: 6px; }
   .tab-btn.active { border-color: var(--accent); color: var(--accent); }
-  #log-view, #mobs-view, #score-view {
+  #log-view, #mobs-view, #score-view, #eq-view, #inv-view {
     flex: 1;
     overflow: auto;
     padding: 10px 12px;
     font-size: 11.5px;
     line-height: 1.45;
   }
-  #mobs-view, #score-view { display: none; }
+  #mobs-view, #score-view, #eq-view, #inv-view { display: none; }
   .log-line { white-space: pre-wrap; word-break: break-word; }
   .log-apfel { color: var(--accent); }
   .log-cmd { color: var(--green); }
@@ -227,6 +227,8 @@ HTML_PAGE = r"""<!doctype html>
         <button class="tab-btn active" data-tab="log">live.log</button>
         <button class="tab-btn" data-tab="mobs">Monsters</button>
         <button class="tab-btn" data-tab="score">Score</button>
+        <button class="tab-btn" data-tab="eq">Equipment</button>
+        <button class="tab-btn" data-tab="inv">Inventory</button>
       </div>
       <label style="font-size:11px;color:var(--muted);cursor:pointer;">
         <input type="checkbox" id="chk-autoscroll" checked> Auto-scroll
@@ -239,6 +241,8 @@ HTML_PAGE = r"""<!doctype html>
     </form>
     <div id="mobs-view"></div>
     <div id="score-view"></div>
+    <div id="eq-view"></div>
+    <div id="inv-view"></div>
   </section>
 </main>
 <script>
@@ -451,6 +455,14 @@ function renderScore(s) {
   document.getElementById('score-view').innerHTML = `<pre class="score-box">${(s.score || 'No score yet.').replace(/</g,'&lt;')}</pre>`;
 }
 
+function renderEquipment(s) {
+  document.getElementById('eq-view').innerHTML = `<pre class="score-box">${(s.equipment || 'No equipment snapshot yet. Run eq in-game.').replace(/</g,'&lt;')}</pre>`;
+}
+
+function renderInventory(s) {
+  document.getElementById('inv-view').innerHTML = `<pre class="score-box">${(s.inventory || 'No inventory snapshot yet.').replace(/</g,'&lt;')}</pre>`;
+}
+
 async function poll() {
   try {
     const res = await fetch('/api/state');
@@ -467,6 +479,8 @@ async function poll() {
     renderLog(state.log_lines);
     renderMobs(state);
     renderScore(state);
+    renderEquipment(state);
+    renderInventory(state);
     if (selectedKey) showInspector(selectedKey);
     drawMap();
   } catch (err) {
@@ -528,6 +542,8 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     document.getElementById('override-form').style.display = tab === 'log' ? 'flex' : 'none';
     document.getElementById('mobs-view').style.display = tab === 'mobs' ? 'block' : 'none';
     document.getElementById('score-view').style.display = tab === 'score' ? 'block' : 'none';
+    document.getElementById('eq-view').style.display = tab === 'eq' ? 'block' : 'none';
+    document.getElementById('inv-view').style.display = tab === 'inv' ? 'block' : 'none';
   };
 });
 
@@ -591,6 +607,22 @@ def _infer_current_room(rooms: dict[str, Any], log_lines: list[str]) -> str | No
     return max(rooms.items(), key=lambda kv: float(kv[1].get("updated_at", 0.0)))[0]
 
 
+def _infer_latest_block(log_lines: list[str], header: str) -> str:
+    """Scan live.log backwards for the most recent server block containing `header`."""
+    for idx in range(len(log_lines) - 1, -1, -1):
+        if header not in log_lines[idx]:
+            continue
+        start = idx
+        while start > 0 and not re.match(r"^\[\d{2}:\d{2}:\d{2}\]\s+\[SERVER\]", log_lines[start]):
+            start -= 1
+        end = idx + 1
+        while end < len(log_lines) and not re.match(r"^\[\d{2}:\d{2}:\d{2}\]\s+\[(?:APFEL|CMD|===|WAIT)", log_lines[end]):
+            end += 1
+        cleaned = [re.sub(r"^\[\d{2}:\d{2}:\d{2}\]\s*(?:\[SERVER\]\s*)?", "", l) for l in log_lines[start:end]]
+        return "\n".join(l for l in cleaned if l or cleaned.index(l) > 0).strip()
+    return ""
+
+
 def load_dashboard_state(memory_path: pathlib.Path, log_path: pathlib.Path) -> dict[str, Any]:
     data: dict[str, Any] = {}
     if memory_path.exists():
@@ -607,6 +639,8 @@ def load_dashboard_state(memory_path: pathlib.Path, log_path: pathlib.Path) -> d
         "current_room": current_room,
         "rooms": rooms,
         "score": data.get("latest_score", ""),
+        "equipment": data.get("latest_equipment") or _infer_latest_block(log_lines, "You are using:"),
+        "inventory": data.get("latest_inventory") or _infer_latest_block(log_lines, "You are carrying:"),
         "mob_consider": data.get("mob_consider", {}),
         "mob_xp": data.get("mob_xp", {}),
         "mob_yield": data.get("mob_yield", {}),

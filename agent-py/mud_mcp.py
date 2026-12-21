@@ -505,6 +505,10 @@ class MudSession:
                     self.max_hp = parsed["max_hp"]
                 if "max_mv" in parsed:
                     self.max_mv = parsed["max_mv"]
+        if "You are using:" in out:
+            self.memory.data["latest_equipment"] = truncate(out)
+        if "You are carrying:" in out:
+            self.memory.data["latest_inventory"] = truncate(out)
 
         if cmd_lower.startswith("consider ") and " " in cmd_lower:
             target = cmd_lower.split(None, 1)[1].strip()

@@ -1085,6 +1085,20 @@ class TestMudMcp(unittest.TestCase):
                 "HP critical! Use 'flee'",
             )
 
+    def test_dashboard_tracks_equipment_and_inventory_tabs(self) -> None:
+        import dashboard
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "You are using:\n<wielded>            a warhammer\n",
+                "You are carrying:\na canteen\n( 4) a mushroom\n",
+            ])
+            s.act("eq")
+            s.act("inventory")
+            s.memory.save()
+            state = dashboard.load_dashboard_state(s.memory.path, s.live_log)
+            self.assertIn("a warhammer", state["equipment"])
+            self.assertIn("a canteen", state["inventory"])
+
 
 if __name__ == "__main__":
     unittest.main()
