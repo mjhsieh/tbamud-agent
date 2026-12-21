@@ -19,7 +19,12 @@ Single active TODO list. Completed milestones are collapsed at the bottom.
 ### 3. Harness & Code Hygiene
 - [x] **Structural mob/object classification (`agy-opus-2026-12-19.md` #5)**: `TelnetClient.last_raw` / `MudSession.last_raw_output` preserve raw ANSI codes; `classify_entity_line_ansi()` in `mud_lib/policy.py` classifies green (`32`/`92`) as objects and yellow (`33`/`93`) as mobs with `skip_words`/`mob_verbs` fallback.
 - [ ] **Pin tbaMUD commit/tag in `server/Dockerfile`** (`agy-opus-2026-12-19.md` #1 — currently `git clone --depth 1` unpinned `HEAD`).
-- [ ] **Flee on unsafe `mob_consider` combatant**: In `mud_lib/policy.py`, immediately hint `'flee'` during combat if an attacker matches an entry in `mob_consider` with `is_mob_safe(mob, level) is False` (option b from the Black King death).
+- [x] **Flee on unsafe `mob_consider` combatant**: In `mud_lib/policy.py`, immediately hint `'flee'` during combat if an attacker matches an entry in `mob_consider` with `is_mob_safe(mob, level) is False` (unit-tested in `test_flee_on_unsafe_mob_consider_combatant`).
+- [ ] **Combat pacing & miss-marker fixes** (from 90-turn Minotaur log review):
+  - Add `"full-circle kick"` / `"you miss your kick"` to `COMBAT_MARKERS` so `prioritized_hint()` does not fall through to `sleep`/`w` mid-combat.
+  - Add a low-HP flee threshold (e.g., `hp < max_hp * 0.4` while `in_combat`) for un-considered losing fights.
+  - Pace `kick` behind tbaMUD's `WAIT_STATE` (~2–3s) so rapid `kick` calls don't stack a backlog of `Kick who?` commands in the server queue.
+  - Swap burned-out torches while in a lit room (tbaMUD hides inventory items when `It is pitch black...`).
 - [x] **Tighten `MemoryStore` migration rule** (`agy-opus-2026-12-19.md` #2 — drops only malformed room keys without `]` instead of wiping all rooms).
 - [ ] **Add replay tests** (`opencode-deepseek-2026-12-17.md` #10 — `login_tbamud`, `read_turn` debounce loop, multi-step `goto`/door failure).
 - [x] **State-populating kickoff** (from `mudplayersolo`): `_kickoff_state()` runs `score` + `inventory` on `mud_connect` to populate `level`/`max_hp`/`max_mv`/`position`/`food_status`/`water_status` while preserving the opening room description.
