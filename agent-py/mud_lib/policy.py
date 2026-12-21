@@ -133,7 +133,7 @@ def prioritized_hint(
         return "Severe damage! Use 'flee'"
     if in_combat:
         return "In combat -> use 'kick' or 'wait'"
-    if session.position != "standing" and (session.hungry or session.thirsty):
+    if session.position != "standing" and (session.hungry or session.thirsty) and not session._recovery_blocked():
         return "Needs while resting -> use 'wake'" if session.position == "sleeping" else "Needs while resting -> use 'stand'"
     if session.position != "standing" and not stats:
         return "Check recovery -> use 'score'"
