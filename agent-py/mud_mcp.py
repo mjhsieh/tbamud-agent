@@ -421,9 +421,10 @@ class MudSession:
             return self.recover()
         try:
             if cmd_lower == "wait":
-                wait_sec = max(debounce, 2.0)
+                default_wait = 15.0 if self.position != "standing" else 2.0
+                wait_sec = max(debounce, default_wait)
                 self.log_live(f"[WAIT {wait_sec:.1f}s]")
-                out = self.client.read_turn(debounce=wait_sec, max_wait=max(wait_sec + 1.5, 4.5)).strip()
+                out = self.client.read_turn(debounce=wait_sec, max_wait=max(wait_sec + 2.0, 4.5)).strip()
             else:
                 self.last_command = cmd
                 self.log_live(f"[CMD ->] {cmd}")
