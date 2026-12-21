@@ -7,14 +7,14 @@ Individual reviews are preserved verbatim as historical snapshots.
 | --- | --- | --- |
 | [agy-opus-2026-12-17.md](agy-opus-2026-12-17.md) | Initial MCP harness & `apfel` eval | **All fixed** (schema order, 5 harness bugs, `unittest` suite, `live.log` rotation). |
 | [claude-deepseek-2026-12-17.md](claude-deepseek-2026-12-17.md) | Full-project architecture review | **All key items fixed** (single `MudSession` engine, `unexplored` vs `failed`, split-`IAC`, `--blind` eval). |
-| [opencode-deepseek-2026-12-17.md](opencode-deepseek-2026-12-17.md) | Follow-up edge-case review | **Open:** replay tests for `login_tbamud`, `read_turn` debounce loop, and multi-step `goto`/door failure (#10). |
-| [agy-opus-2026-12-19.md](agy-opus-2026-12-19.md) | Durability, live adherence & hygiene | **Open:** pin tbaMUD commit in `server/Dockerfile` (#1). |
+| [opencode-deepseek-2026-12-17.md](opencode-deepseek-2026-12-17.md) | Follow-up edge-case review | **All key items fixed** (replay tests added for `login_tbamud`, `read_turn` debounce loop, and multi-step `goto`/door failure). |
+| [agy-opus-2026-12-19.md](agy-opus-2026-12-19.md) | Durability, live adherence & hygiene | **All fixed** (`server/Dockerfile` pinned to `ebb89782c772ea76e580524e13e1f71ba1dc5917`). |
 
 ## Finding Status (`agy-opus-2026-12-19.md`)
 
 | # | Finding | Status |
 | --- | --- | --- |
-| 1 | Compose volume for `/opt/tbamud/lib`, `127.0.0.1` bind | **Fixed** (pin tbaMUD commit in `Dockerfile` still **open**) |
+| 1 | Compose volume for `/opt/tbamud/lib`, `127.0.0.1` bind, pinned commit in `Dockerfile` | **Fixed** (`ebb89782c772`) |
 | 2 | Room `ttl_hours=0.0` + atomic `save()` + `.bak` fallback + safe migration | **Fixed** |
 | 3 | `_goto_target()` arrival gating in `recover()` | **Fixed** |
 | 4 | Log `HINT:` adherence + `hint_only: true` mode | **Fixed** |
