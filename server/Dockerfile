@@ -9,7 +9,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /opt/tbamud
 
-RUN git clone --depth 1 https://github.com/tbamud/tbamud.git .
+ARG TBAMUD_COMMIT=ebb89782c772ea76e580524e13e1f71ba1dc5917
+RUN git init \
+    && git remote add origin https://github.com/tbamud/tbamud.git \
+    && git fetch --depth 1 origin "${TBAMUD_COMMIT}" \
+    && git checkout FETCH_HEAD
 
 RUN ./configure && make -C src -j"$(nproc)"
 
