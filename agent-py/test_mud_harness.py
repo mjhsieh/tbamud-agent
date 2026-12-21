@@ -756,6 +756,60 @@ class TestMudMcp(unittest.TestCase):
             s.last_output = "The Great Hall\n   Hall.\n[ Exits: n s ]\nPeter, the Captain of the Royal Guard, walks around inspecting."
             self.assertEqual(s._unknown_npc_keyword(), "guard")
 
+    def test_hint_ignores_room_desc_and_strips_articles(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            assert s.memory is not None
+            s.memory.data["mob_consider"]["snake"] = {"verdict": "maybe", "level": 1}
+            s.memory.data["mob_consider"]["cat"] = {"verdict": "maybe", "level": 1}
+            s.memory.record_consider("a farmer", "The perfect match!", level=6)
+            self.assertIn("farmer", s.memory.data["mob_consider"])
+            self.assertNotIn("a farmer", s.memory.data["mob_consider"])
+
+            # Room description mentions coiled snake, cat, and farmer's market — none after [ Exits: ]
+            s.last_raw_output = (
+                "A Cave Passageway\n"
+                "   The cave twists around like a coiled snake near a farmer's market and a cat.\n"
+                "[ Exits: e n ]\n"
+                "\x1b[33mA bandit springs into action upon seeing you.\x1b[0m\n"
+                "80H 100M 48V >"
+            )
+            s.last_output = (
+                "A Cave Passageway\n"
+                "   The cave twists around like a coiled snake near a farmer's market and a cat.\n"
+                "[ Exits: e n ]\n"
+                "A bandit springs into action upon seeing you.\n"
+                "80H 100M 48V >"
+            )
+            self.assertEqual(s._unknown_npc_keyword(), "bandit")
+            self.assertEqual(
+                s._prioritized_hint([], None, {"hp": 80, "mv": 48}, []),
+                "Unknown NPC -> use 'consider bandit'",
+            )
+
+            # Action verb split avoids returning trailing 'knife'
+            s.last_raw_output = (
+                "A Cavern\n   Papers.\n[ Exits: s ]\n"
+                "\x1b[33mA truly immense man laughs at you, and draws his knife!\x1b[0m\n"
+                "80H 100M 43V >"
+            )
+            s.last_output = (
+                "A Cavern\n   Papers.\n[ Exits: s ]\n"
+                "A truly immense man laughs at you, and draws his knife!\n"
+                "80H 100M 43V >"
+            )
+            self.assertEqual(s._unknown_npc_keyword(), "man")
+
+            # Legacy 'a farmer' key in memory emits 'kill farmer' (never 'kill a farmer')
+            s.memory.data["mob_consider"].clear()
+            s.memory.data["mob_consider"]["a farmer"] = {"verdict": "The perfect match!", "level": 6, "safe": True}
+            s.last_raw_output = "A Small Road\n   Road.\n[ Exits: n s ]\n\x1b[33mA farmer walks around.\x1b[0m\n"
+            s.last_output = "A Small Road\n   Road.\n[ Exits: n s ]\nA farmer walks around.\n"
+            self.assertEqual(
+                s._prioritized_hint([], None, {"hp": 80, "mv": 40}, []),
+                "Safe XP target -> use 'kill farmer'",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

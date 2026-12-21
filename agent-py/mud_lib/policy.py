@@ -102,8 +102,12 @@ def unknown_npc_keyword(session) -> str | None:
         elif "corpse" in low:
             continue
         low = re.sub(r"^(?:there\s+(?:is|are)|here\s+(?:stands?|sits?|lies?|is))\s+(?:a|an|the)\s+", "", low)
-        subj = re.split(r"\s+(?:here\b|is|stands|sits|lies|watches|looks|patrols|wanders|waits|walks|runs|flies|floats|roams)\b", low, maxsplit=1)[0]
-        words = re.findall(r"[a-z]{3,}", subj)
+        subj = re.split(
+            r"\s+(?:here\b|is|are|stands?|sits?|lies?|watches?|looks?|patrols?|wanders?|waits?|walks?|runs?|flies?|floats?|roams?|springs?|laughs?|offers?|greets?|ignores?|rushes?|washes?|draws?|smiles?|stares?|waves?|peers?|attacks?|charges?|leaps?|jumps?|prowls?|lurks?|crouches?|blocks?|hovers?|bobs?|sings?|yells?|shouts?|screams?|growls?|snarls?|hisses?|sleeps?|rests?|circles?|paces?)\b",
+            low,
+            maxsplit=1,
+        )[0]
+        words = [w for w in re.findall(r"[a-z]{3,}", subj) if w not in {"you", "him", "her", "them", "his", "its", "your", "yourself", "here", "there"}]
         if not words:
             continue
         kw = words[-1]
@@ -179,24 +183,26 @@ def prioritized_hint(
     last_dir = DIR_ALIASES.get(session.last_command.lower())
     if (door_m := re.search(r"the (door|gate|grate) seems to be closed\.", lower)) and last_dir:
         return f"Door closed -> use 'open {door_m.group(1)} {last_dir}'"
-    exits_m = re.search(r"\[\s*Exits:[^\]]*\]", lower)
+    exits_m = re.search(r"\[\s*exits:[^\]]*\]", lower)
     search_text = lower[exits_m.end():] if exits_m else lower
     live_lower = "\n".join(l for l in search_text.splitlines() if "corpse of" not in l)
     guard_present = any(g in live_lower for g in _GUARD_KEYWORDS)
     protected_present = guard_present or any(p in live_lower for p in _PROTECTED_NPCS)
     if getattr(session, "_just_considered_safe", None) and not protected_present:
-        return f"Safe XP target -> use 'kill {session._just_considered_safe}'"
+        safe_kw = re.sub(r"^(?:a|an|the)\s+", "", session._just_considered_safe)
+        return f"Safe XP target -> use 'kill {safe_kw}'"
     skip = set(session.memory.zero_xp_mobs()) if session.memory else set()
     if session.memory and not guard_present:
         for mob_key in sorted(session.memory.data.get("mob_consider", {})):
-            if any(p in mob_key or mob_key in p for p in _PROTECTED_NPCS):
+            clean_key = re.sub(r"^(?:a|an|the)\s+", "", mob_key).strip()
+            if not clean_key or any(p in clean_key or clean_key in p for p in _PROTECTED_NPCS):
                 continue
-            if re.search(rf"\b{re.escape(mob_key)}\b", live_lower) and not any(mob_key in s or s in mob_key for s in skip):
+            if re.search(rf"\b{re.escape(clean_key)}\b", live_lower) and not any(clean_key in s or s in clean_key for s in skip):
                 safety = session.memory.is_mob_safe(mob_key, level=session.level)
                 if safety is True:
-                    return f"Safe XP target -> use 'kill {mob_key}'"
+                    return f"Safe XP target -> use 'kill {clean_key}'"
                 if safety is None:
-                    return f"Re-check target -> use 'consider {mob_key}'"
+                    return f"Re-check target -> use 'consider {clean_key}'"
     if "kill him!" in lower and not any("newbie monster" in s for s in skip):
         return "Hostile cue -> use 'kill monster'"
     if not protected_present and (npc_kw := unknown_npc_keyword(session)) is not None:

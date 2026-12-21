@@ -211,6 +211,10 @@ class MemoryStore:
         clean = " ".join(target.strip().lower().split())
         if "." in clean and clean.split(".", 1)[0].isdigit():
             clean = clean.split(".", 1)[1]
+        for article in ("a ", "an ", "the "):
+            if clean.startswith(article):
+                clean = clean[len(article):].strip()
+                break
         lower = verdict_text.lower()
         safe: bool | None = None
         if any(m in lower for m in self.SAFE_CONSIDER):
