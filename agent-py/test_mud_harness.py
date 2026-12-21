@@ -1152,6 +1152,32 @@ class TestMudMcp(unittest.TestCase):
             s.act("practice kick")
             self.assertTrue(s.has_kick)
 
+    def test_flee_guardrail_bypasses_llm_and_high_zone_retreat_hint(self) -> None:
+        from unittest import mock
+        from mud_lib import llm as llm_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, ["You flee head over heels."])
+            s.level = 1
+            s.max_hp = 20
+            # Critical HP in combat forces 'flee' in autopilot even when hint_only=False without calling apfel
+            s.last_output = "The smart newbie hits you.\n6H 100M 80V >"
+            with mock.patch.object(llm_mod, "find_apfel_bin", side_effect=AssertionError("LLM must not be called on flee guardrail")):
+                res = s.autopilot("explore", turns=1, stop_hp=1, hint_only=False)
+            self.assertIn("flee", res)
+            self.assertEqual(s.client.sent, ["flee"])
+
+            # Entering a zone above level+2 emits a retreat hint via reverse dir or recall
+            s.level = 1
+            s.last_move_dir = "e"
+            s.memory.upsert_zone_card("chessboard", name="Chessboard", levels="15-25", keywords=["white square", "chessboard"])
+            s.memory.ensure_room("A White Square | Chessboard [e,s,w]", ["e", "s", "w"])
+            s.current_room = "A White Square | Chessboard [e,s,w]"
+            s.last_output = "A White Square\n   Marble.\n[ Exits: e s w ]\n20H 100M 80V >"
+            self.assertEqual(
+                s._prioritized_hint(["e", "s", "w"], None, {"hp": 20, "mv": 80}, []),
+                "Zone Chessboard (15-25) too high for L1 -> back out via 'w'",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

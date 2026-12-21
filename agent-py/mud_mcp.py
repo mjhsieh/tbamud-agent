@@ -803,9 +803,10 @@ class MudSession:
             else:
                 hint_line = self._current_hint()
                 hint_cmd = self._extract_hint_command(hint_line)
-                if hint_only and hint_cmd is not None:
+                if hint_cmd == "flee" or (hint_only and hint_cmd is not None):
                     cmd = hint_cmd
-                    thought = f"hint-only: {hint_line}"
+                    tag_prefix = "guardrail" if hint_cmd == "flee" and not hint_only else "hint-only"
+                    thought = f"{tag_prefix}: {hint_line}"
                     note = ""
                 else:
                     if apfel_bin is None:

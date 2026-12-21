@@ -113,16 +113,21 @@ def main() -> None:
                 command = rng.choice(exits or ["n", "s", "e", "w", "look", "score"])
                 thought = "(random policy)"
             else:
-                prompt = session._build_apfel_prompt(args.goal, recent, sanitize=args.apfel_cli)
-                llm_calls += 1
-                try:
-                    if args.apfel_cli:
-                        thought, command, note = ask_apfel_cli(prompt)
-                    else:
-                        thought, command, note = ask_openai(args.api_url, args.model, prompt, args.api_key)
-                except (urllib.error.URLError, socket.timeout, TimeoutError, OSError, json.JSONDecodeError, KeyError, RuntimeError) as exc:
-                    print(f"[AI ERROR turn {turn}] {exc}. Falling back to 'look'.", flush=True)
-                    thought, command, note = "API fallback", "look", ""
+                hint_line = session._current_hint()
+                hint_cmd = session._extract_hint_command(hint_line)
+                if hint_cmd == "flee":
+                    command, thought = "flee", f"(guardrail: {hint_line})"
+                else:
+                    prompt = session._build_apfel_prompt(args.goal, recent, sanitize=args.apfel_cli)
+                    llm_calls += 1
+                    try:
+                        if args.apfel_cli:
+                            thought, command, note = ask_apfel_cli(prompt)
+                        else:
+                            thought, command, note = ask_openai(args.api_url, args.model, prompt, args.api_key)
+                    except (urllib.error.URLError, socket.timeout, TimeoutError, OSError, json.JSONDecodeError, KeyError, RuntimeError) as exc:
+                        print(f"[AI ERROR turn {turn}] {exc}. Falling back to 'look'.", flush=True)
+                        thought, command, note = "API fallback", "look", ""
 
             print(f"[TURN {turn}] thought: {thought}", flush=True)
             print(f"[TURN {turn} ->] {command}", flush=True)

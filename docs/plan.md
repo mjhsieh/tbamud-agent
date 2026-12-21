@@ -4,9 +4,6 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 
 ## Open
 
-### Cold-Start & Safety (from `NewBot` 200-turn log)
-- [ ] **Hard critical-HP `flee` override & zone-level retreat hint**: In `mud_agent.py` LLM mode, enforce `flee` directly when `HINT` is critical-HP flee (prevents LLM sending directional moves like `s` in combat), and emit a retreat `HINT` when entering a `zone_cards` zone above `session.level` (e.g., Chessboard at Level 1).
-
 ### Economy & Banking
 - [ ] **ATM banking & upgrade reflex**: Track `bank_gold` (from `balance`/`deposit`/`withdraw`) in `MemoryStore`; when `gold >= 200` in an ATM room (`automatic teller machine`), hint `deposit <gold - 100>` to protect coins on death while keeping pocket cash, and support `withdraw` when `gold + bank_gold` reaches a target gear upgrade (e.g. `A long sword` `791g`).
 
@@ -16,6 +13,9 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
   - [x] **NPC classification & safety**: Rated/classified 7 Level 4–8 NPCs (`deer` peaceful, `boy` peaceful, `goblin` monster, `lieutenant`/`horseman`/`innkeeper`/`bard` unsafe) with 0 deaths and 0 peaceful-NPC kills.
   - [ ] **Progression**: Reach **Level 7** (`42,157` XP to go) and spend new practice sessions at `The Guild Of Swordsmen`.
   - [x] **Autonomous stability**: Completed 60-turn Miden'Nir autopilot run (`60/60` HINT adherence, 0 manual overrides, 0 stuck loops).
+
+### Architecture (Future)
+- [ ] **Skill-layer isolation & LLM skill synthesis**: Decouple high-level behavior macros (`recover`, banking, light restock, shop selling, zone farming) from the core Telnet/parser/safety harness into declarative `skills/` recipes, enabling an offline LLM pass over `runs/gameplay.jsonl` to propose new skills gated by replay/unit tests.
 
 ---
 
@@ -38,6 +38,7 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 - [x] **Combat pacing & miss-marker fixes**: Added `full-circle kick`, `you miss your kick`, `you stab `, `you crush `, `you pound ` to `COMBAT_MARKERS`; added `40%` `max_hp` flee threshold; alternated `kick` → `wait` (2s) in combat so commands don't stack behind `WAIT_STATE`.
 - [x] **First-encounter `look <npc>` + LLM role classification**: `Inspect NPC -> use 'look <npc>'` runs once on safe/unclassified NPCs, `classify_npc_role_apfel()` (`apfel_npc_role_schema.json`) classifies `monster`/`peaceful`/`vendor`/`guard` + alignment, and `MemoryStore` caches it so `peaceful`/`vendor`/`guard` NPCs are skipped without hardcoding names.
 - [x] **Unlearned `kick` guard**: `MudSession.has_kick` disables `kick` hints on `"You have no idea how."` (switching to `wait` in combat) until `practice` succeeds.
+- [x] **Hard critical-HP `flee` guardrail & zone-level retreat hint**: `mud_agent.py` and `mud_mcp.py` (`hint_only=False`) enforce `flee` directly without invoking the LLM when `HINT` says `flee`, and `policy.py` emits a back-out/`recall` hint when entering a `zone_cards` zone above `level + 2`.
 - [x] **Tighten `MemoryStore` migration rule** (`agy-opus-2026-12-19.md` #2 — drops only malformed room keys without `]` instead of wiping all rooms).
 - [x] **State-populating kickoff** (from `mudplayersolo`): `_kickoff_state()` runs `score` + `inventory` on `mud_connect` to populate `level`/`max_hp`/`max_mv`/`position`/`food_status`/`water_status` while preserving the opening room description.
 - [x] **Per-step `gameplay.jsonl` trace** (from `mudplayersolo`): `MudSession.log_gameplay_step()` appends structured `{ts, version, step, goal, room, room_after, hint, cmd, thought, hp, mv, output}` JSONL to `runs/gameplay.jsonl` on every autopilot turn.

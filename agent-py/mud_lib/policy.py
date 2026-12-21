@@ -204,6 +204,17 @@ def prioritized_hint(
     last_dir = DIR_ALIASES.get(session.last_command.lower())
     if (door_m := re.search(r"the (door|gate|grate) seems to be closed\.", lower)) and last_dir:
         return f"Door closed -> use 'open {door_m.group(1)} {last_dir}'"
+    if session.memory and hasattr(session.memory, "find_zone_card"):
+        if (zcard := session.memory.find_zone_card(session.current_room)) is not None:
+            lvl_m = re.match(r"^\s*(\d+)", str(zcard.get("levels", "")))
+            if lvl_m and int(lvl_m.group(1)) > int(getattr(session, "level", 1)) + 2:
+                move_dir = getattr(session, "last_move_dir", "") or DIR_ALIASES.get(session.last_command.lower(), "")
+                rev = REVERSE_DIR.get(move_dir)
+                zname = zcard.get("name", "?")
+                zlvls = zcard.get("levels", "?")
+                if rev and rev not in failed:
+                    return f"Zone {zname} ({zlvls}) too high for L{session.level} -> back out via '{rev}'"
+                return f"Zone {zname} ({zlvls}) too high for L{session.level} -> use 'recall'"
     exits_m = re.search(r"\[\s*exits:[^\]]*\]", lower)
     search_text = lower[exits_m.end():] if exits_m else lower
     live_lower = "\n".join(l for l in search_text.splitlines() if "corpse of" not in l)
