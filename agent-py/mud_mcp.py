@@ -236,7 +236,12 @@ class MudSession:
         lower = text.lower()
         if "it is pitch black" in lower or "flickers and goes out" in lower:
             self.light_out = True
-        elif any(m in lower for m in ("you light ", "you hold a torch", "you hold a lantern", "used as light")):
+        elif any(
+            m in lower
+            for m in ("you light ", "you hold a torch", "you hold a lantern", "used as light", "already using a light")
+        ):
+            self.light_out = False
+        elif re.search(r"\[\s*exits:[^\]]*\]", lower):
             self.light_out = False
 
     def _sync_position_from_text(self, text: str) -> None:

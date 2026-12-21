@@ -834,6 +834,30 @@ class TestMudMcp(unittest.TestCase):
                 "In combat -> use 'kick' or 'wait'",
             )
 
+    def test_light_out_clears_and_bfs_skips_failed_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            assert s.memory is not None
+            # light_out clears on 'already using a light' and on entering a lit room
+            s._sync_light_from_text("It is pitch black...")
+            self.assertTrue(s.light_out)
+            s._sync_light_from_text("You're already using a light.")
+            self.assertFalse(s.light_out)
+            s._sync_light_from_text("It is pitch black...")
+            self.assertTrue(s.light_out)
+            s._sync_light_from_text("The Temple\n   Marble hall.\n[ Exits: n s ]\n80H 100M 90V >")
+            self.assertFalse(s.light_out)
+
+            # BFS skips failed edge 'd' on current room so it doesn't loop under The Dump
+            s.memory.ensure_room("Dump", ["d", "n"])
+            s.memory.ensure_room("UnderPit", ["w"])
+            s.memory.ensure_room("Square", ["e", "s"])
+            s.memory.record_move("Dump", "d", "UnderPit")
+            s.memory.record_move("Dump", "n", "Square")
+            s.memory.record_failure("Dump", "d")
+            hint = s.memory.next_step_to_unexplored("Dump")
+            self.assertEqual(hint, ("n", "Square"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -165,7 +165,7 @@ def prioritized_hint(
     if session.position != "standing" and not session._needs_rest(stats):
         return "Recovered -> use 'stand'"
     if session.light_out and "it is pitch black" in lower:
-        if "don't seem to have a torch" in lower or "do not have a torch" in lower:
+        if any(m in lower for m in ("don't seem to have a torch", "do not have a torch", "already using a light")):
             last_dir = DIR_ALIASES.get(session.last_command.lower())
             rev = REVERSE_DIR.get(last_dir or "")
             if rev:

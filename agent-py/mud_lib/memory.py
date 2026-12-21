@@ -301,7 +301,10 @@ class MemoryStore:
                 continue
             if room != start_room and self.unexplored_exits(room):
                 return first_dir or "", room
+            failed_dirs = set(info.get("failed", [])) if room == start_room else set()
             for d, dst in sorted(info["neighbors"].items()):
+                if d in failed_dirs:
+                    continue
                 if dst not in visited and dst in rooms:
                     visited.add(dst)
                     queue.append((dst, first_dir or d))
