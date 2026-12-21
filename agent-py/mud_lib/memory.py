@@ -257,7 +257,7 @@ class MemoryStore:
     def is_mob_safe(self, target: str, level: int = 1) -> bool | None:
         clean = " ".join(target.strip().lower().split())
         entry = self.data.get("mob_consider", {}).get(clean)
-        if not entry:
+        if not entry or "safe" not in entry:
             return None
         if entry["safe"]:
             return True

@@ -1133,6 +1133,10 @@ class TestMudMcp(unittest.TestCase):
             s.last_output = "A Small Path\n   Forest.\n[ Exits: s w ]\nA mangy wolf growls here."
             self.assertEqual(s._prioritized_hint([], None, {}, []), "Safe XP target -> use 'kill wolf'")
 
+            # Role-only entry without 'safe' key does not raise KeyError in is_mob_safe()
+            s.memory.record_mob_role("mushroom", "peaceful", "neutral")
+            self.assertIsNone(s.memory.is_mob_safe("mushroom", level=6))
+
 
 if __name__ == "__main__":
     unittest.main()
