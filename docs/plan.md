@@ -4,6 +4,9 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 
 ## Open
 
+### NPC & Role Classification
+- [ ] **First-encounter `look <npc>` + LLM role classification**: On first meeting an unknown NPC, run `look <npc>` alongside `consider <npc>`, use `apfel` once to classify role (`monster` / `peaceful` / `vendor` / `guard`) and inferred alignment (`good` / `neutral` / `evil`) from its description, and cache in `MemoryStore` so `hint_only` skips peaceful/vendor NPCs without hardcoding names.
+
 ### Gameplay
 - [ ] Explore Level 6+ zones (`Miden'Nir` `4-10`, `River Island Of Minos` `4-25`, or deeper into `Haon Dor` / `The Great Chain Of Naris`).
 
