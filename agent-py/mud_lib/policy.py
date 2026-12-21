@@ -211,17 +211,26 @@ def prioritized_hint(
     protected_present = guard_present or any(p in live_lower for p in _PROTECTED_NPCS)
     if getattr(session, "_just_considered_safe", None) and not protected_present:
         safe_kw = re.sub(r"^(?:a|an|the)\s+", "", session._just_considered_safe).strip().split()[-1]
-        return f"Safe XP target -> use 'kill {safe_kw}'"
+        role = session.memory.get_mob_role(session._just_considered_safe) if session.memory else None
+        if role not in ("peaceful", "vendor", "guard"):
+            if role is None and safe_kw not in getattr(session, "_looked_npcs", ()) and f"look {safe_kw}" not in failed:
+                return f"Inspect NPC -> use 'look {safe_kw}'"
+            return f"Safe XP target -> use 'kill {safe_kw}'"
     skip = set(session.memory.zero_xp_mobs()) if session.memory else set()
     if session.memory and not guard_present:
         for mob_key in sorted(session.memory.data.get("mob_consider", {})):
             clean_key = re.sub(r"^(?:a|an|the)\s+", "", mob_key).strip()
             if not clean_key or any(p in clean_key or clean_key in p for p in _PROTECTED_NPCS):
                 continue
+            role = session.memory.get_mob_role(mob_key)
+            if role in ("peaceful", "vendor", "guard"):
+                continue
             if re.search(rf"\b{re.escape(clean_key)}\b", live_lower) and not any(clean_key in s or s in clean_key for s in skip):
                 target_kw = clean_key.split()[-1]
                 safety = session.memory.is_mob_safe(mob_key, level=session.level)
                 if safety is True:
+                    if role is None and target_kw not in getattr(session, "_looked_npcs", ()) and f"look {target_kw}" not in failed:
+                        return f"Inspect NPC -> use 'look {target_kw}'"
                     return f"Safe XP target -> use 'kill {target_kw}'"
                 if safety is None:
                     return f"Re-check target -> use 'consider {target_kw}'"

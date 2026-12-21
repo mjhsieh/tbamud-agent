@@ -216,6 +216,7 @@ class MudSession:
         self.last_output: str = ""
         self.last_raw_output: str = ""
         self._just_considered_safe: str | None = None
+        self._looked_npcs: set[str] = set()
         self.hungry: bool = False
         self.thirsty: bool = False
         self.position: str = "standing"
@@ -519,6 +520,23 @@ class MudSession:
                 self._just_considered_safe = None
         else:
             self._just_considered_safe = None
+        if cmd_lower.startswith("look ") and " " in cmd_lower:
+            look_target = cmd_lower.split(None, 1)[1].strip()
+            if (
+                look_target not in DIR_ALIASES
+                and not look_target.startswith("in ")
+                and look_target not in {"sign", "board", "corpse", "fountain"}
+                and not any(err in out for err in FAILURE_MARKERS)
+                and len(out.strip()) >= 15
+            ):
+                norm_target = self.memory._normalize_mob_key(look_target)
+                self._looked_npcs.add(look_target)
+                self._looked_npcs.add(norm_target)
+                if self.memory.get_mob_role(look_target) is None:
+                    role, alignment = _llm_mod.classify_npc_role_apfel(norm_target, out)
+                    if role != "unknown":
+                        self.memory.record_mob_role(norm_target, role, alignment, summary=truncate(out, 120))
+                        self.log_live(f"[NPC ROLE] {norm_target}: role={role}, alignment={alignment}")
         if (zones := parse_zones(out)):
             self.memory.update_zones(zones)
         if cmd_lower.startswith("read ") and self.current_room and out and not any(err in out for err in FAILURE_MARKERS):

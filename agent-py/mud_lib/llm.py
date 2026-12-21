@@ -11,6 +11,15 @@ import urllib.request
 
 AGENT_DIR = pathlib.Path(__file__).resolve().parent.parent
 APFEL_SCHEMA_PATH = AGENT_DIR / "apfel_action_schema.json"
+APFEL_NPC_ROLE_SCHEMA_PATH = AGENT_DIR / "apfel_npc_role_schema.json"
+APFEL_NPC_ROLE_SYSTEM_PROMPT = (
+    "Classify a tbaMUD NPC from its 'look' description.\n"
+    "role: 'monster' (wildlife, hostile, bandit, goblin, undead, combat target), "
+    "'peaceful' (harmless citizen, farmer, lumberjack, child, pet), "
+    "'vendor' (shopkeeper, baker, innkeeper, guildmaster, receptionist), "
+    "'guard' (cityguard, peacekeeper, royal guard).\n"
+    "alignment: 'good', 'neutral', or 'evil'."
+)
 APFEL_SYSTEM_PROMPT = """You are an AI game assistant for a classic text-based medieval multiplayer dungeon game (tbaMUD). Pick ONE valid game command per turn based on fictional game state.
 Rules:
 1. If HINT is present, follow HINT directly.
@@ -95,6 +104,49 @@ def ask_apfel_cli(prompt: str, apfel_bin: str | None = None) -> tuple[str, str, 
     thought = str(obj.get("thought", "")).strip()
     note = str(obj.get("note", "")).strip()
     return thought, cmd, note
+
+
+def classify_npc_role_apfel(
+    npc_name: str,
+    description: str,
+    apfel_bin: str | None = None,
+    timeout: int = 15,
+) -> tuple[str, str]:
+    """Classify an NPC's role and alignment from its 'look <npc>' text via local apfel CLI."""
+    prompt = f"NPC: {npc_name}\nDescription:\n{sanitize_for_apfel(description[:450])}"
+    try:
+        binary = apfel_bin or find_apfel_bin()
+        proc = subprocess.run(
+            [
+                binary,
+                "-s", APFEL_NPC_ROLE_SYSTEM_PROMPT,
+                "--schema", str(APFEL_NPC_ROLE_SCHEMA_PATH),
+                "--permissive",
+                "--temperature", "0.1",
+                "--max-tokens", "60",
+                "-q",
+                "-o", "json",
+                prompt,
+            ],
+            text=True,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=timeout,
+        )
+        if proc.returncode != 0:
+            return "unknown", "unknown"
+        outer = json.loads(proc.stdout.strip())
+        inner = outer.get("content") if isinstance(outer, dict) and isinstance(outer.get("content"), str) else outer
+        obj = json.loads(inner) if isinstance(inner, str) else inner
+        role = str(obj.get("role", "")).strip().lower()
+        alignment = str(obj.get("alignment", "")).strip().lower()
+        if role not in {"monster", "peaceful", "vendor", "guard"}:
+            role = "unknown"
+        if alignment not in {"good", "neutral", "evil"}:
+            alignment = "unknown"
+        return role, alignment
+    except (OSError, RuntimeError, subprocess.SubprocessError, json.JSONDecodeError, TypeError, AttributeError):
+        return "unknown", "unknown"
 
 
 def ask_openai(

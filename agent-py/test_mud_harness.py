@@ -98,6 +98,7 @@ class TestMudMcp(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp)
             s.memory.record_consider("crawler", "The perfect match!", level=1)
+            s.memory.record_mob_role("crawler", "monster", "neutral")
             s.last_output = "A creepy crawler is scuttling along the floor."
             self.assertEqual(s._prioritized_hint([], None, {}, []), "Safe XP target -> use 'kill crawler'")
             s.memory.record_mob_xp("creepy crawler", 1)
@@ -204,6 +205,8 @@ class TestMudMcp(unittest.TestCase):
             )
             self.assertEqual(s._prioritized_hint([], None, {}, []), "Unknown NPC -> use 'consider thing'")
             s.act("consider thing")
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Inspect NPC -> use 'look thing'")
+            s._looked_npcs.add("thing")
             self.assertEqual(s._prioritized_hint([], None, {}, []), "Safe XP target -> use 'kill thing'")
 
     def test_failed_exits_excluded_from_unexplored(self) -> None:
@@ -805,7 +808,7 @@ class TestMudMcp(unittest.TestCase):
 
             # Legacy 'a farmer' key in memory emits 'kill farmer' (never 'kill a farmer')
             s.memory.data["mob_consider"].clear()
-            s.memory.data["mob_consider"]["a farmer"] = {"verdict": "The perfect match!", "level": 6, "safe": True}
+            s.memory.data["mob_consider"]["a farmer"] = {"verdict": "The perfect match!", "level": 6, "safe": True, "role": "monster"}
             s.last_raw_output = "A Small Road\n   Road.\n[ Exits: n s ]\n\x1b[33mA farmer walks around.\x1b[0m\n"
             s.last_output = "A Small Road\n   Road.\n[ Exits: n s ]\nA farmer walks around.\n"
             self.assertEqual(
@@ -872,6 +875,7 @@ class TestMudMcp(unittest.TestCase):
 
             # Multi-word mob key matches full name in room text, but emits single-word keyword
             s.memory.record_consider("beastly fido", "The perfect match!", level=6)
+            s.memory.record_mob_role("beastly fido", "monster", "neutral")
             s.last_raw_output = "The Common Square\n   Square.\n[ Exits: n s ]\n\x1b[33mA beastly fido is mucking.\x1b[0m\n"
             s.last_output = "The Common Square\n   Square.\n[ Exits: n s ]\nA beastly fido is mucking.\n"
             self.assertEqual(
@@ -1098,6 +1102,36 @@ class TestMudMcp(unittest.TestCase):
             state = dashboard.load_dashboard_state(s.memory.path, s.live_log)
             self.assertIn("a warhammer", state["equipment"])
             self.assertIn("a canteen", state["inventory"])
+
+    def test_first_encounter_look_and_llm_role_classification(self) -> None:
+        from unittest import mock
+        from mud_lib import llm as llm_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "Easy.",
+                "His features are worn with hard work and his expression is one of a peaceful man leading a simple life.",
+                "The perfect match!",
+                "A mangy, rabid forest wolf bares its fangs.",
+            ])
+            s.last_output = "A Small Path\n   Forest.\n[ Exits: s w ]\nJohn the Lumberjack is here."
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Unknown NPC -> use 'consider lumberjack'")
+            s.act("consider lumberjack")
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Inspect NPC -> use 'look lumberjack'")
+            with mock.patch.object(llm_mod, "classify_npc_role_apfel", return_value=("peaceful", "good")) as m_cls:
+                s.act("look lumberjack")
+                m_cls.assert_called_once()
+            self.assertEqual(s.memory.get_mob_role("lumberjack"), "peaceful")
+            # Peaceful NPC is skipped on subsequent turns (no kill hint)
+            s.last_output = "A Small Path\n   Forest.\n[ Exits: s w ]\nJohn the Lumberjack is here."
+            self.assertIsNone(s._prioritized_hint([], None, {}, []))
+
+            # Monster role proceeds to kill
+            s.last_output = "A Small Path\n   Forest.\n[ Exits: s w ]\nA mangy wolf growls here."
+            s.act("consider wolf")
+            with mock.patch.object(llm_mod, "classify_npc_role_apfel", return_value=("monster", "neutral")):
+                s.act("look wolf")
+            s.last_output = "A Small Path\n   Forest.\n[ Exits: s w ]\nA mangy wolf growls here."
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Safe XP target -> use 'kill wolf'")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "role": {
+      "type": "string",
+      "enum": ["monster", "peaceful", "vendor", "guard"],
+      "description": "monster=hostile/wildlife/combat target, peaceful=harmless civilian/resident, vendor=shopkeeper/innkeeper/guildmaster, guard=cityguard/peacekeeper"
+    },
+    "alignment": {
+      "type": "string",
+      "enum": ["good", "neutral", "evil"],
+      "description": "Inferred moral alignment from the NPC description"
+    }
+  },
+  "required": ["role", "alignment"],
+  "additionalProperties": false
+}

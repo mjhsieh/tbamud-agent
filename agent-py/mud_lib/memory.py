@@ -208,7 +208,8 @@ class MemoryStore:
         "are you mad",
     )
 
-    def record_consider(self, target: str, verdict_text: str, level: int = 1) -> bool | None:
+    @staticmethod
+    def _normalize_mob_key(target: str) -> str:
         clean = " ".join(target.strip().lower().split())
         if "." in clean and clean.split(".", 1)[0].isdigit():
             clean = clean.split(".", 1)[1]
@@ -216,6 +217,10 @@ class MemoryStore:
             if clean.startswith(article):
                 clean = clean[len(article):].strip()
                 break
+        return clean
+
+    def record_consider(self, target: str, verdict_text: str, level: int = 1) -> bool | None:
+        clean = self._normalize_mob_key(target)
         lower = verdict_text.lower()
         safe: bool | None = None
         if any(m in lower for m in self.SAFE_CONSIDER):
@@ -223,12 +228,31 @@ class MemoryStore:
         elif any(m in lower for m in self.UNSAFE_CONSIDER):
             safe = False
         if clean and safe is not None:
-            self.data.setdefault("mob_consider", {})[clean] = {
+            entry = self.data.setdefault("mob_consider", {}).setdefault(clean, {})
+            entry.update({
                 "verdict": verdict_text.splitlines()[0].strip()[:80],
                 "safe": safe,
                 "level": int(level),
-            }
+            })
         return safe
+
+    def record_mob_role(self, target: str, role: str, alignment: str = "unknown", summary: str = "") -> None:
+        clean = self._normalize_mob_key(target)
+        if not clean:
+            return
+        entry = self.data.setdefault("mob_consider", {}).setdefault(clean, {})
+        entry["role"] = role
+        entry["alignment"] = alignment
+        if summary:
+            entry["summary"] = summary[:120]
+
+    def get_mob_role(self, target: str) -> str | None:
+        mc = self.data.get("mob_consider", {})
+        clean = self._normalize_mob_key(target)
+        entry = mc.get(clean) or mc.get(target.strip().lower())
+        if not entry:
+            return None
+        return entry.get("role")
 
     def is_mob_safe(self, target: str, level: int = 1) -> bool | None:
         clean = " ".join(target.strip().lower().split())
