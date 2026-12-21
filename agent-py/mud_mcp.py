@@ -179,6 +179,17 @@ TOOLS = [
 ]
 
 
+_EDIBLE_KEYWORDS = ("danish", "potato", "bread", "meat", "ration", "pie", "mushroom")
+
+
+def _find_edible_keyword(inv_text: str) -> str | None:
+    low = inv_text.lower()
+    for kw in _EDIBLE_KEYWORDS:
+        if kw in low:
+            return kw
+    return None
+
+
 class MudSession:
     """Holds the active Telnet connection, MemoryStore, and live.log writer."""
 
@@ -584,11 +595,13 @@ class MudSession:
         if self.hungry:
             need_bakery = self.food_status == "none"
             if not need_bakery:
-                self.act("eat danish")
+                self.act("inventory", debounce=0.3)
+                food_kw = _find_edible_keyword(self.last_output) or "danish"
+                self.act(f"eat {food_kw}")
                 lower_out = self.last_output.lower()
                 need_bakery = "you don't seem to have" in lower_out or "you do not see" in lower_out
                 if not need_bakery:
-                    actions_taken.append("eat danish")
+                    actions_taken.append(f"eat {food_kw}")
             if need_bakery:
                 arrived, _ = self._goto_target("Bakery")
                 if arrived:

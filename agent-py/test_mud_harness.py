@@ -120,10 +120,17 @@ class TestMudMcp(unittest.TestCase):
 
     def test_recover_only_triggers_bakery_on_exact_missing_food(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            s = self._make_session(tmp, ["What a delicious danish! You eat a danish pastry."])
+            s = self._make_session(tmp, ["You are carrying:\na danish pastry\n", "What a delicious danish! You eat a danish pastry."])
             s.hungry = True
             s.recover()
-            self.assertEqual(s.client.sent, ["eat danish"])
+            self.assertEqual(s.client.sent, ["inventory", "eat danish"])
+            self.assertFalse(s.hungry)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, ["You are carrying:\na potato\n", "You eat a potato."])
+            s.hungry = True
+            s.recover()
+            self.assertEqual(s.client.sent, ["inventory", "eat potato"])
             self.assertFalse(s.hungry)
 
     def test_parse_score_stats_extracts_movement(self) -> None:
@@ -405,12 +412,12 @@ class TestMudMcp(unittest.TestCase):
 
     def test_recover_skips_buy_and_drink_when_goto_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            s = self._make_session(tmp, ["It is empty.", "You don't seem to have a danish."])
+            s = self._make_session(tmp, ["It is empty.", "You are carrying:\nNothing.\n", "You don't seem to have a danish."])
             s.thirsty = True
             s.hungry = True
             out = s.recover()
             self.assertIn("Recovery skipped", out)
-            self.assertEqual(s.client.sent, ["drink canteen", "eat danish"])
+            self.assertEqual(s.client.sent, ["drink canteen", "inventory", "eat danish"])
             self.assertEqual(s.water_status, "none")
             self.assertNotIn("drink fountain", s.client.sent)
             self.assertNotIn("buy 2 danish", s.client.sent)
