@@ -135,6 +135,16 @@ def prioritized_hint(
         return "Guard aggro! Use 'flee'"
     if in_combat and any(m in lower for m in _SEVERE_DMG_MARKERS):
         return "Severe damage! Use 'flee'"
+    if in_combat and session.memory:
+        exits_m = re.search(r"\[\s*exits:[^\]]*\]", lower)
+        combat_text = lower[exits_m.end():] if exits_m else lower
+        combat_live = "\n".join(l for l in combat_text.splitlines() if "corpse of" not in l)
+        for mob_key in sorted(session.memory.data.get("mob_consider", {})):
+            clean_key = re.sub(r"^(?:a|an|the)\s+", "", mob_key).strip()
+            if not clean_key:
+                continue
+            if session.memory.is_mob_safe(mob_key, level=session.level) is False and re.search(rf"\b{re.escape(clean_key)}\b", combat_live):
+                return f"Unsafe target ({clean_key})! Use 'flee'"
     if in_combat:
         return "In combat -> use 'kick' or 'wait'"
     if session.position != "standing" and (session.hungry or session.thirsty) and not session._recovery_blocked():

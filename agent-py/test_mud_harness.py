@@ -810,6 +810,30 @@ class TestMudMcp(unittest.TestCase):
                 "Safe XP target -> use 'kill farmer'",
             )
 
+    def test_flee_on_unsafe_mob_consider_combatant(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            assert s.memory is not None
+            s.level = 6
+            s.memory.record_consider("king", "You would need a lot of luck!", level=6)
+            self.assertIs(s.memory.is_mob_safe("king", level=6), False)
+            # In combat with an unsafe mob -> flee immediately even at healthy HP
+            s.last_output = "The Black King slashes you hard.\n70H 100M 80V >"
+            self.assertEqual(
+                s._prioritized_hint([], None, {"hp": 70, "mv": 80}, []),
+                "Unsafe target (king)! Use 'flee'",
+            )
+            # Safe mob in room description does not trigger false flee when fighting a safe mob
+            s.memory.record_consider("fido", "The perfect match!", level=6)
+            s.last_output = (
+                "A Street\n   A statue of a king stands here.\n[ Exits: n s ]\n"
+                "The beastly fido slashes you.\n70H 100M 80V >"
+            )
+            self.assertEqual(
+                s._prioritized_hint([], None, {"hp": 70, "mv": 80}, []),
+                "In combat -> use 'kick' or 'wait'",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
