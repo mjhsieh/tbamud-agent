@@ -571,6 +571,9 @@ class TestMudMcp(unittest.TestCase):
             s.last_output = "The cityguard slashes you.\n37H 100M 39V >"
             self.assertEqual(s._prioritized_hint([], None, {"hp": 37, "mv": 39}, []), "Guard aggro! Use 'flee'")
 
+            s.last_output = "The Black King massacres you to small fragments with its hit.\nThat really did HURT!\n37H 100M 85V >"
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 37, "mv": 85}, []), "Severe damage! Use 'flee'")
+
     def test_protected_npcs_and_empty_corpse_cleanup(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp)

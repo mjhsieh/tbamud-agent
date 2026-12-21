@@ -48,6 +48,11 @@ COMBAT_MARKERS = (
     "your kick",
     "is incapacitated",
     "is mortally wounded",
+    "massacres you",
+    "obliterates you",
+    "annihilates you",
+    "that really did hurt",
+    "stop bleeding",
 )
 
 

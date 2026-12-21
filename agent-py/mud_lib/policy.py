@@ -9,6 +9,13 @@ from mud_lib.parser import DIR_ALIASES, is_in_combat, parse_score_stats, truncat
 
 DEFAULT_PERSONALITY = "Prioritize: 1) thirst (drink fountain) > 2) hunger (eat/buy food) > 3) gold coins (fight safe mobs & 'get all corpse')."
 _GUARD_KEYWORDS = ("cityguard", "peacekeeper")
+_SEVERE_DMG_MARKERS = (
+    "massacres you",
+    "obliterates you",
+    "annihilates you",
+    "that really did hurt",
+    "stop bleeding",
+)
 _PROTECTED_NPCS = (
     "weaponsmith", "armorer", "baker", "shopkeeper", "waiter",
     "maid", "guildmaster", "receptionist", "bartender", "soul",
@@ -121,8 +128,12 @@ def prioritized_hint(
         return "HP critical! Use 'flee'"
     if in_combat and any(g in lower for g in _GUARD_KEYWORDS):
         return "Guard aggro! Use 'flee'"
+    if in_combat and any(m in lower for m in _SEVERE_DMG_MARKERS):
+        return "Severe damage! Use 'flee'"
     if in_combat:
         return "In combat -> use 'kick' or 'wait'"
+    if session.position != "standing" and (session.hungry or session.thirsty):
+        return "Needs while resting -> use 'wake'" if session.position == "sleeping" else "Needs while resting -> use 'stand'"
     if session.position != "standing" and not stats:
         return "Check recovery -> use 'score'"
     if session.position != "standing":
@@ -130,8 +141,8 @@ def prioritized_hint(
         max_mv = stats.get("max_mv") or session.max_mv
         hp_val = stats.get("hp")
         mv_val = stats.get("mv")
-        still_low_hp = hp_val is not None and max_hp is not None and hp_val < int(max_hp * 0.8)
-        still_low_mv = mv_val is not None and max_mv is not None and mv_val < int(max_mv * 0.6)
+        still_low_hp = hp_val is not None and max_hp is not None and hp_val < int(max_hp * 0.7)
+        still_low_mv = mv_val is not None and max_mv is not None and mv_val < int(max_mv * 0.5)
         if session._needs_rest(stats) or still_low_hp or still_low_mv:
             return "Resting -> use 'wait'"
     if session.position == "sleeping" and not session._needs_rest(stats):
