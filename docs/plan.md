@@ -19,6 +19,7 @@ Single active TODO list. Completed milestones are collapsed at the bottom.
 ### 3. Harness & Code Hygiene
 - [x] **Structural mob/object classification (`agy-opus-2026-12-19.md` #5)**: `TelnetClient.last_raw` / `MudSession.last_raw_output` preserve raw ANSI codes; `classify_entity_line_ansi()` in `mud_lib/policy.py` classifies green (`32`/`92`) as objects and yellow (`33`/`93`) as mobs with `skip_words`/`mob_verbs` fallback.
 - [ ] **Pin tbaMUD commit/tag in `server/Dockerfile`** (`agy-opus-2026-12-19.md` #1 — currently `git clone --depth 1` unpinned `HEAD`).
+- [ ] **Flee on unsafe `mob_consider` combatant**: In `mud_lib/policy.py`, immediately hint `'flee'` during combat if an attacker matches an entry in `mob_consider` with `is_mob_safe(mob, level) is False` (option b from the Black King death).
 - [x] **Tighten `MemoryStore` migration rule** (`agy-opus-2026-12-19.md` #2 — drops only malformed room keys without `]` instead of wiping all rooms).
 - [ ] **Add replay tests** (`opencode-deepseek-2026-12-17.md` #10 — `login_tbamud`, `read_turn` debounce loop, multi-step `goto`/door failure).
 - [x] **State-populating kickoff** (from `mudplayersolo`): `_kickoff_state()` runs `score` + `inventory` on `mud_connect` to populate `level`/`max_hp`/`max_mv`/`position`/`food_status`/`water_status` while preserving the opening room description.
