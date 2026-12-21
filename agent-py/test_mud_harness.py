@@ -1137,6 +1137,21 @@ class TestMudMcp(unittest.TestCase):
             s.memory.record_mob_role("mushroom", "peaceful", "neutral")
             self.assertIsNone(s.memory.is_mob_safe("mushroom", level=6))
 
+    def test_unlearned_kick_switches_to_wait_until_practiced(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "The beastly fido hits you.\nYou have no idea how.\n20H 100M 80V >",
+                "You practice for a while...",
+            ])
+            s.max_hp = 25
+            s.last_output = "The beastly fido hits you.\n20H 100M 80V >"
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 20, "mv": 80}, []), "In combat -> use 'kick' or 'wait'")
+            s.act("kick")
+            self.assertFalse(s.has_kick)
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 20, "mv": 80}, []), "Combat round -> use 'wait'")
+            s.act("practice kick")
+            self.assertTrue(s.has_kick)
+
 
 if __name__ == "__main__":
     unittest.main()

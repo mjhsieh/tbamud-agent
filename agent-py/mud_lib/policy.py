@@ -148,7 +148,7 @@ def prioritized_hint(
             if session.memory.is_mob_safe(mob_key, level=session.level) is False and re.search(rf"\b{re.escape(clean_key)}\b", combat_live):
                 return f"Unsafe target ({clean_key})! Use 'flee'"
     if in_combat:
-        if session.last_command.lower() == "kick":
+        if not getattr(session, "has_kick", True) or session.last_command.lower() == "kick":
             return "Combat round -> use 'wait'"
         return "In combat -> use 'kick' or 'wait'"
     if session.position != "standing" and (session.hungry or session.thirsty) and not session._recovery_blocked():

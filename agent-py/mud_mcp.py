@@ -234,6 +234,7 @@ class MudSession:
         self.water_status: str = "unknown"
         self.bag_full: bool = False
         self.practice_pending: bool = False
+        self.has_kick: bool = True
 
     def _sync_light_from_text(self, text: str) -> None:
         lower = text.lower()
@@ -487,6 +488,10 @@ class MudSession:
             self.practice_pending = True
         elif cmd_lower == "practice" or "you have 0 practice sessions" in low_out:
             self.practice_pending = False
+        if cmd_lower == "kick" and "you have no idea how" in low_out:
+            self.has_kick = False
+        elif cmd_lower.startswith("practice") and ("you practice for a while" in low_out or "already learned" in low_out):
+            self.has_kick = True
 
         move_dir = DIR_ALIASES.get(cmd_lower)
         if move_dir:
