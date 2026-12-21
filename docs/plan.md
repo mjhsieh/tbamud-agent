@@ -1,41 +1,46 @@
 # Plan / Backlog
 
-Single active TODO list. Completed milestones are collapsed at the bottom.
+Single TODO list. **Open items first**; completed work is collapsed at the bottom.
 
-## Active TODOs
+## Open
 
-### 1. Hierarchical World Knowledge (3-tier RAG)
-- [x] **Tier 0 — Zone cards**: Compact `zone_cards` (`DEFAULT_ZONE_CARDS`, `upsert_zone_card`, `find_zone_card`, `format_zone_card`) in `mud_lib/memory.py`, surfaced in `mud_map` and as a single `ZONE:` line in `mud_lib/policy.py`.
-- [x] **Tier 1 — Room graph**: Deterministic BFS `goto` and `EXITS:` retrieval backed by `agent-py/memory_agy.json` (`ttl_hours=0.0`, atomic saves).
-- [x] **Tier 2 — Entity / sign / NPC snippets**: `record_snippet()` / `get_snippets()` in `mud_lib/memory.py`, auto-recorded on `read <target>` in `mud_mcp.py`, injected as max 2 `FACTS:` lines in `mud_lib/policy.py`.
-- [x] **World digest export**: `agent-py/export_world_digest.py` generates a Markdown world guide from `memory_agy.json` + zone cards (outside `apfel`'s prompt).
-
-### 2. Inventory, Vendor & NPC Rules
-- [x] **Protected item whitelist**: `PROTECTED_ITEMS` + `is_protected_item()` in `mud_lib/policy.py` (`teleporter`, `canteen`, `danish`, `potato`, `torch`, `lantern`).
-- [x] **Full-bag handler**: `parse_inventory_items()` in `mud_lib/parser.py`, `bag_full` flag in `MudSession`, and bag-full hint in `mud_lib/policy.py` (clear via `sell`/`junk`/`drop`/`eat`).
-- [x] **Vendor rule**: `can_afford_purchase(gold, price, reserve=30)` enforcing the `30g` food reserve and `>50%` confirmation check.
-- [x] **NPC interaction cues**: `practice_pending` flag on level-up + `'practice'` hint at the guildmaster.
-
-### 3. Harness & Code Hygiene
-- [x] **Structural mob/object classification (`agy-opus-2026-12-19.md` #5)**: `TelnetClient.last_raw` / `MudSession.last_raw_output` preserve raw ANSI codes; `classify_entity_line_ansi()` in `mud_lib/policy.py` classifies green (`32`/`92`) as objects and yellow (`33`/`93`) as mobs with `skip_words`/`mob_verbs` fallback.
-- [ ] **Pin tbaMUD commit/tag in `server/Dockerfile`** (`agy-opus-2026-12-19.md` #1 — currently `git clone --depth 1` unpinned `HEAD`).
-- [x] **Flee on unsafe `mob_consider` combatant**: In `mud_lib/policy.py`, immediately hint `'flee'` during combat if an attacker matches an entry in `mob_consider` with `is_mob_safe(mob, level) is False` (unit-tested in `test_flee_on_unsafe_mob_consider_combatant`).
+### Combat & Survival
 - [ ] **Combat pacing & miss-marker fixes** (from 90-turn Minotaur log review):
   - Add `"full-circle kick"` / `"you miss your kick"` to `COMBAT_MARKERS` so `prioritized_hint()` does not fall through to `sleep`/`w` mid-combat.
   - Add a low-HP flee threshold (e.g., `hp < max_hp * 0.4` while `in_combat`) for un-considered losing fights.
   - Pace `kick` behind tbaMUD's `WAIT_STATE` (~2–3s) so rapid `kick` calls don't stack a backlog of `Kick who?` commands in the server queue.
-  - Swap burned-out torches while in a lit room (tbaMUD hides inventory items when `It is pitch black...`).
-- [x] **Tighten `MemoryStore` migration rule** (`agy-opus-2026-12-19.md` #2 — drops only malformed room keys without `]` instead of wiping all rooms).
+- [ ] **Dark-room handling**: tbaMUD hides inventory items when `It is pitch black...`, so `hold torch` fails there. Swap burned-out torches while in a lit room, and back out (or `recall`) instead of looping `hold torch` / `d`.
+
+### Infrastructure & Tests
+- [ ] **Pin tbaMUD commit/tag in `server/Dockerfile`** (`agy-opus-2026-12-19.md` #1 — currently `git clone --depth 1` unpinned `HEAD`).
 - [ ] **Add replay tests** (`opencode-deepseek-2026-12-17.md` #10 — `login_tbamud`, `read_turn` debounce loop, multi-step `goto`/door failure).
+
+### Gameplay
+- [ ] Explore Level 6+ zones (`Miden'Nir` `4-10`, `River Island Of Minos` `4-25`, or deeper into `Haon Dor` / `The Great Chain Of Naris`).
+
+---
+
+<details>
+<summary>Done (2026-12 active list)</summary>
+
+- [x] **Tier 0 — Zone cards**: Compact `zone_cards` (`DEFAULT_ZONE_CARDS`, `upsert_zone_card`, `find_zone_card`, `format_zone_card`) in `mud_lib/memory.py`, surfaced in `mud_map` and as a single `ZONE:` line in `mud_lib/policy.py`.
+- [x] **Tier 1 — Room graph**: Deterministic BFS `goto` and `EXITS:` retrieval backed by `agent-py/memory_agy.json` (`ttl_hours=0.0`, atomic saves).
+- [x] **Tier 2 — Entity / sign / NPC snippets**: `record_snippet()` / `get_snippets()` in `mud_lib/memory.py`, auto-recorded on `read <target>` in `mud_mcp.py`, injected as max 2 `FACTS:` lines in `mud_lib/policy.py`.
+- [x] **World digest export**: `agent-py/export_world_digest.py` generates a Markdown world guide from `memory_agy.json` + zone cards (outside `apfel`'s prompt).
+- [x] **Protected item whitelist**: `PROTECTED_ITEMS` + `is_protected_item()` in `mud_lib/policy.py` (`teleporter`, `canteen`, `danish`, `potato`, `torch`, `lantern`).
+- [x] **Full-bag handler**: `parse_inventory_items()` in `mud_lib/parser.py`, `bag_full` flag in `MudSession`, and bag-full hint in `mud_lib/policy.py` (clear via `sell`/`junk`/`drop`/`eat`).
+- [x] **Vendor rule**: `can_afford_purchase(gold, price, reserve=30)` enforcing the `30g` food reserve and `>50%` confirmation check.
+- [x] **NPC interaction cues**: `practice_pending` flag on level-up + `'practice'` hint at the guildmaster.
+- [x] **Structural mob/object classification (`agy-opus-2026-12-19.md` #5)**: `TelnetClient.last_raw` / `MudSession.last_raw_output` preserve raw ANSI codes; `classify_entity_line_ansi()` in `mud_lib/policy.py` classifies green (`32`/`92`) as objects and yellow (`33`/`93`) as mobs with `skip_words`/`mob_verbs` fallback.
+- [x] **Flee on unsafe `mob_consider` combatant**: In `mud_lib/policy.py`, immediately hint `'flee'` during combat if an attacker matches an entry in `mob_consider` with `is_mob_safe(mob, level) is False` (unit-tested in `test_flee_on_unsafe_mob_consider_combatant`).
+- [x] **Tighten `MemoryStore` migration rule** (`agy-opus-2026-12-19.md` #2 — drops only malformed room keys without `]` instead of wiping all rooms).
 - [x] **State-populating kickoff** (from `mudplayersolo`): `_kickoff_state()` runs `score` + `inventory` on `mud_connect` to populate `level`/`max_hp`/`max_mv`/`position`/`food_status`/`water_status` while preserving the opening room description.
 - [x] **Per-step `gameplay.jsonl` trace** (from `mudplayersolo`): `MudSession.log_gameplay_step()` appends structured `{ts, version, step, goal, room, room_after, hint, cmd, thought, hp, mv, output}` JSONL to `runs/gameplay.jsonl` on every autopilot turn.
 - [x] **Webapp `live.log` manual override** (replaces TTY override): Input bar under `live.log` in `agent-py/dashboard.py` posts to `POST /api/override` → `runs/override.queue`, popped FIFO by `MudSession.autopilot()` before hints/LLM.
 - [x] **Consolidate docs layout** (`docs/README.md` — migrated `decisions.md` to `docs/decisions/0001..0003` and added `docs/reviews/README.md` status tracker).
 
-### 4. Gameplay
-- [ ] Explore Level 6+ zones (`Miden'Nir` `4-10`, `River Island Of Minos` `4-25`, or deeper into `Haon Dor` / `The Great Chain Of Naris`).
+</details>
 
----
 
 <details>
 <summary>Completed (P0–P2 &amp; 2026-12-19 Review)</summary>
