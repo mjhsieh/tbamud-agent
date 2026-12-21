@@ -212,6 +212,7 @@ class MudSession:
         self.current_room: str | None = None
         self.char_name: str = ""
         self.last_command: str = ""
+        self.last_move_dir: str = ""
         self.last_output: str = ""
         self.last_raw_output: str = ""
         self._just_considered_safe: str | None = None
@@ -222,6 +223,7 @@ class MudSession:
         self.max_hp: int | None = None
         self.max_mv: int | None = None
         self.light_out: bool = False
+        self.need_light_swap: bool = False
         self.personality: str = DEFAULT_PERSONALITY
         self._recover_thirst_failed: bool = False
         self._recover_thirst_cooldown: int = 0
@@ -234,13 +236,20 @@ class MudSession:
 
     def _sync_light_from_text(self, text: str) -> None:
         lower = text.lower()
-        if "it is pitch black" in lower or "flickers and goes out" in lower:
+        if "flickers and goes out" in lower:
+            self.light_out = True
+            self.need_light_swap = True
+        elif "it is pitch black" in lower:
             self.light_out = True
         elif any(
             m in lower
             for m in ("you light ", "you hold a torch", "you hold a lantern", "used as light", "already using a light")
         ):
             self.light_out = False
+            self.need_light_swap = False
+        elif "don't seem to have a torch" in lower or "do not have a torch" in lower:
+            if not self.light_out:
+                self.need_light_swap = False
         elif re.search(r"\[\s*exits:[^\]]*\]", lower):
             self.light_out = False
 
@@ -478,6 +487,8 @@ class MudSession:
             self.practice_pending = False
 
         move_dir = DIR_ALIASES.get(cmd_lower)
+        if move_dir:
+            self.last_move_dir = move_dir
         self._sync_room_from_text(out, move_dir=move_dir)
 
         if any(err in out for err in FAILURE_MARKERS):

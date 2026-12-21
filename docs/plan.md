@@ -9,7 +9,6 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
   - Add `"full-circle kick"` / `"you miss your kick"` to `COMBAT_MARKERS` so `prioritized_hint()` does not fall through to `sleep`/`w` mid-combat.
   - Add a low-HP flee threshold (e.g., `hp < max_hp * 0.4` while `in_combat`) for un-considered losing fights.
   - Pace `kick` behind tbaMUD's `WAIT_STATE` (~2–3s) so rapid `kick` calls don't stack a backlog of `Kick who?` commands in the server queue.
-- [ ] **Dark-room handling**: tbaMUD hides inventory items when `It is pitch black...`, so `hold torch` fails there. Swap burned-out torches while in a lit room, and back out (or `recall`) instead of looping `hold torch` / `d`.
 
 ### Infrastructure & Tests
 - [ ] **Pin tbaMUD commit/tag in `server/Dockerfile`** (`agy-opus-2026-12-19.md` #1 — currently `git clone --depth 1` unpinned `HEAD`).
@@ -33,6 +32,7 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 - [x] **Structural mob/object classification (`agy-opus-2026-12-19.md` #5)**: `TelnetClient.last_raw` / `MudSession.last_raw_output` preserve raw ANSI codes; `classify_entity_line_ansi()` in `mud_lib/policy.py` classifies green (`32`/`92`) as objects and yellow (`33`/`93`) as mobs with `skip_words`/`mob_verbs` fallback.
 - [x] **Flee on unsafe `mob_consider` combatant**: In `mud_lib/policy.py`, immediately hint `'flee'` during combat if an attacker matches an entry in `mob_consider` with `is_mob_safe(mob, level) is False` (unit-tested in `test_flee_on_unsafe_mob_consider_combatant`).
 - [x] **Add replay tests** (`opencode-deepseek-2026-12-17.md` #10 — `login_tbamud`, `read_turn` debounce loop with split IAC/ANSI & partial EOF, and multi-step `goto` auto-open/locked-door abort).
+- [x] **Dark-room handling**: Track `last_move_dir` so `"don't seem to have a torch"` backs out even after `hold torch` overwrites `last_command`, and swap burned-out torches (`remove torch` → `hold torch`) when in a lit room.
 - [x] **Tighten `MemoryStore` migration rule** (`agy-opus-2026-12-19.md` #2 — drops only malformed room keys without `]` instead of wiping all rooms).
 - [x] **State-populating kickoff** (from `mudplayersolo`): `_kickoff_state()` runs `score` + `inventory` on `mud_connect` to populate `level`/`max_hp`/`max_mv`/`position`/`food_status`/`water_status` while preserving the opening room description.
 - [x] **Per-step `gameplay.jsonl` trace** (from `mudplayersolo`): `MudSession.log_gameplay_step()` appends structured `{ts, version, step, goal, room, room_after, hint, cmd, thought, hp, mv, output}` JSONL to `runs/gameplay.jsonl` on every autopilot turn.

@@ -1026,6 +1026,41 @@ class TestMudMcp(unittest.TestCase):
             self.assertIn("Stopped goto 'Target Vault'", out)
             self.assertIn("e", s.memory.data["rooms"][hallway_key]["failed"])
 
+    def test_dark_room_backs_out_after_hold_torch_and_swaps_in_lit_room(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "It is pitch black...",
+                "You don't seem to have a torch.",
+            ])
+            s.act("n")
+            self.assertTrue(s.light_out)
+            self.assertEqual(s.last_move_dir, "n")
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 80, "mv": 80}, []), "Pitch black -> use 'hold torch'")
+
+            # Turn 2: hold torch fails without 'it is pitch black' in output, last_command is now 'hold torch'
+            s.act("hold torch")
+            self.assertEqual(
+                s._prioritized_hint([], None, {"hp": 80, "mv": 80}, []),
+                "Dark & no torch -> back out via 's'",
+            )
+
+            # Burned-out torch in a lit room triggers remove torch -> hold torch swap
+            s._sync_light_from_text("Your torch flickers and goes out.")
+            self.assertTrue(s.need_light_swap)
+            s.last_output = "The Temple Square\n   Marble square.\n[ Exits: n s ]\n80H 100M 90V >"
+            s.light_out = False
+            self.assertEqual(
+                s._prioritized_hint([], None, {"hp": 80, "mv": 80}, []),
+                "Light burned out -> use 'remove torch'",
+            )
+            s.last_command = "remove torch"
+            self.assertEqual(
+                s._prioritized_hint([], None, {"hp": 80, "mv": 80}, []),
+                "Light burned out -> use 'hold torch'",
+            )
+            s._sync_light_from_text("You light a torch and hold it.")
+            self.assertFalse(s.need_light_swap)
+
 
 if __name__ == "__main__":
     unittest.main()

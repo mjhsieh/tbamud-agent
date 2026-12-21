@@ -164,14 +164,21 @@ def prioritized_hint(
         return "Recovered -> use 'wake'"
     if session.position != "standing" and not session._needs_rest(stats):
         return "Recovered -> use 'stand'"
-    if session.light_out and "it is pitch black" in lower:
+    if session.light_out and (
+        "it is pitch black" in lower
+        or any(m in lower for m in ("don't seem to have a torch", "do not have a torch", "already using a light"))
+    ):
         if any(m in lower for m in ("don't seem to have a torch", "do not have a torch", "already using a light")):
-            last_dir = DIR_ALIASES.get(session.last_command.lower())
-            rev = REVERSE_DIR.get(last_dir or "")
+            move_dir = getattr(session, "last_move_dir", "") or DIR_ALIASES.get(session.last_command.lower(), "")
+            rev = REVERSE_DIR.get(move_dir)
             if rev:
                 return f"Dark & no torch -> back out via '{rev}'"
             return "No torch in bag -> use 'recover'"
         return "Pitch black -> use 'hold torch'"
+    if getattr(session, "need_light_swap", False) and "it is pitch black" not in lower:
+        if session.last_command.lower() == "remove torch":
+            return "Light burned out -> use 'hold torch'"
+        return "Light burned out -> use 'remove torch'"
     if 'labeled "teleporter"' in lower:
         return "Useful item -> use 'get teleporter'"
     if "r.i.p." in lower:
