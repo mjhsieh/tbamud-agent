@@ -437,18 +437,42 @@ function renderLog(lines) {
   }
 }
 
+let mobSort = { col: 'xp', dir: -1 };
+
 function renderMobs(s) {
   const consider = s.mob_consider || {};
   const xp = s.mob_xp || {};
   const names = Array.from(new Set([...Object.keys(consider), ...Object.keys(xp)]));
-  names.sort((a, b) => (xp[b] || 0) - (xp[a] || 0));
+  const safeRank = (n) => {
+    const v = (consider[n] || {}).safe;
+    return v === true ? 0 : (v === false ? 2 : 1);
+  };
+  names.sort((a, b) => {
+    let cmp = 0;
+    if (mobSort.col === 'xp') cmp = (xp[a] || 0) - (xp[b] || 0);
+    else if (mobSort.col === 'safe') cmp = safeRank(a) - safeRank(b);
+    else if (mobSort.col === 'consider') cmp = ((consider[a] || {}).verdict || '').localeCompare((consider[b] || {}).verdict || '');
+    else cmp = a.localeCompare(b);
+    if (cmp !== 0) return cmp * mobSort.dir;
+    const sr = safeRank(a) - safeRank(b);
+    return sr !== 0 ? sr : a.localeCompare(b);
+  });
+  const arrow = (col) => mobSort.col === col ? (mobSort.dir > 0 ? ' ▲' : ' ▼') : '';
   const rows = names.map(name => {
     const c = consider[name] || {};
     const safeCls = c.safe === true ? 'safe' : (c.safe === false ? 'unsafe' : '');
     const safeTxt = c.safe === true ? 'safe' : (c.safe === false ? 'avoid' : '-');
     return `<tr><td>${name}</td><td class="${safeCls}">${safeTxt}</td><td>${c.verdict || '-'}</td><td>${xp[name] ?? '-'}</td></tr>`;
   }).join('');
-  document.getElementById('mobs-view').innerHTML = `<table><thead><tr><th>Mob</th><th>Safe</th><th>Consider</th><th>XP</th></tr></thead><tbody>${rows}</tbody></table>`;
+  const viewEl = document.getElementById('mobs-view');
+  viewEl.innerHTML = `<table><thead><tr><th data-col="mob" style="cursor:pointer">Mob${arrow('mob')}</th><th data-col="safe" style="cursor:pointer">Safe${arrow('safe')}</th><th data-col="consider" style="cursor:pointer">Consider${arrow('consider')}</th><th data-col="xp" style="cursor:pointer">XP${arrow('xp')}</th></tr></thead><tbody>${rows}</tbody></table>`;
+  viewEl.querySelectorAll('th[data-col]').forEach(th => {
+    th.onclick = () => {
+      const col = th.dataset.col;
+      mobSort = mobSort.col === col ? { col, dir: -mobSort.dir } : { col, dir: col === 'xp' ? -1 : 1 };
+      renderMobs(state || s);
+    };
+  });
 }
 
 function renderScore(s) {
