@@ -858,6 +858,24 @@ class TestMudMcp(unittest.TestCase):
             hint = s.memory.next_step_to_unexplored("Dump")
             self.assertEqual(hint, ("n", "Square"))
 
+            # Neighbor rooms also skip Dump's failed 'd' edge (never route to UnderPit)
+            s.memory.ensure_room("CommonSquare", ["n", "s"])
+            s.memory.record_move("CommonSquare", "s", "Dump")
+            self.assertEqual(s.memory.next_step_to_unexplored("CommonSquare"), ("s", "Square"))
+
+            # 'Are you mad!?' marks mob unsafe
+            self.assertIs(s.memory.record_consider("worker", "Are you mad!?", level=6), False)
+            self.assertIs(s.memory.is_mob_safe("worker", level=6), False)
+
+            # Multi-word mob key matches full name in room text, but emits single-word keyword
+            s.memory.record_consider("beastly fido", "The perfect match!", level=6)
+            s.last_raw_output = "The Common Square\n   Square.\n[ Exits: n s ]\n\x1b[33mA beastly fido is mucking.\x1b[0m\n"
+            s.last_output = "The Common Square\n   Square.\n[ Exits: n s ]\nA beastly fido is mucking.\n"
+            self.assertEqual(
+                s._prioritized_hint([], None, {"hp": 80, "mv": 80}, []),
+                "Safe XP target -> use 'kill fido'",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

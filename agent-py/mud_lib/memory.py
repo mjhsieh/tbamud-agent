@@ -205,6 +205,7 @@ class MemoryStore:
         "need a lot of luck",
         "feel lucky, punk",
         "you are mad",
+        "are you mad",
     )
 
     def record_consider(self, target: str, verdict_text: str, level: int = 1) -> bool | None:
@@ -301,7 +302,7 @@ class MemoryStore:
                 continue
             if room != start_room and self.unexplored_exits(room):
                 return first_dir or "", room
-            failed_dirs = set(info.get("failed", [])) if room == start_room else set()
+            failed_dirs = set(info.get("failed", []))
             for d, dst in sorted(info["neighbors"].items()):
                 if d in failed_dirs:
                     continue

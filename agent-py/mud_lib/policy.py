@@ -199,7 +199,7 @@ def prioritized_hint(
     guard_present = any(g in live_lower for g in _GUARD_KEYWORDS)
     protected_present = guard_present or any(p in live_lower for p in _PROTECTED_NPCS)
     if getattr(session, "_just_considered_safe", None) and not protected_present:
-        safe_kw = re.sub(r"^(?:a|an|the)\s+", "", session._just_considered_safe)
+        safe_kw = re.sub(r"^(?:a|an|the)\s+", "", session._just_considered_safe).strip().split()[-1]
         return f"Safe XP target -> use 'kill {safe_kw}'"
     skip = set(session.memory.zero_xp_mobs()) if session.memory else set()
     if session.memory and not guard_present:
@@ -208,11 +208,12 @@ def prioritized_hint(
             if not clean_key or any(p in clean_key or clean_key in p for p in _PROTECTED_NPCS):
                 continue
             if re.search(rf"\b{re.escape(clean_key)}\b", live_lower) and not any(clean_key in s or s in clean_key for s in skip):
+                target_kw = clean_key.split()[-1]
                 safety = session.memory.is_mob_safe(mob_key, level=session.level)
                 if safety is True:
-                    return f"Safe XP target -> use 'kill {clean_key}'"
+                    return f"Safe XP target -> use 'kill {target_kw}'"
                 if safety is None:
-                    return f"Re-check target -> use 'consider {clean_key}'"
+                    return f"Re-check target -> use 'consider {target_kw}'"
     if "kill him!" in lower and not any("newbie monster" in s for s in skip):
         return "Hostile cue -> use 'kill monster'"
     if not protected_present and (npc_kw := unknown_npc_keyword(session)) is not None:
