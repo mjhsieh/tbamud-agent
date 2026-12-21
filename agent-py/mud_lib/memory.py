@@ -33,7 +33,7 @@ DEFAULT_ZONE_CARDS: dict[str, dict] = {
         "entry": "d from The Dump or Tournament Yard",
         "keywords": ["sewer", "pipe", "fissure", "under the pit", "the pit", "the shaft", "odd intersection", "narrow ledge", "narrow eastern ledge", "another intersection", "dark passageway", "dark hallway", "edge of the water"],
         "services": [],
-        "hazards": ["darkness (keep torch)", "aggressive sewer rats/spiders/maggots", "deep water & high MV drain"],
+        "hazards": ["DEATH TRAP: Mid-Air off The Broad Ledge (n)", "darkness (keep torch)", "aggressive sewer rats/spiders/maggots", "deep water & high MV drain"],
     },
     "haon_dor": {
         "name": "Haon Dor",

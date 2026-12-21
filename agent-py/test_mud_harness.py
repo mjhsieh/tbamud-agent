@@ -647,6 +647,17 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(s.water_status, "yes")
             self.assertIn("The Muddy Sewer", s.last_output)
 
+    def test_parse_room_ignores_none_exit_in_death_trap(self) -> None:
+        dt = (
+            "Mid-Air\n"
+            "   You've just stepped into the most unlucky position in the whole of CircleMUD.\n"
+            "[ Exits: None!]\n"
+            "0H 100M 48V >"
+        )
+        room, exits = parse_room(dt)
+        self.assertIsNotNone(room)
+        self.assertEqual(exits, [])
+
     def test_dashboard_override_queue_runs_before_hints(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp, [

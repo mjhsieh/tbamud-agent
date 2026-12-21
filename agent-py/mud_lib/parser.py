@@ -57,7 +57,11 @@ def parse_room(text: str) -> tuple[str | None, list[str]]:
     if not match:
         return None, []
 
-    exits = [e.strip("() \t").lower() for e in match.group(1).split() if e.strip("() \t")]
+    exits = [
+        e.strip("() \t").lower()
+        for e in match.group(1).split()
+        if e.strip("() \t").lower() in DIR_ALIASES
+    ]
     before = text[:match.start()].splitlines()
 
     block: list[str] = []
