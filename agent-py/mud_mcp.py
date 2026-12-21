@@ -190,6 +190,8 @@ class MudSession:
     ):
         self.runs_dir = runs_dir or (HERE / "runs")
         self.live_log = self.runs_dir / "live.log"
+        self.gameplay_log = self.runs_dir / "gameplay.jsonl"
+        self.override_queue = self.runs_dir / "override.queue"
         self.max_log_bytes = max_log_bytes
         self.log_backups = max(0, log_backups)
         self.code_version = code_version if code_version is not None else _get_code_version()
@@ -317,6 +319,30 @@ class MudSession:
             for line in text.rstrip("\n").splitlines():
                 fh.write(f"[{ts}] {line}\n")
             fh.write("\n")
+
+    def log_gameplay_step(self, record: dict[str, Any]) -> None:
+        self.runs_dir.mkdir(parents=True, exist_ok=True)
+        with self.gameplay_log.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    def _pop_override_command(self) -> str | None:
+        if not self.override_queue.exists():
+            return None
+        try:
+            lines = [ln.strip() for ln in self.override_queue.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            if not lines:
+                self.override_queue.unlink(missing_ok=True)
+                return None
+            cmd, rest = lines[0], lines[1:]
+            if rest:
+                tmp = self.override_queue.with_name(self.override_queue.name + ".tmp")
+                tmp.write_text("\n".join(rest) + "\n", encoding="utf-8")
+                os.replace(tmp, self.override_queue)
+            else:
+                self.override_queue.unlink(missing_ok=True)
+            return cmd
+        except OSError:
+            return None
 
     def _sync_room_from_text(self, text: str, move_dir: str | None = None) -> None:
         assert self.memory is not None
@@ -691,30 +717,55 @@ class MudSession:
         kills = 0
 
         for step in range(1, max_turns + 1):
-            hint_line = self._current_hint()
-            hint_cmd = self._extract_hint_command(hint_line)
-            if hint_only and hint_cmd is not None:
-                cmd = hint_cmd
-                thought = f"hint-only: {hint_line}"
+            override_cmd = self._pop_override_command()
+            if override_cmd is not None:
+                hint_line = None
+                hint_cmd = None
+                cmd = override_cmd
+                thought = "dashboard manual override"
                 note = ""
             else:
-                if apfel_bin is None:
-                    apfel_bin = _llm_mod.find_apfel_bin()
-                prompt = self._build_apfel_prompt(goal, recent, personality=self.personality)
-                try:
-                    thought, cmd, note = _llm_mod.ask_apfel_cli(prompt, apfel_bin=apfel_bin)
-                except RuntimeError as exc:
-                    self.log_live(f"[APFEL #{step}] hint={hint_line!r} | error={exc}")
-                    stop_reason = f"apfel error: {exc}"
-                    break
+                hint_line = self._current_hint()
+                hint_cmd = self._extract_hint_command(hint_line)
+                if hint_only and hint_cmd is not None:
+                    cmd = hint_cmd
+                    thought = f"hint-only: {hint_line}"
+                    note = ""
+                else:
+                    if apfel_bin is None:
+                        apfel_bin = _llm_mod.find_apfel_bin()
+                    prompt = self._build_apfel_prompt(goal, recent, personality=self.personality)
+                    try:
+                        thought, cmd, note = _llm_mod.ask_apfel_cli(prompt, apfel_bin=apfel_bin)
+                    except RuntimeError as exc:
+                        self.log_live(f"[APFEL #{step}] hint={hint_line!r} | error={exc}")
+                        stop_reason = f"apfel error: {exc}"
+                        break
             if hint_cmd is not None:
                 hint_total += 1
                 cmd_norm = cmd.strip().lower()
                 if cmd_norm == hint_cmd.lower() or ("'kick' or 'wait'" in (hint_line or "") and cmd_norm in ("kick", "wait")):
                     hint_followed += 1
-            self.log_live(f"[APFEL #{step}] hint={hint_line!r} | cmd={cmd!r} | thought={thought}")
+            room_before = self.current_room
+            tag = "[OVERRIDE" if override_cmd is not None else "[APFEL"
+            self.log_live(f"{tag} #{step}] hint={hint_line!r} | cmd={cmd!r} | thought={thought}")
             self.act(cmd, note=note)
             self.auto_open_door_if_closed(cmd)
+            step_stats = parse_score_stats(self.last_output)
+            self.log_gameplay_step({
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                "version": self.code_version,
+                "step": step,
+                "goal": goal,
+                "room": room_before,
+                "room_after": self.current_room,
+                "hint": hint_line,
+                "cmd": cmd,
+                "thought": thought,
+                "hp": step_stats.get("hp"),
+                "mv": step_stats.get("mv"),
+                "output": truncate(self.last_output, 800),
+            })
             trace.append(f"{step}. {cmd} -> {self.current_room or '?'} ({thought})")
             recent.append(f"{cmd} -> {truncate(self.last_output, 100)}")
 

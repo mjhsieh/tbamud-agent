@@ -535,6 +535,13 @@ class TestMudMcp(unittest.TestCase):
 
             out = s.autopilot("explore", turns=1, hint_only=True)
             self.assertIn("Stats: HP 65->60 | XP +42 | Gold +15 | Kills: 1 | New rooms: +1", out)
+            import json
+            rows = [json.loads(line) for line in s.gameplay_log.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["cmd"], "n")
+            self.assertEqual(rows[0]["hp"], 60)
+            self.assertEqual(rows[0]["mv"], 88)
+            self.assertIn("A rat is dead!", rows[0]["output"])
 
     def test_guard_presence_blocks_kill_and_triggers_flee_in_combat(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -639,6 +646,20 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(s.food_status, "yes")
             self.assertEqual(s.water_status, "yes")
             self.assertIn("The Muddy Sewer", s.last_output)
+
+    def test_dashboard_override_queue_runs_before_hints(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "You recall to safety.\n68H 100M 80V >",
+                "North Room\n   Desc.\n[ Exits: s ]\n68H 100M 79V >",
+            ])
+            s.override_queue.parent.mkdir(parents=True, exist_ok=True)
+            s.override_queue.write_text("recall\n", encoding="utf-8")
+            out = s.autopilot("explore", turns=2, hint_only=True)
+            self.assertEqual(s.client.sent, ["recall", "n"])
+            self.assertIn("[OVERRIDE #1]", s.live_log.read_text(encoding="utf-8"))
+            self.assertIn("HINT adherence: 1/1 (100%)", out)
+            self.assertFalse(s.override_queue.exists())
 
 
 if __name__ == "__main__":

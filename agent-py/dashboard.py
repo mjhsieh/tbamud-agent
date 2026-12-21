@@ -233,6 +233,10 @@ HTML_PAGE = r"""<!doctype html>
       </label>
     </div>
     <div id="log-view"></div>
+    <form id="override-form" style="display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--border);background:var(--bg);">
+      <input id="override-input" type="text" placeholder="Manual override command (e.g. flee, recall, score)..." style="flex:1;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font:inherit;font-size:11.5px;">
+      <button type="submit">Send</button>
+    </form>
     <div id="mobs-view"></div>
     <div id="score-view"></div>
   </section>
@@ -521,9 +525,30 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.classList.add('active');
     const tab = btn.dataset.tab;
     document.getElementById('log-view').style.display = tab === 'log' ? 'block' : 'none';
+    document.getElementById('override-form').style.display = tab === 'log' ? 'flex' : 'none';
     document.getElementById('mobs-view').style.display = tab === 'mobs' ? 'block' : 'none';
     document.getElementById('score-view').style.display = tab === 'score' ? 'block' : 'none';
   };
+});
+
+document.getElementById('override-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const input = document.getElementById('override-input');
+  const cmd = input.value.trim();
+  if (!cmd) return;
+  input.value = '';
+  try {
+    const res = await fetch('/api/override', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ command: cmd }),
+    });
+    if (!res.ok) throw new Error('failed');
+    input.placeholder = `Queued: ${cmd}`;
+    setTimeout(() => { input.placeholder = 'Manual override command (e.g. flee, recall, score)...'; }, 2000);
+  } catch (err) {
+    input.placeholder = 'Override failed (server offline?)';
+  }
 });
 
 window.addEventListener('resize', resizeCanvas);
@@ -615,6 +640,35 @@ def make_handler(memory_path: pathlib.Path, log_path: pathlib.Path):
                 return
             self.send_response(404)
             self.end_headers()
+
+        def do_POST(self) -> None:
+            path = urllib.parse.urlparse(self.path).path
+            if path != "/api/override":
+                self.send_response(404)
+                self.end_headers()
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                cmd = str(body.get("command", "")).strip()
+            except (ValueError, json.JSONDecodeError, UnicodeDecodeError):
+                self.send_response(400)
+                self.end_headers()
+                return
+            if not cmd or "\n" in cmd or "\r" in cmd:
+                self.send_response(400)
+                self.end_headers()
+                return
+            queue_path = log_path.parent / "override.queue"
+            queue_path.parent.mkdir(parents=True, exist_ok=True)
+            with queue_path.open("a", encoding="utf-8") as fh:
+                fh.write(cmd + "\n")
+            resp = json.dumps({"ok": True, "queued": cmd}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(resp)))
+            self.end_headers()
+            self.wfile.write(resp)
 
     return Handler
 

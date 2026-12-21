@@ -22,8 +22,8 @@ Single active TODO list. Completed milestones are collapsed at the bottom.
 - [ ] **Tighten `MemoryStore` migration rule** (`agy-opus-2026-12-19.md` #2 — currently wipes *all* rooms if a single key has exits without ending in `]`).
 - [ ] **Add replay tests** (`opencode-deepseek-2026-12-17.md` #10 — `login_tbamud`, `read_turn` debounce loop, multi-step `goto`/door failure).
 - [x] **State-populating kickoff** (from `mudplayersolo`): `_kickoff_state()` runs `score` + `inventory` on `mud_connect` to populate `level`/`max_hp`/`max_mv`/`position`/`food_status`/`water_status` while preserving the opening room description.
-- [ ] **Per-step `gameplay.jsonl` trace** (from `mudplayersolo`): Append structured `{step, room, hint, cmd, thought, output, hp, mv}` JSONL alongside `runs/live.log` for replay tests and an offline Python Critic script.
-- [ ] **TTY manual override in `mud_agent.py`** (from `mudplayersolo`): Allow typing a command in the terminal during standalone runs to inject it as the next action instead of the model's choice.
+- [x] **Per-step `gameplay.jsonl` trace** (from `mudplayersolo`): `MudSession.log_gameplay_step()` appends structured `{ts, version, step, goal, room, room_after, hint, cmd, thought, hp, mv, output}` JSONL to `runs/gameplay.jsonl` on every autopilot turn.
+- [x] **Webapp `live.log` manual override** (replaces TTY override): Input bar under `live.log` in `agent-py/dashboard.py` posts to `POST /api/override` → `runs/override.queue`, popped FIFO by `MudSession.autopilot()` before hints/LLM.
 - [ ] **Consolidate docs layout** (`docs/README.md` — add open/fixed status per finding inside `docs/reviews/`; migrate flat docs to `docs/decisions/`).
 
 ### 4. Gameplay
