@@ -4,15 +4,18 @@
 from __future__ import annotations
 
 import pathlib
+import socket
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from mud_lib import MemoryStore, TelnetClient, is_in_combat, parse_room, parse_score_stats, parse_zones, strip_telnet_iac  # noqa: E402
+from mud_lib import MemoryStore, TelnetClient, is_in_combat, login_tbamud, parse_room, parse_score_stats, parse_zones, strip_telnet_iac  # noqa: E402
 from mud_mcp import MudSession, SUPPORTED_PROTOCOL_VERSION, handle_request  # noqa: E402
 
 
@@ -875,6 +878,153 @@ class TestMudMcp(unittest.TestCase):
                 s._prioritized_hint([], None, {"hp": 80, "mv": 80}, []),
                 "Safe XP target -> use 'kill fido'",
             )
+
+    @staticmethod
+    def _telnet_from_socket(sock: socket.socket) -> TelnetClient:
+        c = TelnetClient.__new__(TelnetClient)
+        sock.setblocking(False)
+        c.sock = sock
+        c.closed = False
+        c.last_raw = ""
+        c.iac_state = {"in_sb": False, "sb_iac": False, "pending_iac": False, "iac_skip": 0}
+        return c
+
+    def test_replay_read_turn_debounce_and_split_iac(self) -> None:
+        client_sock, peer_sock = socket.socketpair()
+        client = self._telnet_from_socket(client_sock)
+        try:
+            def server() -> None:
+                # Split IAC WILL ECHO + ANSI green room line across two packets within debounce window
+                peer_sock.sendall(b"\xff\xfb\x01\x1b[32mA Green Stone\x1b[0m\r\n")
+                time.sleep(0.03)
+                peer_sock.sendall(b"[ Exits: n ]\r\n80H 100M 90V > ")
+                time.sleep(0.18)
+                # Trailing packet with partial EOF
+                peer_sock.sendall(b"Goodbye!")
+                peer_sock.close()
+
+            t = threading.Thread(target=server, daemon=True)
+            t.start()
+            turn1 = client.read_turn(debounce=0.08, max_wait=1.0)
+            self.assertIn("A Green Stone", turn1)
+            self.assertIn("[ Exits: n ]", turn1)
+            self.assertNotIn("\x1b[32m", turn1)
+            self.assertIn("\x1b[32m", client.last_raw)
+
+            turn2 = client.read_turn(debounce=0.08, max_wait=1.0)
+            self.assertEqual(turn2, "Goodbye!")
+            self.assertTrue(client.closed)
+            t.join(timeout=1.0)
+        finally:
+            client.close()
+            peer_sock.close()
+
+    def test_replay_login_tbamud_flows(self) -> None:
+        # 1) Normal existing-player login
+        c1, p1 = socket.socketpair()
+        client1 = self._telnet_from_socket(c1)
+        sent1: list[str] = []
+        try:
+            def server_login() -> None:
+                p1.settimeout(2.0)
+                prompts = [
+                    b"By what name do you wish to be known? ",
+                    b"Password: ",
+                    b"*** PRESS RETURN: ",
+                    b"Make your choice: ",
+                ]
+                for prompt in prompts:
+                    p1.sendall(prompt)
+                    buf = b""
+                    while b"\n" not in buf:
+                        buf += p1.recv(1024)
+                    sent1.append(buf.decode().strip())
+                p1.sendall(b"The Temple Of Midgaard\r\n[ Exits: n s ]\r\n80H 100M 90V > ")
+
+            t = threading.Thread(target=server_login, daemon=True)
+            t.start()
+            opening = login_tbamud(client1, "Agy", "secret", "w", log_fn=lambda _: None)
+            t.join(timeout=2.0)
+            self.assertEqual(sent1, ["Agy", "secret", "", "1"])
+            self.assertIn("The Temple Of Midgaard", opening)
+        finally:
+            client1.close()
+            p1.close()
+
+        # 2) Wrong password raises RuntimeError
+        c2, p2 = socket.socketpair()
+        client2 = self._telnet_from_socket(c2)
+        try:
+            def server_wrong_pw() -> None:
+                p2.settimeout(2.0)
+                p2.sendall(b"Password: ")
+                p2.recv(1024)
+                p2.sendall(b"Wrong password.\r\n")
+
+            t2 = threading.Thread(target=server_wrong_pw, daemon=True)
+            t2.start()
+            with self.assertRaises(RuntimeError):
+                login_tbamud(client2, "Agy", "badpass", "w", log_fn=lambda _: None)
+            t2.join(timeout=2.0)
+        finally:
+            client2.close()
+            p2.close()
+
+        # 3) Reconnecting sends 'look'
+        c3, p3 = socket.socketpair()
+        client3 = self._telnet_from_socket(c3)
+        try:
+            def server_reconnect() -> None:
+                p3.settimeout(2.0)
+                p3.sendall(b"Reconnecting.\r\n")
+                cmd = p3.recv(1024).decode().strip()
+                assert cmd == "look"
+                p3.sendall(b"The Temple Square\r\n[ Exits: n s ]\r\n80H 100M 90V > ")
+
+            t3 = threading.Thread(target=server_reconnect, daemon=True)
+            t3.start()
+            out = login_tbamud(client3, "Agy", "secret", "w", log_fn=lambda _: None)
+            t3.join(timeout=2.0)
+            self.assertIn("The Temple Square", out)
+        finally:
+            client3.close()
+            p3.close()
+
+    def test_replay_multistep_goto_auto_open_and_locked_abort(self) -> None:
+        hallway_key = "Hallway | A stone hallway. [e,s]"
+        vault_key = "Target Vault | A gleaming vault. [w]"
+        # 1) Multi-step goto auto-opens closed gate mid-route and arrives at target
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "Hallway\n   A stone hallway.\n[ Exits: e s ]\n80H 100M 88V >",
+                "The gate seems to be closed.",
+                "Okay.",
+                "Target Vault\n   A gleaming vault.\n[ Exits: w ]\n80H 100M 87V >",
+            ])
+            assert s.memory is not None
+            s.memory.ensure_room(hallway_key, ["e", "s"])
+            s.memory.ensure_room(vault_key, ["w"])
+            s.memory.record_move(s.current_room, "n", hallway_key)
+            s.memory.record_move(hallway_key, "e", vault_key)
+            out = s.goto("Target Vault")
+            self.assertIn(f"Arrived at {vault_key} via n,e.", out)
+            self.assertEqual(s.client.sent, ["n", "e", "open gate e", "e"])
+
+        # 2) Multi-step goto aborts on locked door at step 2 and records failure on Hallway
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "Hallway\n   A stone hallway.\n[ Exits: e s ]\n80H 100M 88V >",
+                "The gate seems to be closed.",
+                "It seems to be locked.",
+            ])
+            assert s.memory is not None
+            s.memory.ensure_room(hallway_key, ["e", "s"])
+            s.memory.ensure_room(vault_key, ["w"])
+            s.memory.record_move(s.current_room, "n", hallway_key)
+            s.memory.record_move(hallway_key, "e", vault_key)
+            out = s.goto("Target Vault")
+            self.assertIn("Stopped goto 'Target Vault'", out)
+            self.assertIn("e", s.memory.data["rooms"][hallway_key]["failed"])
 
 
 if __name__ == "__main__":
