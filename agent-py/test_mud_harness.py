@@ -733,6 +733,22 @@ class TestMudMcp(unittest.TestCase):
             )
             self.assertEqual(s._unknown_npc_keyword(), "kobold")
 
+    def test_dark_no_torch_backs_out_and_clean_npc_subject(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            s.light_out = True
+            s.last_command = "n"
+            s.last_output = "It is pitch black...\nYou don't seem to have a torch.\n50H 100M 80V >"
+            self.assertEqual(s._prioritized_hint(["n", "s"], None, {"hp": 50, "mv": 80}, []), "Dark & no torch -> back out via 's'")
+
+            s.light_out = False
+            s.last_raw_output = "A Passage\n   Hall.\n[ Exits: n s ]\n\x1b[33mThere is a Cleaning Woman here, trying not be noticed.\x1b[0m"
+            s.last_output = "A Passage\n   Hall.\n[ Exits: n s ]\nThere is a Cleaning Woman here, trying not be noticed."
+            self.assertEqual(s._unknown_npc_keyword(), "woman")
+            s.last_raw_output = "The Great Hall\n   Hall.\n[ Exits: n s ]\n\x1b[33mPeter, the Captain of the Royal Guard, walks around inspecting.\x1b[0m"
+            s.last_output = "The Great Hall\n   Hall.\n[ Exits: n s ]\nPeter, the Captain of the Royal Guard, walks around inspecting."
+            self.assertEqual(s._unknown_npc_keyword(), "guard")
+
 
 if __name__ == "__main__":
     unittest.main()

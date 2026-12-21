@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from mud_lib.llm import sanitize_for_apfel
-from mud_lib.parser import DIR_ALIASES, is_in_combat, parse_score_stats, truncate
+from mud_lib.parser import DIR_ALIASES, REVERSE_DIR, is_in_combat, parse_score_stats, truncate
 
 DEFAULT_PERSONALITY = "Prioritize: 1) thirst (drink fountain) > 2) hunger (eat/buy food) > 3) gold coins (fight safe mobs & 'get all corpse')."
 _GUARD_KEYWORDS = ("cityguard", "peacekeeper")
@@ -101,7 +101,8 @@ def unknown_npc_keyword(session) -> str | None:
                 continue
         elif "corpse" in low:
             continue
-        subj = re.split(r"\s+(?:is|stands|sits|lies|watches|looks|patrols|wanders|waits)\b", low, maxsplit=1)[0]
+        low = re.sub(r"^(?:there\s+(?:is|are)|here\s+(?:stands?|sits?|lies?|is))\s+(?:a|an|the)\s+", "", low)
+        subj = re.split(r"\s+(?:here\b|is|stands|sits|lies|watches|looks|patrols|wanders|waits|walks|runs|flies|floats|roams)\b", low, maxsplit=1)[0]
         words = re.findall(r"[a-z]{3,}", subj)
         if not words:
             continue
@@ -149,7 +150,13 @@ def prioritized_hint(
         return "Recovered -> use 'wake'"
     if session.position != "standing" and not session._needs_rest(stats):
         return "Recovered -> use 'stand'"
-    if session.light_out:
+    if session.light_out and "it is pitch black" in lower:
+        if "don't seem to have a torch" in lower or "do not have a torch" in lower:
+            last_dir = DIR_ALIASES.get(session.last_command.lower())
+            rev = REVERSE_DIR.get(last_dir or "")
+            if rev:
+                return f"Dark & no torch -> back out via '{rev}'"
+            return "No torch in bag -> use 'recover'"
         return "Pitch black -> use 'hold torch'"
     if 'labeled "teleporter"' in lower:
         return "Useful item -> use 'get teleporter'"
@@ -214,6 +221,7 @@ _LAST_ERROR_MARKERS = (
     "In your dreams, or what?",
     "Drink from what?",
     "That player is not here.",
+    "Entrance is Prohibited!",
     "Huh?!",
 )
 

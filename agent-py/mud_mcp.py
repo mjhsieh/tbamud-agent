@@ -116,6 +116,7 @@ FAILURE_MARKERS = (
     "It seems to be locked",
     "The grate seems to be closed",
     "You need a boat to go there",
+    "Entrance is Prohibited",
     "blocks your way",
     "Huh?!",
 )
