@@ -4,8 +4,15 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 
 ## Open
 
+### Economy & Banking
+- [ ] **ATM banking & upgrade reflex**: Track `bank_gold` (from `balance`/`deposit`/`withdraw`) in `MemoryStore`; when `gold >= 200` in an ATM room (`automatic teller machine`), hint `deposit <gold - 100>` to protect coins on death while keeping pocket cash, and support `withdraw` when `gold + bank_gold` reaches a target gear upgrade (e.g. `A long sword` `791g`).
+
 ### Gameplay
-- [ ] Explore Level 6+ zones (`Miden'Nir` `4-10`, `River Island Of Minos` `4-25`, or deeper into `Haon Dor` / `The Great Chain Of Naris`).
+- [ ] Explore Level 6+ zones (`Miden'Nir` `4-10`, `River Island Of Minos` `4-25`, or deeper into `Haon Dor` / `The Great Chain Of Naris`):
+  - [x] **Zone coverage & mapping**: Reached `Haon-Dor` and `Miden'Nir` (`+60` new rooms, `343 → 403`) with `zone_cards` updated.
+  - [x] **NPC classification & safety**: Rated/classified 7 Level 4–8 NPCs (`deer` peaceful, `boy` peaceful, `goblin` monster, `lieutenant`/`horseman`/`innkeeper`/`bard` unsafe) with 0 deaths and 0 peaceful-NPC kills.
+  - [ ] **Progression**: Reach **Level 7** (`42,157` XP to go) and spend new practice sessions at `The Guild Of Swordsmen`.
+  - [x] **Autonomous stability**: Completed 60-turn Miden'Nir autopilot run (`60/60` HINT adherence, 0 manual overrides, 0 stuck loops).
 
 ---
 
