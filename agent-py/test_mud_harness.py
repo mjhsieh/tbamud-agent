@@ -1061,6 +1061,30 @@ class TestMudMcp(unittest.TestCase):
             s._sync_light_from_text("You light a torch and hold it.")
             self.assertFalse(s.need_light_swap)
 
+    def test_combat_markers_low_hp_flee_and_kick_pacing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            s.max_hp = 80
+            # Miss-kick text keeps combat active instead of falling through to sleep/move
+            s.last_output = "Your beautiful full-circle kick misses the massive Minotaur by a mile.\n60H 100M 80V >"
+            self.assertTrue(is_in_combat(s.last_output))
+            self.assertEqual(
+                s._prioritized_hint([], None, {"hp": 60, "mv": 80}, []),
+                "In combat -> use 'kick' or 'wait'",
+            )
+            # After sending kick, alternate with wait so kicks don't stack in server queue
+            s.last_command = "kick"
+            self.assertEqual(
+                s._prioritized_hint([], None, {"hp": 60, "mv": 80}, []),
+                "Combat round -> use 'wait'",
+            )
+            # Low-HP threshold (40% of 80 = 32 HP) triggers flee even for un-considered mobs
+            s.last_command = "wait"
+            self.assertEqual(
+                s._prioritized_hint([], None, {"hp": 32, "mv": 80}, []),
+                "HP critical! Use 'flee'",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

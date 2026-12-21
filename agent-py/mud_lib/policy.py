@@ -129,7 +129,9 @@ def prioritized_hint(
     lower = session.last_output.lower()
     in_combat = is_in_combat(session.last_output)
     hp = stats.get("hp")
-    if in_combat and hp is not None and hp <= 8:
+    max_hp = stats.get("max_hp") or getattr(session, "max_hp", None)
+    low_hp_flee = 8 if not max_hp else max(8, int(max_hp * 0.4))
+    if in_combat and hp is not None and hp <= low_hp_flee:
         return "HP critical! Use 'flee'"
     if in_combat and any(g in lower for g in _GUARD_KEYWORDS):
         return "Guard aggro! Use 'flee'"
@@ -146,6 +148,8 @@ def prioritized_hint(
             if session.memory.is_mob_safe(mob_key, level=session.level) is False and re.search(rf"\b{re.escape(clean_key)}\b", combat_live):
                 return f"Unsafe target ({clean_key})! Use 'flee'"
     if in_combat:
+        if session.last_command.lower() == "kick":
+            return "Combat round -> use 'wait'"
         return "In combat -> use 'kick' or 'wait'"
     if session.position != "standing" and (session.hungry or session.thirsty) and not session._recovery_blocked():
         return "Needs while resting -> use 'wake'" if session.position == "sleeping" else "Needs while resting -> use 'stand'"
