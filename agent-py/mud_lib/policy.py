@@ -204,9 +204,23 @@ def prioritized_hint(
         if gold >= 821 and "buy long sword" not in failed:
             return "Upgrade weapon -> use 'buy long sword'"
     if getattr(session, "bag_full", False) and not in_combat:
-        if any(v in lower for v in ("weaponsmith", "armorer", "shopkeeper")):
-            return "Bag full at shop -> use 'inventory'"
-        return "Bag full -> use 'inventory'"
+        at_shop = any(v in lower for v in ("weaponsmith", "armorer", "shopkeeper"))
+        bag_items = getattr(session, "bag_items", [])
+        if not bag_items and session.last_command.lower() != "inventory":
+            return "Bag full at shop -> use 'inventory'" if at_shop else "Bag full -> use 'inventory'"
+        for item_name in bag_items:
+            if is_protected_item(item_name):
+                continue
+            words = re.findall(r"[a-z]+", item_name.lower())
+            if not words:
+                continue
+            kw = words[-1]
+            if at_shop and f"sell {kw}" not in failed:
+                return f"Bag full at shop -> use 'sell {kw}'"
+            if f"junk {kw}" not in failed:
+                return f"Bag full -> use 'junk {kw}'"
+        if session.last_command.lower() != "inventory":
+            return "Bag full at shop -> use 'inventory'" if at_shop else "Bag full -> use 'inventory'"
     if (rec := session._recovery_hint()) is not None:
         if "eat danish" in failed and session.hungry and not session.thirsty:
             return "No food in bag -> use 'recover'"

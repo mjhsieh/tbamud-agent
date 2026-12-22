@@ -40,6 +40,7 @@ from mud_lib import (  # noqa: E402
 )
 from mud_lib import llm as _llm_mod  # noqa: E402
 from mud_lib import policy as _policy_mod  # noqa: E402
+from mud_lib.parser import parse_inventory_items  # noqa: E402
 from mud_lib.llm import (  # noqa: E402,F401
     APFEL_SCHEMA_PATH,
     APFEL_SYSTEM_PROMPT,
@@ -233,6 +234,7 @@ class MudSession:
         self.food_status: str = "unknown"
         self.water_status: str = "unknown"
         self.bag_full: bool = False
+        self.bag_items: list[str] = []
         self.practice_pending: bool = False
         self.has_kick: bool = True
         self.gold: int = 0
@@ -487,7 +489,9 @@ class MudSession:
         low_out = out.lower()
         if "you can't carry that many items" in low_out:
             self.bag_full = True
-        elif cmd_lower.startswith(("sell ", "junk ", "drop ", "eat ")) and "don't seem to have" not in low_out:
+        elif cmd_lower.startswith(("sell ", "junk ", "drop ", "eat ")) and not any(
+            m in low_out for m in ("don't seem to have", "do not seem to have", "you don't have", "does not seem interested")
+        ):
             self.bag_full = False
         if "you rise a level!" in low_out:
             self.practice_pending = True
@@ -524,6 +528,7 @@ class MudSession:
                 self.has_long_sword = True
         if "You are carrying:" in out:
             self.memory.data["latest_inventory"] = truncate(out)
+            self.bag_items = parse_inventory_items(out)
             if "long sword" in low_out:
                 self.has_long_sword = True
         if (dep_m := re.search(r"you deposit (\d+) coins\.", low_out)):

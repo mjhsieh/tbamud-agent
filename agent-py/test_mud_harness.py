@@ -1214,6 +1214,33 @@ class TestMudMcp(unittest.TestCase):
             self.assertTrue(s.has_long_sword)
             self.assertFalse(s._upgrade_withdraw_active)
 
+    def test_bag_full_progresses_from_inventory_to_sell_or_junk(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "A wooden club: you can't carry that many items.",
+                "You are carrying:\na canteen\n( 2) the teleporter\na wooden club\n",
+                "You junk a wooden club.  It vanishes in a puff of smoke!",
+                "A mushroom: you can't carry that many items.",
+                "You are carrying:\na canteen\na mushroom\n",
+                "The weaponsmith tells you, 'Here, you can have 2 coins for that.'",
+            ])
+            s.act("get club")
+            self.assertTrue(s.bag_full)
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Bag full -> use 'inventory'")
+            s.act("inventory")
+            # Skips protected canteen/teleporter and picks unprotected club -> junk
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Bag full -> use 'junk club'")
+            s.act("junk club")
+            self.assertFalse(s.bag_full)
+
+            # At a shop, picks sell <item>
+            s.act("get mushroom")
+            s.act("inventory")
+            s.last_output = "The Weapon Shop\n   Swords.\n[ Exits: s ]\nA weaponsmith is standing here."
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Bag full at shop -> use 'sell mushroom'")
+            s.act("sell mushroom")
+            self.assertFalse(s.bag_full)
+
 
 if __name__ == "__main__":
     unittest.main()
