@@ -1264,6 +1264,13 @@ class TestMudMcp(unittest.TestCase):
             s.last_output = "A Cave\n   Smoke.\n[ Exits: n s w ]\nThe scaled basilisk crawls towards you slowly.\n95H 100M 50V >"
             self.assertEqual(s._unknown_npc_keyword(), "basilisk")
 
+            # 'In your dreams, or what?' syncs position to sleeping and avoids movement hints
+            s._sync_position_from_text("In your dreams, or what?")
+            self.assertEqual(s.position, "sleeping")
+            s.max_hp = 95
+            s.last_output = "In your dreams, or what?\n78H 100M 94V >"
+            self.assertEqual(s._prioritized_hint(["s"], None, {"hp": 78, "mv": 94}, []), "Recovered -> use 'wake'")
+
 
 if __name__ == "__main__":
     unittest.main()

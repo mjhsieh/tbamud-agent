@@ -267,7 +267,7 @@ class MudSession:
             self.position = "standing"
         elif any(m in lower for m in ("you awaken, and sit up", "you are already awake", "you sit down and rest", "you are resting", "you are sitting")):
             self.position = "resting"
-        elif any(m in lower for m in ("you go to sleep", "you are sleeping", "already sleeping")):
+        elif any(m in lower for m in ("you go to sleep", "you are sleeping", "already sleeping", "in your dreams, or what?")):
             self.position = "sleeping"
 
     def _needs_rest(self, stats: dict | None = None) -> bool:
