@@ -263,8 +263,7 @@ class MudSession:
             self._dark_backouts = 0
         elif "don't seem to have a torch" in lower or "do not have a torch" in lower:
             self.need_light_swap = False
-            if self._dark_backouts >= 2 or not self.light_out:
-                self.need_light_buy = True
+            self.need_light_buy = True
         elif re.search(r"\[\s*exits:[^\]]*\]", lower):
             self.light_out = False
             self._dark_backouts = 0
@@ -731,6 +730,11 @@ class MudSession:
                     light_item = "lantern" if self.gold >= 106 else "torch"
                     self.act(f"buy {light_item}")
                     self.act(f"hold {light_item}")
+                    if "already using a light" in self.last_output.lower():
+                        self.act("remove torch")
+                        if "not using" in self.last_output.lower() or "don't" in self.last_output.lower():
+                            self.act("remove lantern")
+                        self.act(f"hold {light_item}")
                     self.need_light_buy = False
                     actions_taken.append(f"general store -> buy {light_item} -> hold {light_item}")
             else:

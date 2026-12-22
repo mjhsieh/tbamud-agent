@@ -1329,6 +1329,27 @@ class TestMudMcp(unittest.TestCase):
             from mud_mcp import _find_edible_keyword
             self.assertEqual(_find_edible_keyword("a piece of venison\n"), "venison")
 
+            # One-way dark drop where back-out says 'Alas, you cannot go that way...' triggers recall
+            s.light_out = True
+            s.last_output = "Alas, you cannot go that way...\n95H 100M 45V >"
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 95, "mv": 45}, []), "Dark & stuck -> use 'recall'")
+
+            # Buying a new light swaps out an already-equipped light cleanly
+            s3 = self._make_session(tmp, [
+                "General Store\n   Store.\n[ Exits: s ]\n95H 100M 90V >",
+                "The grocer tells you, 'That'll be 15 coins, please.'\nYou now have a torch.",
+                "You're already using a light.",
+                "You stop using a torch.",
+                "You light a torch and hold it.",
+            ])
+            s3.gold = 50
+            s3.need_light_buy = True
+            s3.memory.ensure_room("The General Store [s]", ["s"])
+            s3.memory.record_move(s3.current_room, "e", "The General Store [s]")
+            s3.recover()
+            self.assertFalse(s3.need_light_buy)
+            self.assertEqual(s3.client.sent[-3:], ["hold torch", "remove torch", "hold torch"])
+
 
 if __name__ == "__main__":
     unittest.main()

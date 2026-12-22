@@ -175,9 +175,10 @@ def prioritized_hint(
         return "Recovered -> use 'stand'"
     if session.light_out and (
         "it is pitch black" in lower
+        or "alas, you cannot go that way" in lower
         or any(m in lower for m in ("don't seem to have a torch", "do not have a torch", "already using a light"))
     ):
-        if int(getattr(session, "_dark_backouts", 0)) >= 3:
+        if int(getattr(session, "_dark_backouts", 0)) >= 3 or "alas, you cannot go that way" in lower:
             return "Dark & stuck -> use 'recall'"
         if any(m in lower for m in ("don't seem to have a torch", "do not have a torch", "already using a light")):
             move_dir = getattr(session, "last_move_dir", "") or DIR_ALIASES.get(session.last_command.lower(), "")
