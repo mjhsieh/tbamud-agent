@@ -228,7 +228,7 @@ def prioritized_hint(
     if session._needs_rest(stats):
         return "Low HP/stamina -> use 'recover'"
     last_dir = DIR_ALIASES.get(session.last_command.lower())
-    if (door_m := re.search(r"the (door|gate|grate) seems to be closed\.", lower)) and last_dir:
+    if (door_m := re.search(r"the ([a-z-]+) seems to be closed\.", lower)) and last_dir:
         return f"Door closed -> use 'open {door_m.group(1)} {last_dir}'"
     if session.memory and hasattr(session.memory, "find_zone_card"):
         if (zcard := session.memory.find_zone_card(session.current_room)) is not None:

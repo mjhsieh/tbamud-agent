@@ -1241,6 +1241,19 @@ class TestMudMcp(unittest.TestCase):
             s.act("sell mushroom")
             self.assertFalse(s.bag_full)
 
+    def test_auto_open_and_hint_handle_arbitrary_door_noun_like_rock(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "The rock seems to be closed.",
+                "Okay.",
+                "Deep Cavern\n   Dark.\n[ Exits: u ]\n95H 100M 68V >",
+            ])
+            s.act("d")
+            self.assertEqual(s._prioritized_hint([], None, {}, []), "Door closed -> use 'open rock d'")
+            s.auto_open_door_if_closed("d")
+            self.assertEqual(s.client.sent, ["d", "open rock d", "d"])
+            self.assertEqual(s.current_room, "Deep Cavern | Dark. [u]")
+
 
 if __name__ == "__main__":
     unittest.main()

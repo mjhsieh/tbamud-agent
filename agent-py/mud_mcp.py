@@ -636,7 +636,7 @@ class MudSession:
         for step_dir in dirs:
             self.act(step_dir)
             self.auto_open_door_if_closed(step_dir)
-            if re.search(r"the (?:door|gate|grate) seems to be closed\.", self.last_output, re.IGNORECASE):
+            if re.search(r"the ([a-z-]+) seems to be closed\.", self.last_output, re.IGNORECASE):
                 return False, self._format_turn_result(f"Stopped goto {target!r} at closed door {step_dir!r}.\n\n{self.last_output}")
             if is_in_combat(self.last_output):
                 return False, self._format_turn_result(f"Stopped goto {target!r} due to combat!\n\n{self.last_output}")
@@ -775,7 +775,7 @@ class MudSession:
         move_dir = DIR_ALIASES.get(cmd.strip().lower())
         if not move_dir:
             return
-        m = re.search(r"the (door|gate|grate) seems to be closed\.", self.last_output, re.IGNORECASE)
+        m = re.search(r"the ([a-z-]+) seems to be closed\.", self.last_output, re.IGNORECASE)
         if not m:
             return
         door_noun = m.group(1).lower()
