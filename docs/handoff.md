@@ -10,8 +10,8 @@
   - Registered globally in `~/.gemini/config/mcp_config.json` as `tbamud`, with repo-scoped preferences in `GEMINI.md`.
 - **Dashboard (`agent-py/dashboard.py`)**: Stdlib local web UI (`http://127.0.0.1:8787`) polling every `1.5s` with interactive 2D room map (pan/zoom/`z` layers/landmarks/current room), color-coded `live.log` + manual override bar, sortable `Monsters`, `Score`, `Equipment`, and `Inventory` tabs.
 - **CLI Runner (`agent-py/mud_agent.py`)**: Thin runner over `MudSession` supporting `--policy llm | random | script`, `--apfel-cli`, `--api-url`/`--model`/`--api-key`, and `agent-py/runs/summaries.jsonl` telemetry (`login_ok`, `error`).
-- **Tests & Offline Eval**: `agent-py/test_mud_harness.py` (`59/59` passing, including `socketpair` replay tests) and `agent-py/eval_apfel.py` (12-case eval with `--baseline-only`, `--blind`, and `--api-url`).
-- **Character Progress (`Agy`)**: **Level 6** (`Agy the Warrior`, `95/95 HP`, `100/100 M`, `94/94 MV`, `AC 61/10`, `16,752` exp, `292` gold, **`a warhammer`** wielded, lit `torch`, **`kick (good)`**, **`rescue (fair)`**, `0` practice sessions left, **`364` rooms** mapped in `agent-py/memory_agy.json`, `autodoor`/`autokey`/`autoloot`/`autogold` enabled, saved at `Inside The West Gate Of Midgaard`).
+- **Tests & Offline Eval**: `agent-py/test_mud_harness.py` (`66/66` passing, including `socketpair` replay tests) and `agent-py/eval_apfel.py` (12-case eval with `--baseline-only`, `--blind`, and `--api-url`).
+- **Character Progress (`Agy`)**: **Level 7** (`Agy the Veteran`, `70/105 HP`, `100M`, `88/95 MV`, `AC 61/10`, alignment `416`, `67,697` exp, `100g` on hand + `1,362g` banked, **`a long sword`** wielded, lit `a lantern`, **`kick (good)`**, **`rescue (fair)`**, **`bandage (poor)`**, `0` practice sessions left, **`485` rooms** mapped in `agent-py/memory_agy.json`, `autodoor`/`autokey`/`autoloot`/`autogold` enabled, saved at `The Tournament And Practice Yard`).
 
 ## Key Learnings
 - Small local models (`apple-foundationmodel` ~3B, `lfm2-8b-a1b` ~1B active) score `10–11/12` when guided by a single prioritized `HINT` + `thought`-first schema, but drop to `3/12` on `--blind` (no hints).

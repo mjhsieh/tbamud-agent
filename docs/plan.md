@@ -4,13 +4,6 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 
 ## Open
 
-### Gameplay
-- [ ] Explore Level 6+ zones (`Miden'Nir` `4-10`, `River Island Of Minos` `4-25`, or deeper into `Haon Dor` / `The Great Chain Of Naris`):
-  - [x] **Zone coverage & mapping**: Reached `Haon-Dor` and `Miden'Nir` (`+60` new rooms, `343 → 403`) with `zone_cards` updated.
-  - [x] **NPC classification & safety**: Rated/classified 7 Level 4–8 NPCs (`deer` peaceful, `boy` peaceful, `goblin` monster, `lieutenant`/`horseman`/`innkeeper`/`bard` unsafe) with 0 deaths and 0 peaceful-NPC kills.
-  - [ ] **Progression**: Reach **Level 7** (`42,157` XP to go) and spend new practice sessions at `The Guild Of Swordsmen`.
-  - [x] **Autonomous stability**: Completed 60-turn Miden'Nir autopilot run (`60/60` HINT adherence, 0 manual overrides, 0 stuck loops).
-
 ### Architecture (Future)
 - [ ] **Skill-layer isolation & LLM skill synthesis**: Decouple high-level behavior macros (`recover`, banking, light restock, shop selling, zone farming) from the core Telnet/parser/safety harness into declarative `skills/` recipes, enabling an offline LLM pass over `runs/gameplay.jsonl` to propose new skills gated by replay/unit tests.
 
@@ -37,6 +30,7 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 - [x] **Unlearned `kick` guard**: `MudSession.has_kick` disables `kick` hints on `"You have no idea how."` (switching to `wait` in combat) until `practice` succeeds.
 - [x] **Hard critical-HP `flee` guardrail & zone-level retreat hint**: `mud_agent.py` and `mud_mcp.py` (`hint_only=False`) enforce `flee` directly without invoking the LLM when `HINT` says `flee`, and `policy.py` emits a back-out/`recall` hint when entering a `zone_cards` zone above `level + 2`.
 - [x] **ATM banking & upgrade reflex**: Tracks `gold` and persisted `bank_gold` across `score`/`deposit`/`withdraw`/`balance`, hints `deposit <gold - 100>` when `gold >= 200` at an ATM, and hints `withdraw` → `buy long sword` once `gold + bank_gold >= 821` (791g + 30g reserve).
+- [x] **Explore Level 6+ zones**: Mapped `Haon-Dor`, `Miden'Nir`, `The Great Chain Of Naris`, and `Midgaard Sewers` (`485` total rooms), classified 7+ NPCs with 0 peaceful kills, reached **Level 7** (`Agy the Veteran`, `67,697` XP, `1,462g` total), and practiced `bandage` (`poor`) at `The Guild Of Swordsmen`.
 - [x] **Tighten `MemoryStore` migration rule** (`agy-opus-2026-12-19.md` #2 — drops only malformed room keys without `]` instead of wiping all rooms).
 - [x] **State-populating kickoff** (from `mudplayersolo`): `_kickoff_state()` runs `score` + `inventory` on `mud_connect` to populate `level`/`max_hp`/`max_mv`/`position`/`food_status`/`water_status` while preserving the opening room description.
 - [x] **Per-step `gameplay.jsonl` trace** (from `mudplayersolo`): `MudSession.log_gameplay_step()` appends structured `{ts, version, step, goal, room, room_after, hint, cmd, thought, hp, mv, output}` JSONL to `runs/gameplay.jsonl` on every autopilot turn.
