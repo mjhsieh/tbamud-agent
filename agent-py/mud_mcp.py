@@ -180,7 +180,7 @@ TOOLS = [
 ]
 
 
-_EDIBLE_KEYWORDS = ("danish", "potato", "bread", "meat", "ration", "pie", "mushroom")
+_EDIBLE_KEYWORDS = ("danish", "potato", "bread", "meat", "venison", "ration", "pie", "mushroom", "apple", "berry", "steak", "cake", "cheese")
 
 
 def _find_edible_keyword(inv_text: str) -> str | None:
@@ -228,6 +228,7 @@ class MudSession:
         self.need_light_swap: bool = False
         self.need_light_buy: bool = False
         self._dark_backouts: int = 0
+        self._dark_entry: tuple[str, str] | None = None
         self.personality: str = DEFAULT_PERSONALITY
         self._recover_thirst_failed: bool = False
         self._recover_thirst_cooldown: int = 0
@@ -514,6 +515,13 @@ class MudSession:
 
         move_dir = DIR_ALIASES.get(cmd_lower)
         if move_dir:
+            if "it is pitch black" in low_out and self.current_room and self._dark_entry is None:
+                self._dark_entry = (self.current_room, move_dir)
+            elif not self.light_out and self._dark_entry is not None:
+                dark_room, dark_dir = self._dark_entry
+                if move_dir == REVERSE_DIR.get(dark_dir):
+                    self.memory.record_failure(dark_room, dark_dir)
+                self._dark_entry = None
             self.last_move_dir = move_dir
         self._sync_room_from_text(out, move_dir=move_dir)
 
@@ -699,8 +707,11 @@ class MudSession:
                 arrived, _ = self._goto_target("Bakery")
                 if arrived:
                     self.act("buy 2 danish")
-                    self.act("eat danish")
-                    actions_taken.append("bakery -> buy 2 danish -> eat danish")
+                    if self.bag_full:
+                        actions_taken.append("bakery -> bag full")
+                    else:
+                        self.act("eat danish")
+                        actions_taken.append("bakery -> buy 2 danish -> eat danish")
             self._recover_hunger_failed = self.hungry
             self._recover_hunger_cooldown = 12 if (self.hungry and self._has_mapped_room("bakery")) else 0
         else:

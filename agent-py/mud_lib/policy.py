@@ -103,11 +103,14 @@ def unknown_npc_keyword(session) -> str | None:
             continue
         low = re.sub(r"^(?:there\s+(?:is|are)|here\s+(?:stands?|sits?|lies?|is))\s+(?:a|an|the)\s+", "", low)
         subj = re.split(
-            r"\s+(?:here\b|is|are|stands?|sits?|lies?|watches?|looks?|patrols?|wanders?|waits?|walks?|runs?|flies?|floats?|roams?|springs?|laughs?|offers?|greets?|ignores?|rushes?|washes?|draws?|smiles?|stares?|waves?|peers?|attacks?|charges?|leaps?|jumps?|prowls?|lurks?|crouches?|blocks?|hovers?|bobs?|sings?|yells?|shouts?|screams?|growls?|snarls?|hisses?|sleeps?|rests?|circles?|paces?|crawls?|slithers?|creeps?|stomps?|lumbers?|stalks?|oozes?|swims?|glides?|scuttles?)\b",
+            r"\s+(?:here\b|is|are|has|have|wants?|stands?|sits?|lies?|watches?|looks?|patrols?|wanders?|waits?|walks?|runs?|flies?|floats?|roams?|springs?|laughs?|offers?|greets?|ignores?|rushes?|washes?|draws?|smiles?|stares?|waves?|peers?|attacks?|charges?|leaps?|jumps?|prowls?|lurks?|crouches?|blocks?|hovers?|bobs?|sings?|yells?|shouts?|screams?|growls?|snarls?|hisses?|sleeps?|rests?|circles?|paces?|crawls?|slithers?|creeps?|stomps?|lumbers?|stalks?|oozes?|swims?|glides?|scuttles?)\b",
             low,
             maxsplit=1,
         )[0]
-        words = [w for w in re.findall(r"[a-z]{3,}", subj) if w not in {"you", "him", "her", "them", "his", "its", "your", "yourself", "here", "there"}]
+        words = [
+            w for w in re.findall(r"[a-z]{3,}", subj)
+            if w not in {"you", "him", "her", "them", "his", "its", "your", "yourself", "here", "there", "and", "the", "for", "with", "from", "into", "that", "who", "which"}
+        ]
         if not words:
             continue
         kw = words[-1]

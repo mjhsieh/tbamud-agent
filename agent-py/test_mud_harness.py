@@ -1308,6 +1308,27 @@ class TestMudMcp(unittest.TestCase):
             self.assertIn("buy torch", s2.client.sent)
             self.assertIn("hold torch", s2.client.sent)
 
+    def test_bakery_bag_full_venison_dark_backout_and_dragon_keyword(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "It is pitch black...",
+                "The Alchemist's Room\n   Bottles.\n[ Exits: d n w ]\n95H 100M 50V >",
+            ])
+            s.memory.ensure_room("The Alchemist's Room | Bottles. [d,n,w]", ["d", "n", "w"])
+            s.current_room = "The Alchemist's Room | Bottles. [d,n,w]"
+            s.act("d")
+            s.act("u")
+            self.assertIn("d", s.memory.data["rooms"]["The Alchemist's Room | Bottles. [d,n,w]"]["failed"])
+
+            # 'Someone's little pet dragon has gotten loose, and is sniffing' -> 'dragon'
+            s.last_raw_output = "The Alchemist's Room\n   Bottles.\n[ Exits: d n w ]\n\x1b[33mSomeone's little pet dragon has gotten loose, and is sniffing about here.\x1b[0m\n"
+            s.last_output = "The Alchemist's Room\n   Bottles.\n[ Exits: d n w ]\nSomeone's little pet dragon has gotten loose, and is sniffing about here.\n"
+            self.assertEqual(s._unknown_npc_keyword(), "dragon")
+
+            # _find_edible_keyword recognizes venison
+            from mud_mcp import _find_edible_keyword
+            self.assertEqual(_find_edible_keyword("a piece of venison\n"), "venison")
+
 
 if __name__ == "__main__":
     unittest.main()
