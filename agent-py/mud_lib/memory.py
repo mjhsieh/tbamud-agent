@@ -196,6 +196,7 @@ class MemoryStore:
     SAFE_CONSIDER = (
         "now where did that chicken go",
         "kill it with a needle",
+        "with a needle",
         "easy.",
         "fairly easy",
         "the perfect match",

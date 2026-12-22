@@ -516,12 +516,17 @@ class MudSession:
         if move_dir:
             if "it is pitch black" in low_out and self.current_room and self._dark_entry is None:
                 self._dark_entry = (self.current_room, move_dir)
-            elif not self.light_out and self._dark_entry is not None:
+            elif self._dark_entry is not None:
                 dark_room, dark_dir = self._dark_entry
-                if move_dir == REVERSE_DIR.get(dark_dir):
+                if move_dir == REVERSE_DIR.get(dark_dir) or "alas, you cannot go that way" in low_out:
                     self.memory.record_failure(dark_room, dark_dir)
-                self._dark_entry = None
+                if not self.light_out or "alas, you cannot go that way" in low_out:
+                    self._dark_entry = None
             self.last_move_dir = move_dir
+        elif cmd_lower == "recall" and self._dark_entry is not None:
+            dark_room, dark_dir = self._dark_entry
+            self.memory.record_failure(dark_room, dark_dir)
+            self._dark_entry = None
         self._sync_room_from_text(out, move_dir=move_dir)
 
         if any(err in out for err in FAILURE_MARKERS):

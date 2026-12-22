@@ -1350,6 +1350,19 @@ class TestMudMcp(unittest.TestCase):
             self.assertFalse(s3.need_light_buy)
             self.assertEqual(s3.client.sent[-3:], ["hold torch", "remove torch", "hold torch"])
 
+            # One-way dark drop + recall records failed exit on parent room so BFS never re-enters it
+            s4 = self._make_session(tmp, [
+                "It is pitch black...",
+                "Alas, you cannot go that way...",
+                "The Temple Of Midgaard\n   Marble.\n[ Exits: n s ]\n95H 100M 45V >",
+            ])
+            s4.memory.ensure_room("Practice Yard [d,n]", ["d", "n"])
+            s4.current_room = "Practice Yard [d,n]"
+            s4.act("d")
+            s4.act("u")
+            s4.act("recall")
+            self.assertIn("d", s4.memory.data["rooms"]["Practice Yard [d,n]"]["failed"])
+
 
 if __name__ == "__main__":
     unittest.main()
