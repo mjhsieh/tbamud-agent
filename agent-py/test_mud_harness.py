@@ -1271,6 +1271,13 @@ class TestMudMcp(unittest.TestCase):
             s.last_output = "In your dreams, or what?\n78H 100M 94V >"
             self.assertEqual(s._prioritized_hint(["s"], None, {"hp": 78, "mv": 94}, []), "Recovered -> use 'wake'")
 
+            # Repeated pitch-black rooms trigger 'recall' instead of looping hold torch
+            s.position = "standing"
+            s.light_out = True
+            s._dark_backouts = 3
+            s.last_output = "It is pitch black...\n95H 100M 90V >"
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 95, "mv": 90}, []), "Dark & stuck -> use 'recall'")
+
 
 if __name__ == "__main__":
     unittest.main()

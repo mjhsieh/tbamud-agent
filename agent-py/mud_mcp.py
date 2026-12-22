@@ -226,6 +226,7 @@ class MudSession:
         self.max_mv: int | None = None
         self.light_out: bool = False
         self.need_light_swap: bool = False
+        self._dark_backouts: int = 0
         self.personality: str = DEFAULT_PERSONALITY
         self._recover_thirst_failed: bool = False
         self._recover_thirst_cooldown: int = 0
@@ -249,17 +250,20 @@ class MudSession:
             self.need_light_swap = True
         elif "it is pitch black" in lower:
             self.light_out = True
+            self._dark_backouts += 1
         elif any(
             m in lower
             for m in ("you light ", "you hold a torch", "you hold a lantern", "used as light", "already using a light")
         ):
             self.light_out = False
             self.need_light_swap = False
+            self._dark_backouts = 0
         elif "don't seem to have a torch" in lower or "do not have a torch" in lower:
             if not self.light_out:
                 self.need_light_swap = False
         elif re.search(r"\[\s*exits:[^\]]*\]", lower):
             self.light_out = False
+            self._dark_backouts = 0
 
     def _sync_position_from_text(self, text: str) -> None:
         lower = text.lower()

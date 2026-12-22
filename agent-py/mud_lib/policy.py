@@ -174,12 +174,14 @@ def prioritized_hint(
         "it is pitch black" in lower
         or any(m in lower for m in ("don't seem to have a torch", "do not have a torch", "already using a light"))
     ):
+        if int(getattr(session, "_dark_backouts", 0)) >= 3:
+            return "Dark & stuck -> use 'recall'"
         if any(m in lower for m in ("don't seem to have a torch", "do not have a torch", "already using a light")):
             move_dir = getattr(session, "last_move_dir", "") or DIR_ALIASES.get(session.last_command.lower(), "")
             rev = REVERSE_DIR.get(move_dir)
             if rev:
                 return f"Dark & no torch -> back out via '{rev}'"
-            return "No torch in bag -> use 'recover'"
+            return "No torch in bag -> use 'recall'"
         return "Pitch black -> use 'hold torch'"
     if getattr(session, "need_light_swap", False) and "it is pitch black" not in lower:
         if session.last_command.lower() == "remove torch":

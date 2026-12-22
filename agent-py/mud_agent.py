@@ -115,7 +115,7 @@ def main() -> None:
             else:
                 hint_line = session._current_hint()
                 hint_cmd = session._extract_hint_command(hint_line)
-                if hint_cmd in ("flee", "wake", "stand"):
+                if hint_cmd in ("flee", "wake", "stand", "recall"):
                     command, thought = hint_cmd, f"(guardrail: {hint_line})"
                 else:
                     prompt = session._build_apfel_prompt(args.goal, recent, sanitize=args.apfel_cli)
