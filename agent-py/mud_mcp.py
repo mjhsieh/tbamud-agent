@@ -226,6 +226,7 @@ class MudSession:
         self.max_mv: int | None = None
         self.light_out: bool = False
         self.need_light_swap: bool = False
+        self.need_light_buy: bool = False
         self._dark_backouts: int = 0
         self.personality: str = DEFAULT_PERSONALITY
         self._recover_thirst_failed: bool = False
@@ -257,10 +258,12 @@ class MudSession:
         ):
             self.light_out = False
             self.need_light_swap = False
+            self.need_light_buy = False
             self._dark_backouts = 0
         elif "don't seem to have a torch" in lower or "do not have a torch" in lower:
-            if not self.light_out:
-                self.need_light_swap = False
+            self.need_light_swap = False
+            if self._dark_backouts >= 2 or not self.light_out:
+                self.need_light_buy = True
         elif re.search(r"\[\s*exits:[^\]]*\]", lower):
             self.light_out = False
             self._dark_backouts = 0
@@ -704,15 +707,21 @@ class MudSession:
             self._recover_hunger_failed = False
             self._recover_hunger_cooldown = 0
 
-        if self.light_out:
-            self.act("hold torch")
-            lower_out = self.last_output.lower()
-            if "don't" in lower_out or "do not" in lower_out:
+        if self.light_out or self.need_light_buy:
+            if self.light_out:
+                self.act("hold torch")
+                lower_out = self.last_output.lower()
+                need_store = "don't" in lower_out or "do not" in lower_out
+            else:
+                need_store = True
+            if need_store:
                 arrived, _ = self._goto_target("General Store")
                 if arrived:
-                    self.act("buy torch")
-                    self.act("hold torch")
-                    actions_taken.append("general store -> buy torch -> hold torch")
+                    light_item = "lantern" if self.gold >= 106 else "torch"
+                    self.act(f"buy {light_item}")
+                    self.act(f"hold {light_item}")
+                    self.need_light_buy = False
+                    actions_taken.append(f"general store -> buy {light_item} -> hold {light_item}")
             else:
                 actions_taken.append("hold torch")
         if not is_in_combat(self.last_output) and self._needs_rest():

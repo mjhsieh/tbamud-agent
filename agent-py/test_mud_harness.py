@@ -1286,6 +1286,28 @@ class TestMudMcp(unittest.TestCase):
             s.last_output = "It is pitch black...\n95H 100M 90V >"
             self.assertEqual(s._prioritized_hint([], None, {"hp": 95, "mv": 90}, []), "Dark & stuck -> use 'recall'")
 
+            # Repeated hold-torch failure sets need_light_buy and triggers recover -> General Store -> buy torch
+            s2 = self._make_session(tmp, [
+                "You don't seem to have a torch.",
+                "General Store\n   Store.\n[ Exits: s ]\n95H 100M 90V >",
+                "The grocer tells you, 'That'll be 15 coins, please.'\nYou now have a torch.",
+                "You light a torch and hold it.",
+            ])
+            s2.gold = 50
+            s2.memory.ensure_room("The General Store [s]", ["s"])
+            s2.memory.record_move(s2.current_room, "e", "The General Store [s]")
+            s2.light_out = True
+            s2._dark_backouts = 2
+            s2.act("hold torch")
+            self.assertTrue(s2.need_light_buy)
+            s2.light_out = False
+            s2.last_output = "The Temple Square\n   Square.\n[ Exits: n e ]\n95H 100M 90V >"
+            self.assertEqual(s2._prioritized_hint([], None, {"hp": 95, "mv": 90}, []), "Out of light -> use 'recover'")
+            s2.recover()
+            self.assertFalse(s2.need_light_buy)
+            self.assertIn("buy torch", s2.client.sent)
+            self.assertIn("hold torch", s2.client.sent)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -187,6 +187,9 @@ def prioritized_hint(
         if session.last_command.lower() == "remove torch":
             return "Light burned out -> use 'hold torch'"
         return "Light burned out -> use 'remove torch'"
+    if getattr(session, "need_light_buy", False) and "it is pitch black" not in lower:
+        if session.memory and session._has_mapped_room("general store") and getattr(session, "gold", 0) >= 15:
+            return "Out of light -> use 'recover'"
     if 'labeled "teleporter"' in lower:
         return "Useful item -> use 'get teleporter'"
     if "r.i.p." in lower:
