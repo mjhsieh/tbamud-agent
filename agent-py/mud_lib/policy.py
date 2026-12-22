@@ -151,6 +151,8 @@ def prioritized_hint(
         if not getattr(session, "has_kick", True) or session.last_command.lower() == "kick":
             return "Combat round -> use 'wait'"
         return "In combat -> use 'kick' or 'wait'"
+    if "think about the stars" in lower or "you're stunned" in lower or "you are stunned!" in lower:
+        return "Stunned (0 HP) -> use 'wait'"
     if session.position != "standing" and (session.hungry or session.thirsty) and not session._recovery_blocked():
         return "Needs while resting -> use 'wake'" if session.position == "sleeping" else "Needs while resting -> use 'stand'"
     if session.position != "standing" and not stats:

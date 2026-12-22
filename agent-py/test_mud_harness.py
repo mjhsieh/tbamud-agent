@@ -1254,6 +1254,12 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(s.client.sent, ["d", "open rock d", "d"])
             self.assertEqual(s.current_room, "Deep Cavern | Dark. [u]")
 
+    def test_stunned_at_zero_hp_waits_for_regen(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            s.last_output = "0H 100M 56V >\nAll you can do right now is think about the stars!\n0H 100M 56V >"
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 0, "mv": 56}, []), "Stunned (0 HP) -> use 'wait'")
+
 
 if __name__ == "__main__":
     unittest.main()
