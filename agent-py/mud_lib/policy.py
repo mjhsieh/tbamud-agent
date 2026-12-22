@@ -287,7 +287,9 @@ def prioritized_hint(
     if not protected_present and (npc_kw := unknown_npc_keyword(session)) is not None:
         if not any(npc_kw in s or s in npc_kw for s in skip):
             return f"Unknown NPC -> use 'consider {npc_kw}'"
-    if "sign" in lower and "read" in lower:
+    room_snips = session.memory.data.get("snippets", {}).get(session.current_room or "", []) if session.memory else []
+    already_read_sign = any(str(s).lower().startswith("read sign") for s in room_snips)
+    if not already_read_sign and re.search(r"\bsign\b", lower) and re.search(r"\bread\b", lower):
         return "Unread sign -> use 'read sign'"
     if unexplored:
         return f"Explore exit -> use '{unexplored[0]}'"

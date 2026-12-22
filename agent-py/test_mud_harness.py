@@ -1363,6 +1363,14 @@ class TestMudMcp(unittest.TestCase):
             s4.act("recall")
             self.assertIn("d", s4.memory.data["rooms"]["Practice Yard [d,n]"]["failed"])
 
+            # Peacekeeper 'ready' does not trigger 'read sign', and already-read signs are skipped
+            s4.last_output = "The Reception\n   Reception.\n[ Exits: n d ]\nA Peacekeeper is standing here, ready to jump in at the first sign of trouble."
+            self.assertIsNone(s4._prioritized_hint([], None, {}, []))
+            s4.last_output = "The Temple Square\n   Square.\n[ Exits: n s ]\nA sign says read me."
+            self.assertEqual(s4._prioritized_hint([], None, {}, []), "Unread sign -> use 'read sign'")
+            s4.memory.record_snippet(s4.current_room, "read sign: Welcome.")
+            self.assertIsNone(s4._prioritized_hint([], None, {}, []))
+
 
 if __name__ == "__main__":
     unittest.main()
