@@ -493,10 +493,13 @@ class MudSession:
         low_out = out.lower()
         if "you can't carry that many items" in low_out:
             self.bag_full = True
-        elif cmd_lower.startswith(("sell ", "junk ", "drop ", "eat ")) and not any(
-            m in low_out for m in ("don't seem to have", "do not seem to have", "you don't have", "does not seem interested")
-        ):
-            self.bag_full = False
+            self.bag_items = []
+        elif cmd_lower.startswith(("sell ", "junk ", "drop ", "eat ")):
+            if any(m in low_out for m in ("don't seem to have", "do not seem to have", "you don't have", "you do not have")):
+                self.bag_items = []
+            elif "does not seem interested" not in low_out:
+                self.bag_full = False
+                self.bag_items = []
         if "you rise a level!" in low_out:
             self.practice_pending = True
         elif cmd_lower == "practice" or "you have 0 practice sessions" in low_out:

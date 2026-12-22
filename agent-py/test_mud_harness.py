@@ -1223,6 +1223,7 @@ class TestMudMcp(unittest.TestCase):
                 "A mushroom: you can't carry that many items.",
                 "You are carrying:\na canteen\na mushroom\n",
                 "The weaponsmith tells you, 'Here, you can have 2 coins for that.'",
+                "A wooden club: you can't carry that many items.",
             ])
             s.act("get club")
             self.assertTrue(s.bag_full)
@@ -1240,6 +1241,13 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(s._prioritized_hint([], None, {}, []), "Bag full at shop -> use 'sell mushroom'")
             s.act("sell mushroom")
             self.assertFalse(s.bag_full)
+            self.assertEqual(s.bag_items, [])
+
+            # Re-triggering bag_full clears stale bag_items so it runs inventory fresh
+            s.bag_items = ["a nonexistent dagger"]
+            s.act("get club")
+            self.assertTrue(s.bag_full)
+            self.assertEqual(s.bag_items, [])
 
     def test_auto_open_and_hint_handle_arbitrary_door_noun_like_rock(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

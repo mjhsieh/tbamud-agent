@@ -42,6 +42,7 @@ def main() -> None:
     parser.add_argument("--model", default="apple-foundationmodel")
     parser.add_argument("--api-key", default="", help="Optional Bearer API key")
     parser.add_argument("--apfel-cli", action="store_true", help="Use local apfel CLI (--schema) instead of --api-url")
+    parser.add_argument("--hint-only", action="store_true", help="Execute deterministic HINT directly when present, calling LLM only when HINT is None")
     parser.add_argument("--goal", default=DEFAULT_GOAL, help="High-level goal passed to the model")
     parser.add_argument("--memory", default="", help="Path to JSON memory file")
     parser.add_argument("--memory-ttl", type=float, default=0.0, help="Expire rooms/notes older than N hours (0 to disable)")
@@ -117,6 +118,8 @@ def main() -> None:
                 hint_cmd = session._extract_hint_command(hint_line)
                 if hint_cmd in ("flee", "wake", "stand", "recall"):
                     command, thought = hint_cmd, f"(guardrail: {hint_line})"
+                elif args.hint_only and hint_cmd is not None:
+                    command, thought = hint_cmd, f"(hint-only: {hint_line})"
                 else:
                     prompt = session._build_apfel_prompt(args.goal, recent, sanitize=args.apfel_cli)
                     llm_calls += 1
