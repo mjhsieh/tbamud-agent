@@ -1260,6 +1260,10 @@ class TestMudMcp(unittest.TestCase):
             s.last_output = "0H 100M 56V >\nAll you can do right now is think about the stars!\n0H 100M 56V >"
             self.assertEqual(s._prioritized_hint([], None, {"hp": 0, "mv": 56}, []), "Stunned (0 HP) -> use 'wait'")
 
+            s.last_raw_output = "A Cave\n   Smoke.\n[ Exits: n s w ]\n\x1b[33mThe scaled basilisk crawls towards you slowly.\x1b[0m\n95H 100M 50V >"
+            s.last_output = "A Cave\n   Smoke.\n[ Exits: n s w ]\nThe scaled basilisk crawls towards you slowly.\n95H 100M 50V >"
+            self.assertEqual(s._unknown_npc_keyword(), "basilisk")
+
 
 if __name__ == "__main__":
     unittest.main()
