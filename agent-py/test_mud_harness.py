@@ -232,6 +232,110 @@ class TestMudMcp(unittest.TestCase):
             self.assertIn("No mapped path found", out)
             self.assertEqual(s.client.sent, [])
 
+    def test_goto_recall_requires_teleporter(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            temple_key = "The Temple Of Midgaard | Marble. [n,s]"
+            s = self._make_session(tmp, [
+                "You recall to safety.\nThe Temple Of Midgaard\n   Marble.\n[ Exits: n s ]\n90H 100M 80V >",
+                "The Bakery\n   Bread.\n[ Exits: s ]\n90H 100M 70V >",
+            ])
+            s.memory.ensure_room(temple_key, ["n", "s"])
+            s.memory.ensure_room("The Bakery [s]", ["s"])
+            s.memory.record_move(temple_key, "s", "The Bakery [s]")
+            s.memory.ensure_room("Isolated Island [n]", ["n"])
+            # Without teleporter goto refuses to recall
+            out = s.goto("The Bakery")
+            self.assertIn("No mapped path found", out)
+            self.assertEqual(s.client.sent, [])
+            # With teleporter goto recalls to the temple then walks the mapped path
+            s.has_teleporter = True
+            out = s.goto("The Bakery")
+            self.assertEqual(s.client.sent, ["recall", "s"])
+            self.assertIn("The Bakery", out)
+
+    def test_teleporter_tracking_and_failed_recall(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "You are carrying:\n  the teleporter\n  a danish pastry\n\n90H 100M 90V >",
+                "You recall to safety.\nThe Temple Of Midgaard\n   Marble.\n[ Exits: n s ]\n90H 100M 80V >",
+                "Huh!?!\n90H 100M 80V >",
+                "You are carrying:\n  Nothing.\n\n90H 100M 80V >",
+            ])
+            self.assertFalse(s.has_teleporter)
+            s.act("inventory")
+            self.assertTrue(s.has_teleporter)
+            s.act("recall")
+            self.assertTrue(s.has_teleporter)
+            self.assertEqual(s.current_room, "The Temple Of Midgaard | Marble. [n,s]")
+            s.has_teleporter = True
+            s.act("recall")
+            self.assertFalse(s.has_teleporter)
+            s.has_teleporter = True
+            s.act("inventory")
+            self.assertFalse(s.has_teleporter)
+
+    def test_llm_recall_blocked_without_teleporter(self) -> None:
+        from unittest import mock
+        from mud_lib import llm as llm_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "A Nexus\n[ Exits: n e s w ]\n100H 100M 90V >",
+            ])
+            s.last_output = "A Nexus\n[ Exits: n e s w ]\n100H 100M 90V >"
+            with mock.patch.object(llm_mod, "find_apfel_bin", return_value="/bin/true"), \
+                 mock.patch.object(llm_mod, "ask_apfel_cli", return_value=("use recall", "recall", "")):
+                out = s.autopilot("explore", turns=1, stop_hp=1, hint_only=False)
+            self.assertNotIn("recall", s.client.sent)
+            self.assertIn("blocked teleporter cmd", out)
+
+            s2 = self._make_session(tmp, [
+                "You recall to safety.\nThe Temple Of Midgaard\n   Marble.\n[ Exits: n s ]\n100H 100M 90V >",
+            ])
+            s2.has_teleporter = True
+            s2.last_output = "A Nexus\n[ Exits: n e s w ]\n100H 100M 90V >"
+            with mock.patch.object(llm_mod, "find_apfel_bin", return_value="/bin/true"), \
+                 mock.patch.object(llm_mod, "ask_apfel_cli", return_value=("use recall", "recall", "")):
+                s2.autopilot("explore", turns=1, stop_hp=1, hint_only=False)
+            self.assertIn("recall", s2.client.sent)
+
+    def test_high_zone_retreat_uses_recall_only_with_teleporter(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            s.level = 1
+            s.memory.upsert_zone_card("chessboard", name="Chessboard", levels="15-25", keywords=["white square", "chessboard"])
+            s.memory.ensure_room("The Temple Square [n,e,s,w]", ["n", "e", "s", "w"])
+            s.memory.ensure_room("A White Square [e,s,w]", ["e", "s", "w"])
+            s.memory.record_move("The Temple Square [n,e,s,w]", "n", "A White Square [e,s,w]")
+            s.memory.record_move("A White Square [e,s,w]", "s", "The Temple Square [n,e,s,w]")
+            s.current_room = "A White Square [e,s,w]"
+            s.last_move_dir = ""
+            s.has_teleporter = True
+            self.assertEqual(
+                s._prioritized_hint([], None, {"hp": 20, "mv": 80}, []),
+                "Zone Chessboard (15-25) too high for L1 -> use 'recall'",
+            )
+            # Without teleporter: fall back to a mapped goto instead of sending an unusable recall
+            s.has_teleporter = False
+            hint = s._prioritized_hint([], None, {"hp": 20, "mv": 80}, [])
+            self.assertEqual(hint, "Zone Chessboard (15-25) too high for L1 -> use 'goto The Temple Square'")
+            s.memory.data["rooms"]["A White Square [e,s,w]"]["failed"] = ["w"]
+            s.memory.data["rooms"]["A White Square [e,s,w]"]["neighbors"] = {}
+            s.memory.data["rooms"]["A White Square [e,s,w]"]["exits"] = ["e", "s", "w"]
+            hint2 = s._prioritized_hint([], None, {"hp": 20, "mv": 80}, [])
+            self.assertNotIn("recall", (hint2 or "").lower())
+
+    def test_east_gate_closed_recipe_requires_teleporter(self) -> None:
+        from mud_lib.skills import DEFAULT_SKILLS, SkillContext
+        recipe = next(sk for sk in DEFAULT_SKILLS.skills if sk.name == "east_gate_closed")
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            s.current_room = "Outside The East Gate Of Midgaard [e,w]"
+            ctx = SkillContext(lower="the gate seems to be closed.", in_combat=False, stats={}, failed=[])
+            s.has_teleporter = False
+            self.assertIsNone(recipe.hint(s, ctx))
+            s.has_teleporter = True
+            self.assertEqual(recipe.hint(s, ctx), "Gate locked at night -> use 'recall'")
+
     def test_hunger_remains_when_eat_followed_by_hungry(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp)
@@ -369,6 +473,9 @@ class TestMudMcp(unittest.TestCase):
             self.assertIsNone(s._recovery_hint())
 
             s.memory.ensure_room("The Bakery [e]", ["e"])
+            # Unreachable/unconnected rooms should not trigger a useless recover loop
+            self.assertIsNone(s._recovery_hint())
+            s.memory.record_move(s.current_room, "s", "The Bakery [e]")
             self.assertEqual(s._recovery_hint(), "Solve hunger -> use 'recover'")
 
     def test_apfel_prompt_sanitizes_graphic_flavor_text(self) -> None:
@@ -1170,7 +1277,7 @@ class TestMudMcp(unittest.TestCase):
             self.assertIn("flee", res)
             self.assertEqual(s.client.sent, ["flee"])
 
-            # Entering a zone above level+2 emits a retreat hint via reverse dir or recall
+            # Entering a zone above level+2 emits a retreat hint via reverse dir or mapped path
             s.level = 1
             s.last_move_dir = "e"
             s.memory.upsert_zone_card("chessboard", name="Chessboard", levels="15-25", keywords=["white square", "chessboard"])
@@ -1283,12 +1390,15 @@ class TestMudMcp(unittest.TestCase):
             s.last_output = "In your dreams, or what?\n78H 100M 94V >"
             self.assertEqual(s._prioritized_hint(["s"], None, {"hp": 78, "mv": 94}, []), "Recovered -> use 'wake'")
 
-            # Repeated pitch-black rooms trigger 'recall' instead of looping hold torch
+            # Repeated pitch-black rooms recall when teleporter is carried, else escape via a mapped exit
             s.position = "standing"
             s.light_out = True
             s._dark_backouts = 3
             s.last_output = "It is pitch black...\n95H 100M 90V >"
+            s.has_teleporter = True
             self.assertEqual(s._prioritized_hint([], None, {"hp": 95, "mv": 90}, []), "Dark & stuck -> use 'recall'")
+            s.has_teleporter = False
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 95, "mv": 90}, []), "Dark & stuck -> use 'n'")
 
             # Repeated hold-torch failure sets need_light_buy and triggers recover -> General Store -> buy torch
             s2 = self._make_session(tmp, [
@@ -1333,10 +1443,10 @@ class TestMudMcp(unittest.TestCase):
             from mud_mcp import _find_edible_keyword
             self.assertEqual(_find_edible_keyword("a piece of venison\n"), "venison")
 
-            # One-way dark drop where back-out says 'Alas, you cannot go that way...' triggers recall
+            # One-way dark drop where back-out says 'Alas, you cannot go that way...' escapes via another mapped exit
             s.light_out = True
             s.last_output = "Alas, you cannot go that way...\n95H 100M 45V >"
-            self.assertEqual(s._prioritized_hint([], None, {"hp": 95, "mv": 45}, []), "Dark & stuck -> use 'recall'")
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 95, "mv": 45}, []), "Dark & stuck -> use 'n'")
 
             # Buying a new light swaps out an already-equipped light cleanly
             s3 = self._make_session(tmp, [
@@ -1354,17 +1464,15 @@ class TestMudMcp(unittest.TestCase):
             self.assertFalse(s3.need_light_buy)
             self.assertEqual(s3.client.sent[-3:], ["hold torch", "remove torch", "hold torch"])
 
-            # One-way dark drop + recall records failed exit on parent room so BFS never re-enters it
+            # One-way dark drop records failed exit on parent room so BFS never re-enters it
             s4 = self._make_session(tmp, [
                 "It is pitch black...",
                 "Alas, you cannot go that way...",
-                "The Temple Of Midgaard\n   Marble.\n[ Exits: n s ]\n95H 100M 45V >",
             ])
             s4.memory.ensure_room("Practice Yard [d,n]", ["d", "n"])
             s4.current_room = "Practice Yard [d,n]"
             s4.act("d")
             s4.act("u")
-            s4.act("recall")
             self.assertIn("d", s4.memory.data["rooms"]["Practice Yard [d,n]"]["failed"])
 
             # Peacekeeper 'ready' does not trigger 'read sign', and already-read signs are skipped
@@ -1658,6 +1766,25 @@ class TestMudMcp(unittest.TestCase):
             self.assertIn("Recent Deaths:", s.map_summary())
             self.assertIn("The Circle Of Stones [e]", s.map_summary())
 
+    def test_death_telemetry_survives_respawn_turn(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "The pit fiend massacres you!\nYou are dead! Sorry...\n1H 100M 95V >",
+                "Make your choice: ",
+                "The Temple Of Midgaard\n[ Exits: n e s w d ]\n90H 100M 80V >",
+            ])
+            s.current_room = "A Dark Path [e,w]"
+            s.has_teleporter = True
+            s.bag_items = ["the teleporter"]
+            s.act("flee")
+            self.assertTrue(s._death_this_act)
+            self.assertFalse(s.has_teleporter)
+            self.assertEqual(s.bag_items, [])
+            s.act("1")
+            self.assertFalse(s._death_this_act)
+            self.assertIsNotNone(s.last_death)
+            self.assertEqual(s.last_death["room"], "A Dark Path [e,w]")
+
     def test_zone_travel_hint_when_town_mapped(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp, [])
@@ -1702,6 +1829,15 @@ class TestMudMcp(unittest.TestCase):
             # Duplicate name or unsafe priority is rejected
             bad_ok, _ = validate_candidate_recipe({**spec, "name": "corpse_loot"}, {"corpse_loot"})
             self.assertFalse(bad_ok)
+            # Recall/teleport recipes must gate on carrying the teleporter
+            recall_bad, reason = validate_candidate_recipe({**spec, "name": "recall_gate", "hint": "Leave -> use 'recall'"}, {"corpse_loot"})
+            self.assertFalse(recall_bad)
+            self.assertIn("requires_attr", reason)
+            recall_ok, reason = validate_candidate_recipe(
+                {**spec, "name": "recall_gate", "hint": "Leave -> use 'recall'", "requires_attr": "has_teleporter"},
+                {"corpse_loot"},
+            )
+            self.assertTrue(recall_ok, reason)
 
     def test_jsonl_rotation_and_dashboard_recent_runs(self) -> None:
         import json

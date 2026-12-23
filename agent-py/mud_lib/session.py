@@ -180,6 +180,7 @@ class MudSession:
         self.max_mv: int | None = None
         self._prev_hp: int | None = None
         self.last_death: dict[str, Any] | None = None
+        self._death_this_act: bool = False
         self.light_out: bool = False
         self.need_light_swap: bool = False
         self.need_light_buy: bool = False
@@ -194,6 +195,7 @@ class MudSession:
         self.water_status: str = "unknown"
         self.bag_full: bool = False
         self.bag_items: list[str] = []
+        self.has_teleporter: bool = False
         self.practice_pending: bool = False
         self.has_kick: bool = True
         self.gold: int = 0
@@ -376,6 +378,9 @@ class MudSession:
         if self.client is not None:
             self.disconnect()
 
+        self.last_death = None
+        self._death_this_act = False
+        self.has_teleporter = False
         mem_path = memory_path or (AGENT_DIR / f"memory_{name.lower()}.json")
         self.memory = MemoryStore(mem_path, ttl_hours=memory_ttl)
         self.bank_gold = int(self.memory.data.get("bank_gold", 0))
@@ -425,7 +430,7 @@ class MudSession:
         if pre_hp is not None:
             self._prev_hp = pre_hp
         pre_death_room = self.current_room
-        self.last_death = None
+        self._death_this_act = False
         try:
             if cmd_lower == "wait":
                 self.last_command = cmd
@@ -516,11 +521,29 @@ class MudSession:
             self.memory.data["latest_equipment"] = truncate(out)
             if "long sword" in low_out:
                 self.has_long_sword = True
+            if "teleporter" in low_out:
+                self.has_teleporter = True
         if "You are carrying:" in out:
             self.memory.data["latest_inventory"] = truncate(out)
             self.bag_items = parse_inventory_items(out)
+            self.has_teleporter = any("teleporter" in item.lower() for item in self.bag_items)
             if "long sword" in low_out:
                 self.has_long_sword = True
+        if (
+            cmd_lower.startswith(("get ", "take "))
+            and "teleporter" in low_out
+            and not any(err in out for err in FAILURE_MARKERS)
+        ):
+            self.has_teleporter = True
+        if (
+            self.has_teleporter
+            and cmd_lower.startswith(("drop ", "give ", "put "))
+            and "teleporter" in cmd_lower
+            and not any(err in out for err in FAILURE_MARKERS)
+        ):
+            self.has_teleporter = False
+        if (cmd_lower == "recall" or cmd_lower.startswith("teleport")) and "huh!?" in low_out:
+            self.has_teleporter = False
         if (dep_m := re.search(r"you deposit (\d+) coins\.", low_out)):
             amt = int(dep_m.group(1))
             self.bank_gold += amt
@@ -544,6 +567,8 @@ class MudSession:
             self._upgrade_withdraw_active = False
         if "you are dead!" in low_out:
             self.gold = 0
+            self.has_teleporter = False
+            self.bag_items = []
             self._upgrade_withdraw_active = False
             killer_lines = [
                 ln.strip()
@@ -557,6 +582,7 @@ class MudSession:
                 "killer_hint": killer_lines[-1][:140] if killer_lines else "",
             }
             self.last_death = death_event
+            self._death_this_act = True
             deaths = self.memory.data.setdefault("deaths", [])
             deaths.append(death_event)
             if len(deaths) > 20:
@@ -627,6 +653,8 @@ class MudSession:
             raise RuntimeError("Not connected. Call mud_connect first.")
         found = self.memory.find_path(self.current_room or "", target)
         if found is None:
+            if not self.has_teleporter:
+                return False, self._format_turn_result(f"No mapped path found to {target!r}.")
             temple_rooms = [r for r in self.memory.data["rooms"] if "the temple of midgaard" in r.lower()]
             can_reach_from_temple = any(self.memory.find_path(tr, target) is not None for tr in temple_rooms)
             if not can_reach_from_temple:
@@ -677,12 +705,17 @@ class MudSession:
         frag = fragment.lower()
         return any(frag in room.lower() for room in self.memory.data.get("rooms", {}))
 
+    def _can_reach_room(self, fragment: str) -> bool:
+        if self.memory is None:
+            return False
+        return self.memory.find_path(self.current_room or "", fragment) is not None
+
     def _recovery_blocked(self) -> bool:
         if self.thirsty and self._recover_thirst_failed:
-            if not self._has_mapped_room("temple square") or self._recover_thirst_cooldown > 0:
+            if not self._has_mapped_room("temple square") or self._recover_thirst_cooldown > 0 or not self._can_reach_room("temple square"):
                 return True
         if self.hungry and self._recover_hunger_failed and self.food_status == "none":
-            if not self._has_mapped_room("bakery") or self._recover_hunger_cooldown > 0:
+            if not self._has_mapped_room("bakery") or self._recover_hunger_cooldown > 0 or not self._can_reach_room("bakery"):
                 return True
         return False
 
@@ -693,7 +726,11 @@ class MudSession:
         if self.thirsty:
             return "Solve thirst -> use 'drink fountain'" if "Temple Square" in room else "Solve thirst -> use 'recover'"
         if self.hungry:
-            return "Solve hunger -> use 'buy 2 danish'" if "The Bakery" in room else "Solve hunger -> use 'recover'"
+            if "The Bakery" in room:
+                return "Solve hunger -> use 'buy 2 danish'"
+            if self._can_reach_room("bakery"):
+                return "Solve hunger -> use 'recover'"
+            return None
         return None
 
     def _unknown_npc_keyword(self) -> str | None:
@@ -810,6 +847,9 @@ class MudSession:
                         self.log_live(f"[APFEL #{step}] hint={hint_line!r} | error={exc}")
                         stop_reason = f"apfel error: {exc}"
                         break
+                    if (blocked_cmd := _policy_mod.guard_teleporter_command(self, cmd, hint_cmd)) is not None:
+                        thought = f"(blocked teleporter cmd: {cmd}; {thought})"
+                        cmd, note = blocked_cmd, ""
             if hint_cmd is not None:
                 hint_total += 1
                 cmd_norm = cmd.strip().lower()
@@ -834,7 +874,7 @@ class MudSession:
                 "hp": step_stats.get("hp"),
                 "mv": step_stats.get("mv"),
                 "output": truncate(self.last_output, 800),
-                **({"death": self.last_death} if self.last_death is not None else {}),
+                **({"death": self.last_death} if self._death_this_act and self.last_death is not None else {}),
             })
             trace.append(f"{step}. {cmd} -> {self.current_room or '?'} ({thought})")
             recent.append(f"{cmd} -> {truncate(self.last_output, 100)}")

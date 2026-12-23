@@ -41,6 +41,21 @@ def extract_hint_command(hint: str | None) -> str | None:
     return m.group(1) if m else None
 
 
+def requires_teleporter(command: str) -> bool:
+    """Return True for commands handled by the carried teleporter object trigger."""
+    c = command.strip().lower()
+    return c == "recall" or c == "teleport" or c.startswith("teleport ")
+
+
+def guard_teleporter_command(session, command: str, fallback_hint_cmd: str | None = None) -> str | None:
+    """Return a replacement command if `command` needs a teleporter the session lacks."""
+    if getattr(session, "has_teleporter", False) or not requires_teleporter(command):
+        return None
+    if fallback_hint_cmd and not requires_teleporter(fallback_hint_cmd):
+        return fallback_hint_cmd
+    return "look"
+
+
 _LEADING_ANSI_SEQ_RE = re.compile(r"^\s*((?:\x1b\[[0-9;]+m)+)")
 _ANSI_MOB_CODES = {"33", "93"}    # yellow (tbaMUD CCYEL, act.informative.c:408)
 _ANSI_OBJ_CODES = {"32", "92"}    # green  (tbaMUD CCGRN, act.informative.c:103,211)
@@ -191,7 +206,15 @@ def prioritized_hint(
                 zlvls = zcard.get("levels", "?")
                 if rev and rev not in failed:
                     return f"Zone {zname} ({zlvls}) too high for L{session.level} -> back out via '{rev}'"
-                return f"Zone {zname} ({zlvls}) too high for L{session.level} -> use 'recall'"
+                if getattr(session, "has_teleporter", False):
+                    return f"Zone {zname} ({zlvls}) too high for L{session.level} -> use 'recall'"
+                for safe_target in ("The Temple Square", "The Temple Of Midgaard"):
+                    if session.memory.find_path(session.current_room or "", safe_target) is not None:
+                        return f"Zone {zname} ({zlvls}) too high for L{session.level} -> use 'goto {safe_target}'"
+                room_exits = session.memory.data.get("rooms", {}).get(session.current_room or "", {}).get("exits", [])
+                for exit_dir in room_exits:
+                    if exit_dir not in failed:
+                        return f"Zone {zname} ({zlvls}) too high for L{session.level} -> leave via '{exit_dir}'"
     exits_m = re.search(r"\[\s*exits:[^\]]*\]", lower)
     search_text = lower[exits_m.end():] if exits_m else lower
     live_lower = "\n".join(l for l in search_text.splitlines() if "corpse of" not in l)
@@ -301,11 +324,14 @@ def build_apfel_prompt(
         eff_goal = re.sub(r"\bsolve\s+thirst\s*>\s*hunger[,;\s]*", "", eff_goal, flags=re.IGNORECASE).strip() or goal
         if eff_personality == DEFAULT_PERSONALITY:
             eff_personality = "Needs=none (do NOT drink/eat/recover). Focus on GOAL."
+    has_teleporter = bool(getattr(session, "has_teleporter", False))
     lines = [
         f"PERSONALITY: {eff_personality}",
         f"GOAL: {eff_goal}",
-        f"STATE: Room={session.current_room or 'Unknown'} | HP={hp_str} | IN_COMBAT={in_combat} | Needs={session._needs_label()} | Food={session.food_status} | Unexplored={','.join(unexplored) or 'none'}",
+        f"STATE: Room={session.current_room or 'Unknown'} | HP={hp_str} | IN_COMBAT={in_combat} | Needs={session._needs_label()} | Food={session.food_status} | Teleporter={'yes' if has_teleporter else 'no'} | Unexplored={','.join(unexplored) or 'none'}",
     ]
+    if not has_teleporter:
+        lines.append("NO_TELEPORTER: recall/teleport need the teleporter (not carried); do NOT use them.")
     if exits:
         exits_desc = ", ".join(f"{d}->{neighbors[d]}" if d in neighbors else f"{d}->?" for d in exits)
         lines.append(f"EXITS: {exits_desc}")

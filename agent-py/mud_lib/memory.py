@@ -14,7 +14,7 @@ DEFAULT_ZONE_CARDS: dict[str, dict] = {
     "midgaard": {
         "name": "Midgaard",
         "levels": "1-8",
-        "entry": "recall",
+        "entry": "recall (requires teleporter)",
         "keywords": ["midgaard", "temple", "market square", "main street", "common square", "poor alley", "wall road", "emerald avenue", "park road", "promenade", "penny lane", "elm street", "bakery", "weapon shop", "pet shop", "armory", "general store", "magic shop", "swordsmen", "thieves", "clerics", "mages", "levee", "grunting boar", "grubby inn", "mayor", "warehouse"],
         "services": ["Temple Square (fountain)", "Bakery (danish)", "Weapon Shop", "Armory", "General Store", "Pet Shop", "Donation Room", "Guild Of Swordsmen (practice)"],
         "hazards": ["cityguards/peacekeepers assist citizens", "East Gate locks at night", "water south of Levee needs a boat"],

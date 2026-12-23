@@ -28,10 +28,11 @@ PROPOSAL_SYSTEM_PROMPT = (
     "Return ONLY valid JSON with keys: kind ('recipe'), name (snake_case), priority (15-95), "
     "in_combat (false or null), room_contains (lowercase substring or ''), "
     "text_contains (list of 1-2 lowercase substrings), "
-    "hint (MUST include \"use '<cmd>'\").\n"
+    "hint (MUST include \"use '<cmd>'\"). "
+    "If hint uses 'recall' or 'teleport', set requires_attr to 'has_teleporter'.\n"
     'Example: {"kind":"recipe","name":"east_gate_closed","priority":75,"in_combat":false,'
     '"room_contains":"outside the east gate","text_contains":["seems to be closed"],'
-    '"hint":"Gate locked at night -> use \'recall\'"}'
+    '"requires_attr":"has_teleporter","hint":"Gate locked at night -> use \'recall\'"}'
 )
 
 
@@ -102,8 +103,13 @@ def validate_candidate_recipe(spec: Any, existing_names: set[str]) -> tuple[bool
     if not isinstance(prio, int) or not (15 <= prio <= 95):
         return False, f"priority must be int in 15..95 (got {prio!r})"
     hint = str(spec.get("hint") or "").strip()
-    if not re.search(r"use '([^']+)'", hint, re.IGNORECASE):
+    m = re.search(r"use '([^']+)'", hint, re.IGNORECASE)
+    if not m:
         return False, "hint must contain \"use '<cmd>'\""
+    cmd = m.group(1).strip().lower()
+    requires_teleporter = cmd == "recall" or cmd == "teleport" or cmd.startswith("teleport ")
+    if requires_teleporter and spec.get("requires_attr") != "has_teleporter":
+        return False, "recall/teleport hint must set requires_attr='has_teleporter'"
     room_contains = str(spec.get("room_contains") or "").strip()
     text_contains = spec.get("text_contains") or []
     if not room_contains and not text_contains:
@@ -158,7 +164,7 @@ def propose_recipe_dry_run(pattern: dict[str, Any]) -> dict[str, Any]:
         "in_combat": False,
         "room_contains": room_title.lower(),
         "text_contains": [text_tok.lower()] if text_tok else [],
-        "hint": "Leave friction room -> use 'recall'",
+        "hint": "Leave friction room -> use 'goto The Temple Square'",
     }
 
 

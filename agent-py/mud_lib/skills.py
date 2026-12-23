@@ -102,6 +102,25 @@ class RecipeSkill(Skill):
         return self.hint_text
 
 
+def _dark_escape_hint(session: Any, prefix: str) -> str | None:
+    """Suggest a valid escape from a dark trap (recall needs the teleporter)."""
+    if getattr(session, "has_teleporter", False):
+        return f"{prefix} -> use 'recall'"
+    mem = getattr(session, "memory", None)
+    room = getattr(session, "current_room", None) or ""
+    if mem is None:
+        return None
+    for target in ("The Temple Square", "The Temple Of Midgaard"):
+        if mem.find_path(room, target) is not None:
+            return f"{prefix} -> use 'goto {target}'"
+    info = mem.data.get("rooms", {}).get(room, {})
+    failed = info.get("failed", [])
+    for exit_dir in [*info.get("neighbors", {}), *info.get("exits", [])]:
+        if exit_dir not in failed:
+            return f"{prefix} -> use '{exit_dir}'"
+    return None
+
+
 class LightManagementSkill(Skill):
     """Handle dark rooms, burned-out light swaps, and General Store restock."""
 
@@ -115,13 +134,13 @@ class LightManagementSkill(Skill):
             or any(m in ctx.lower for m in ("don't seem to have a torch", "do not have a torch", "already using a light"))
         ):
             if int(getattr(session, "_dark_backouts", 0)) >= 3 or "alas, you cannot go that way" in ctx.lower:
-                return "Dark & stuck -> use 'recall'"
+                return _dark_escape_hint(session, "Dark & stuck")
             if any(m in ctx.lower for m in ("don't seem to have a torch", "do not have a torch", "already using a light")):
                 move_dir = getattr(session, "last_move_dir", "") or DIR_ALIASES.get(session.last_command.lower(), "")
                 rev = REVERSE_DIR.get(move_dir)
                 if rev:
                     return f"Dark & no torch -> back out via '{rev}'"
-                return "No torch in bag -> use 'recall'"
+                return _dark_escape_hint(session, "No torch in bag")
             return "Pitch black -> use 'hold torch'"
         if getattr(session, "need_light_swap", False) and "it is pitch black" not in ctx.lower:
             if session.last_command.lower() == "remove torch":
