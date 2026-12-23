@@ -1669,6 +1669,35 @@ class TestMudMcp(unittest.TestCase):
             s.current_room = "The Edge Of The Forest [e,w]"
             self.assertIsNone(s._prioritized_hint([], None, {"hp": 90, "max_hp": 90}, []))
 
+    def test_propose_skills_mining_and_gates(self) -> None:
+        import json
+        from propose_skills import (
+            gate_candidate_with_replay,
+            mine_gameplay_patterns,
+            propose_recipe_dry_run,
+            validate_candidate_recipe,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = pathlib.Path(tmp) / "gameplay.jsonl"
+            rows = [
+                {"room": "The Grunting Boar [w]", "cmd": "n", "hint": None, "output": "Alas, you cannot go that way..."},
+                {"room": "The Grunting Boar [w]", "cmd": "n", "hint": None, "output": "Alas, you cannot go that way..."},
+                {"room": "The Grunting Boar [w]", "cmd": "n", "hint": None, "output": "Alas, you cannot go that way..."},
+            ]
+            log_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+            patterns = mine_gameplay_patterns(log_path, min_count=3)
+            self.assertEqual(len(patterns), 1)
+            self.assertEqual(patterns[0]["count"], 3)
+            spec = propose_recipe_dry_run(patterns[0])
+            ok_schema, reason = validate_candidate_recipe(spec, {"corpse_loot"})
+            self.assertTrue(ok_schema, reason)
+            ok_replay, reason = gate_candidate_with_replay(spec, patterns[0])
+            self.assertTrue(ok_replay, reason)
+            # Duplicate name or unsafe priority is rejected
+            bad_ok, _ = validate_candidate_recipe({**spec, "name": "corpse_loot"}, {"corpse_loot"})
+            self.assertFalse(bad_ok)
+
 
 if __name__ == "__main__":
     unittest.main()

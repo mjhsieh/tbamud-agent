@@ -10,3 +10,4 @@ agent-py/memory_*.json
 agent-py/memory_*.json.bak
 *.bak
 agent-py/runs/
+agent-py/skills/candidates/

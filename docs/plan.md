@@ -5,11 +5,6 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 ## Open
 
 ### Architecture & Tech Debt (from `opencode-deepseek-2026-12-23.md`)
-- [ ] **Skill-layer isolation & LLM skill synthesis**: Decouple high-level behavior macros (`recover`, banking, light restock, shop selling, zone farming) from the core Telnet/parser/safety harness:
-  - [x] 1. Define `Skill` / `SkillRegistry` boundary in `agent-py/mud_lib/skills.py` (separating harness safety invariants from pluggable skills).
-  - [x] 2. Extract existing behaviors into individual skills with per-skill replay tests (`light_management`, `corpse_and_practice`, `banking_and_upgrade`, `inventory_cleanup`, `needs_recovery`).
-  - [x] 3. Add declarative JSON skill recipes (`skills/*.json`) for world-specific triggers/steps/cooldowns, and shift LLM calls to branch-point/skill selection with a concise `thought` budget instead of per-turn micro-actions.
-  - [ ] 4. Add offline LLM skill synthesis over `runs/gameplay.jsonl` gated by schema + `unittest` replay tests.
 - [ ] **Outcome metrics & JSONL rotation**: Add episode-level outcome metrics (XP/min, deaths, gold rate) and log rotation for `runs/summaries.jsonl` / `runs/gameplay.jsonl`, surfaced in `dashboard.py`; date-stamp or auto-derive snapshot numbers in `docs/handoff.md`.
 - [x] **Zone-travel / hunting hint when town is mapped**: When `Needs=none`, HP is healthy, and Midgaard has no unexplored exits (`HINT` is `None`), suggest `goto <recommended L7-10 zone>` (`The Edge Of The Forest`, `The Plains`, or `The Grand Sewer`) so `apfel` doesn't pace in town.
 
@@ -22,6 +17,8 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **Skill-layer isolation & LLM skill synthesis** (`opencode-deepseek-2026-12-23.md`): Defined `Skill`/`SkillRegistry`, extracted all 5 core skills, added declarative `agent-py/skills/*.json` recipes + hot-reload, tightened `apfel` `thought` budget, and added offline skill synthesis + schema/replay/unittest gating in `agent-py/propose_skills.py`.
 
 - [x] **Expand `eval_apfel.py` beyond hint-following** (`opencode-deepseek-2026-12-23.md` #4): Added 6 no-`HINT` tactical judgment cases (`18` total) with separate hint/judgment subtotals so `apfel` is scored against the scripted baseline beyond 12/12 hint-copying.
 
