@@ -354,11 +354,17 @@ class MudSession:
         new_room, exits = parse_room(text)
         if new_room:
             self.memory.ensure_room(new_room, exits)
-            if move_dir and self.current_room and new_room != self.current_room:
+            if (
+                move_dir
+                and self.current_room
+                and not any(err in text for err in FAILURE_MARKERS)
+                and (new_room != self.current_room or move_dir in exits)
+            ):
                 self.memory.record_move(self.current_room, move_dir, new_room)
-                rev = REVERSE_DIR.get(move_dir)
-                if rev and rev in exits:
-                    self.memory.record_move(new_room, rev, self.current_room)
+                if new_room != self.current_room:
+                    rev = REVERSE_DIR.get(move_dir)
+                    if rev and rev in exits:
+                        self.memory.record_move(new_room, rev, self.current_room)
             self.current_room = new_room
 
     def connect(

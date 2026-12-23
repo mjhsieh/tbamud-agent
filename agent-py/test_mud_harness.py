@@ -2117,6 +2117,23 @@ class TestMudMcp(unittest.TestCase):
             # Once mv >= 24 (max(20, 25% of 95)=23) and hp >= 70%, wakes up
             self.assertEqual(s._prioritized_hint([], None, {"hp": 90, "max_hp": 90, "mv": 25, "max_mv": 95}, []), "Needs while resting -> use 'wake'")
 
+    def test_duplicate_room_key_records_exit_and_stops_explore_loop(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            forest_text = (
+                "A Small Trail Through The Forest\n"
+                "   You have just left the shaded path, and you are now standing.\n"
+                "[ Exits: n e s w ]\n"
+                "86H 100M 50V >"
+            )
+            s = self._make_session(tmp, [forest_text])
+            s._sync_room_from_text(forest_text)
+            key = s.current_room
+            self.assertEqual(s.memory.unexplored_exits(key), ["n", "e", "s", "w"])
+            s.act("n")
+            self.assertEqual(s.memory.data["rooms"][key]["neighbors"].get("n"), key)
+            self.assertEqual(s.memory.unexplored_exits(key), ["e", "s", "w"])
+            self.assertIsNone(s.memory.find_path(key, "nonexistent"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -171,7 +171,7 @@ class MemoryStore:
         return dirs
 
     def record_move(self, from_room: str | None, direction: str, to_room: str):
-        if not from_room or from_room == to_room:
+        if not from_room:
             return
         self.ensure_room(from_room)
         self.ensure_room(to_room)
