@@ -15,6 +15,7 @@ reasoning and background live here.
 | [reviews/claude-deepseek-2026-12-17.md](reviews/claude-deepseek-2026-12-17.md) | Full-project review (2026-12-17, Claude Code / deepseek-v4.1-flash-cc): divergent engines, dead code, blind-eval proposal, sequencing. |
 | [reviews/opencode-deepseek-2026-12-17.md](reviews/opencode-deepseek-2026-12-17.md) | Follow-up review (2026-12-17, OpenCode / DeepSeek V4.1 Flash): edge-case bugs, OpenAI helper dedup, doc drift. |
 | [reviews/agy-opus-2026-12-19.md](reviews/agy-opus-2026-12-19.md) | Review (2026-12-19, Antigravity / Claude Opus): container persistence, room-TTL map loss, `recover` arrival checks, live HINT adherence, socket EOF. |
+| [reviews/opencode-deepseek-2026-12-23.md](reviews/opencode-deepseek-2026-12-23.md) | Directional review (2026-12-23, OpenCode / DeepSeek V4.1 Flash): policy special-case creep, `mud_mcp.py` size, saturated eval, outcome metrics, doc drift. |
 
 ## Conventions
 
