@@ -23,7 +23,7 @@ from mud_lib import MudSession, parse_score_stats, truncate  # noqa: E402
 from mud_lib.llm import ask_apfel_cli, ask_openai  # noqa: E402
 from mud_lib.session import DEFAULT_JSONL_BACKUPS, DEFAULT_MAX_JSONL_BYTES, rotate_file_if_needed  # noqa: E402
 
-DEFAULT_GOAL = "explore and battle safe monsters for XP, collect gold coins, solve thirst > hunger"
+DEFAULT_GOAL = "explore and battle safe monsters for XP, collect gold coins"
 
 
 def main() -> None:

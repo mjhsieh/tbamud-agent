@@ -8,7 +8,7 @@ from mud_lib.llm import sanitize_for_apfel
 from mud_lib.parser import DIR_ALIASES, REVERSE_DIR, is_in_combat, parse_score_stats, truncate
 from mud_lib.skills import DEFAULT_SKILLS, PROTECTED_ITEMS, SkillContext, is_protected_item
 
-DEFAULT_PERSONALITY = "Prioritize: 1) thirst (drink fountain) > 2) hunger (eat/buy food) > 3) gold coins (fight safe mobs & 'get all corpse')."
+DEFAULT_PERSONALITY = "Follow HINT; otherwise explore safe rooms, consider/fight safe mobs for XP, and collect coins."
 _GUARD_KEYWORDS = ("cityguard", "peacekeeper")
 _SEVERE_DMG_MARKERS = (
     "massacres you",
@@ -296,11 +296,14 @@ def build_apfel_prompt(
     hp_str = f"{stats['hp']}H" if "hp" in stats else "unknown"
     in_combat = "yes" if is_in_combat(session.last_output) else "no"
     eff_personality = personality or session.personality
-    if eff_personality == DEFAULT_PERSONALITY and not session.thirsty and not session.hungry:
-        eff_personality = "Needs=none (do NOT drink/eat/recover unless Needs shows thirsty/hungry). Focus on GOAL."
+    eff_goal = goal
+    if not session.thirsty and not session.hungry:
+        eff_goal = re.sub(r"\bsolve\s+thirst\s*>\s*hunger[,;\s]*", "", eff_goal, flags=re.IGNORECASE).strip() or goal
+        if eff_personality == DEFAULT_PERSONALITY:
+            eff_personality = "Needs=none (do NOT drink/eat/recover). Focus on GOAL."
     lines = [
         f"PERSONALITY: {eff_personality}",
-        f"GOAL: {goal}",
+        f"GOAL: {eff_goal}",
         f"STATE: Room={session.current_room or 'Unknown'} | HP={hp_str} | IN_COMBAT={in_combat} | Needs={session._needs_label()} | Food={session.food_status} | Unexplored={','.join(unexplored) or 'none'}",
     ]
     if exits:
