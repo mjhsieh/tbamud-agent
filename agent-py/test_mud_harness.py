@@ -1457,6 +1457,33 @@ class TestMudMcp(unittest.TestCase):
             ctx_shop = SkillContext(lower="the weaponsmith stands here.", in_combat=False, stats={}, failed=[])
             self.assertEqual(reg.first_hint(s, ctx_shop), "Bag full at shop -> use 'sell dagger'")
 
+    def test_corpse_practice_and_needs_recovery_skills(self) -> None:
+        from mud_lib.skills import CorpseAndPracticeSkill, DEFAULT_SKILLS, NeedsRecoverySkill, SkillContext
+
+        self.assertEqual(
+            [sk.name for sk in DEFAULT_SKILLS.skills],
+            ["light_management", "corpse_and_practice", "banking_and_upgrade", "inventory_cleanup", "needs_recovery"],
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            corpse_skill = CorpseAndPracticeSkill()
+            self.assertEqual(
+                corpse_skill.hint(s, SkillContext(lower="a fido is dead! r.i.p.", in_combat=False, stats={}, failed=[])),
+                "Loot corpse -> use 'get all corpse'",
+            )
+            s.practice_pending = True
+            self.assertEqual(
+                corpse_skill.hint(s, SkillContext(lower="the guildmaster watches you.", in_combat=False, stats={}, failed=[])),
+                "Leveled up! -> use 'practice'",
+            )
+            recovery_skill = NeedsRecoverySkill()
+            s.thirsty = True
+            s.current_room = "Temple Square"
+            self.assertEqual(
+                recovery_skill.hint(s, SkillContext(lower="temple square", in_combat=False, stats={}, failed=[])),
+                "Solve thirst -> use 'drink fountain'",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

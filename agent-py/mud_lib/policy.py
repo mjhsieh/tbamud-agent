@@ -169,24 +169,8 @@ def prioritized_hint(
     if session.position != "standing" and not session._needs_rest(stats):
         return "Recovered -> use 'stand'"
     skill_ctx = SkillContext(lower=lower, in_combat=in_combat, stats=stats, failed=failed)
-    if (early_skill_hint := DEFAULT_SKILLS.first_hint(session, skill_ctx, max_priority=30)) is not None:
-        return early_skill_hint
-    if 'labeled "teleporter"' in lower:
-        return "Useful item -> use 'get teleporter'"
-    if "r.i.p." in lower:
-        return "Loot corpse -> use 'get all corpse'"
-    if "the corpse of" in lower and "seems to be empty" in lower:
-        return "Clean up empty corpse -> use 'sac corpse'"
-    if getattr(session, "practice_pending", False) and "guildmaster" in lower:
-        return "Leveled up! -> use 'practice'"
-    if (skill_hint := DEFAULT_SKILLS.first_hint(session, skill_ctx, min_priority=31)) is not None:
+    if (skill_hint := DEFAULT_SKILLS.first_hint(session, skill_ctx)) is not None:
         return skill_hint
-    if (rec := session._recovery_hint()) is not None:
-        if "eat danish" in failed and session.hungry and not session.thirsty:
-            return "No food in bag -> use 'recover'"
-        return rec
-    if session._needs_rest(stats):
-        return "Low HP/stamina -> use 'recover'"
     last_dir = DIR_ALIASES.get(session.last_command.lower())
     if (door_m := re.search(r"the ([a-z-]+) seems to be closed\.", lower)) and last_dir:
         return f"Door closed -> use 'open {door_m.group(1)} {last_dir}'"

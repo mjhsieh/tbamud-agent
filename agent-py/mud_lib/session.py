@@ -27,6 +27,7 @@ from mud_lib.parser import (
     truncate,
 )
 from mud_lib.policy import DEFAULT_PERSONALITY
+from mud_lib.skills import _EDIBLE_KEYWORDS, _find_edible_keyword  # noqa: F401
 from mud_lib.telnet import TelnetClient, login_tbamud
 
 AGENT_DIR = pathlib.Path(__file__).resolve().parent.parent
@@ -103,30 +104,6 @@ FAILURE_MARKERS = (
     "blocks your way",
     "Huh?!",
 )
-
-_EDIBLE_KEYWORDS = (
-    "danish",
-    "potato",
-    "bread",
-    "meat",
-    "venison",
-    "ration",
-    "pie",
-    "mushroom",
-    "apple",
-    "berry",
-    "steak",
-    "cake",
-    "cheese",
-)
-
-
-def _find_edible_keyword(inv_text: str) -> str | None:
-    low = inv_text.lower()
-    for kw in _EDIBLE_KEYWORDS:
-        if kw in low:
-            return kw
-    return None
 
 
 class MudSession:
@@ -617,58 +594,7 @@ class MudSession:
         """Solve thirst > hunger, then rest/sleep if HP or stamina is low."""
         if self.client is None or self.memory is None:
             raise RuntimeError("Not connected. Call mud_connect first.")
-        actions_taken: list[str] = []
-        if self.thirsty:
-            if self.water_status != "none":
-                self.act("drink canteen")
-                if not self.thirsty:
-                    actions_taken.append("drink canteen")
-            if self.thirsty:
-                arrived, _ = self._goto_target("Temple Square")
-                if arrived:
-                    self.act("drink fountain")
-                    self.act("fill canteen fountain")
-                    actions_taken.append("drink fountain + fill canteen")
-            self._recover_thirst_failed = self.thirsty
-            self._recover_thirst_cooldown = 12 if (self.thirsty and self._has_mapped_room("temple square")) else 0
-        else:
-            self._recover_thirst_failed = False
-            self._recover_thirst_cooldown = 0
-
-        if self.hungry:
-            need_bakery = self.food_status == "none"
-            if not need_bakery:
-                self.act("inventory", debounce=0.3)
-                food_kw = _find_edible_keyword(self.last_output) or "danish"
-                self.act(f"eat {food_kw}")
-                lower_out = self.last_output.lower()
-                need_bakery = "you don't seem to have" in lower_out or "you do not see" in lower_out
-                if not need_bakery:
-                    actions_taken.append(f"eat {food_kw}")
-            if need_bakery:
-                arrived, _ = self._goto_target("Bakery")
-                if arrived:
-                    self.act("buy 2 danish")
-                    if self.bag_full:
-                        actions_taken.append("bakery -> bag full")
-                    else:
-                        self.act("eat danish")
-                        actions_taken.append("bakery -> buy 2 danish -> eat danish")
-            self._recover_hunger_failed = self.hungry
-            self._recover_hunger_cooldown = 12 if (self.hungry and self._has_mapped_room("bakery")) else 0
-        else:
-            self._recover_hunger_failed = False
-            self._recover_hunger_cooldown = 0
-
-        if (light_action := _skills_mod.LightManagementSkill().restock_light(self)) is not None:
-            actions_taken.append(light_action)
-        if not is_in_combat(self.last_output) and self._needs_rest():
-            if self.position != "sleeping":
-                self.act("sleep")
-                actions_taken.append("sleep")
-            else:
-                self.act("wait", debounce=4.0)
-                actions_taken.append("wait")
+        actions_taken = _skills_mod.NeedsRecoverySkill().execute(self)
         if not actions_taken:
             if self.thirsty or self.hungry:
                 return self._format_turn_result("Recovery skipped: target location unmapped or unreachable.")

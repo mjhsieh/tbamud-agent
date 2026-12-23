@@ -6,10 +6,33 @@ from dataclasses import dataclass
 import re
 from typing import Any
 
-from mud_lib.parser import DIR_ALIASES, REVERSE_DIR
+from mud_lib.parser import DIR_ALIASES, REVERSE_DIR, is_in_combat
 
 PROTECTED_ITEMS = ("teleporter", "canteen", "danish", "potato", "torch", "lantern")
 _SHOP_VENDORS = ("weaponsmith", "armorer", "shopkeeper")
+_EDIBLE_KEYWORDS = (
+    "danish",
+    "potato",
+    "bread",
+    "meat",
+    "venison",
+    "ration",
+    "pie",
+    "mushroom",
+    "apple",
+    "berry",
+    "steak",
+    "cake",
+    "cheese",
+)
+
+
+def _find_edible_keyword(inv_text: str) -> str | None:
+    low = inv_text.lower()
+    for kw in _EDIBLE_KEYWORDS:
+        if kw in low:
+            return kw
+    return None
 
 
 def is_protected_item(name: str) -> bool:
@@ -95,6 +118,24 @@ class LightManagementSkill(Skill):
         return f"general store -> buy {light_item} -> hold {light_item}"
 
 
+class CorpseAndPracticeSkill(Skill):
+    """Loot/sacrifice corpses, pick up teleporters, and practice on level-up."""
+
+    name = "corpse_and_practice"
+    priority = 20
+
+    def hint(self, session: Any, ctx: SkillContext) -> str | None:
+        if 'labeled "teleporter"' in ctx.lower:
+            return "Useful item -> use 'get teleporter'"
+        if "r.i.p." in ctx.lower:
+            return "Loot corpse -> use 'get all corpse'"
+        if "the corpse of" in ctx.lower and "seems to be empty" in ctx.lower:
+            return "Clean up empty corpse -> use 'sac corpse'"
+        if getattr(session, "practice_pending", False) and "guildmaster" in ctx.lower:
+            return "Leveled up! -> use 'practice'"
+        return None
+
+
 class BankingAndUpgradeSkill(Skill):
     """Deposit excess gold at ATMs and withdraw/buy configured weapon upgrade."""
 
@@ -167,6 +208,77 @@ class InventoryCleanupSkill(Skill):
         return None
 
 
+class NeedsRecoverySkill(Skill):
+    """Handle thirst > hunger > rest hints and multi-step recovery execution."""
+
+    name = "needs_recovery"
+    priority = 60
+
+    def hint(self, session: Any, ctx: SkillContext) -> str | None:
+        if (rec := session._recovery_hint()) is not None:
+            if "eat danish" in ctx.failed and session.hungry and not session.thirsty:
+                return "No food in bag -> use 'recover'"
+            return rec
+        if session._needs_rest(ctx.stats):
+            return "Low HP/stamina -> use 'recover'"
+        return None
+
+    def execute(self, session: Any) -> list[str]:
+        actions_taken: list[str] = []
+        if session.thirsty:
+            if session.water_status != "none":
+                session.act("drink canteen")
+                if not session.thirsty:
+                    actions_taken.append("drink canteen")
+            if session.thirsty:
+                arrived, _ = session._goto_target("Temple Square")
+                if arrived:
+                    session.act("drink fountain")
+                    session.act("fill canteen fountain")
+                    actions_taken.append("drink fountain + fill canteen")
+            session._recover_thirst_failed = session.thirsty
+            session._recover_thirst_cooldown = 12 if (session.thirsty and session._has_mapped_room("temple square")) else 0
+        else:
+            session._recover_thirst_failed = False
+            session._recover_thirst_cooldown = 0
+
+        if session.hungry:
+            need_bakery = session.food_status == "none"
+            if not need_bakery:
+                session.act("inventory", debounce=0.3)
+                food_kw = _find_edible_keyword(session.last_output) or "danish"
+                session.act(f"eat {food_kw}")
+                lower_out = session.last_output.lower()
+                need_bakery = "you don't seem to have" in lower_out or "you do not see" in lower_out
+                if not need_bakery:
+                    actions_taken.append(f"eat {food_kw}")
+            if need_bakery:
+                arrived, _ = session._goto_target("Bakery")
+                if arrived:
+                    session.act("buy 2 danish")
+                    if session.bag_full:
+                        actions_taken.append("bakery -> bag full")
+                    else:
+                        session.act("eat danish")
+                        actions_taken.append("bakery -> buy 2 danish -> eat danish")
+            session._recover_hunger_failed = session.hungry
+            session._recover_hunger_cooldown = 12 if (session.hungry and session._has_mapped_room("bakery")) else 0
+        else:
+            session._recover_hunger_failed = False
+            session._recover_hunger_cooldown = 0
+
+        if (light_action := LightManagementSkill().restock_light(session)) is not None:
+            actions_taken.append(light_action)
+        if not is_in_combat(session.last_output) and session._needs_rest():
+            if session.position != "sleeping":
+                session.act("sleep")
+                actions_taken.append("sleep")
+            else:
+                session.act("wait", debounce=4.0)
+                actions_taken.append("wait")
+        return actions_taken
+
+
 class SkillRegistry:
     """Ordered registry of skills evaluated by priority."""
 
@@ -200,6 +312,8 @@ class SkillRegistry:
 
 DEFAULT_SKILLS = SkillRegistry([
     LightManagementSkill(),
+    CorpseAndPracticeSkill(),
     BankingAndUpgradeSkill(),
     InventoryCleanupSkill(),
+    NeedsRecoverySkill(),
 ])
