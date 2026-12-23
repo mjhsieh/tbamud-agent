@@ -4,13 +4,18 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 
 ## Open
 
-### Architecture (Future)
-- [ ] **Skill-layer isolation & LLM skill synthesis**: Decouple high-level behavior macros (`recover`, banking, light restock, shop selling, zone farming) from the core Telnet/parser/safety harness into declarative `skills/` recipes, enabling an offline LLM pass over `runs/gameplay.jsonl` to propose new skills gated by replay/unit tests.
+### Architecture & Tech Debt (from `opencode-deepseek-2026-12-23.md`)
+- [ ] **Skill-layer isolation & LLM skill synthesis**: Decouple high-level behavior macros (`recover`, banking, light restock, shop selling, zone farming) from the core Telnet/parser/safety harness into declarative `skills/` recipes (with per-skill replay tests, shrinking the `prioritized_hint` `if` chain), enabling an offline LLM pass over `runs/gameplay.jsonl` to propose new skills gated by replay/unit tests.
+- [ ] **Outcome metrics & JSONL rotation**: Add episode-level outcome metrics (XP/min, deaths, gold rate) and log rotation for `runs/summaries.jsonl` / `runs/gameplay.jsonl`, surfaced in `dashboard.py`; date-stamp or auto-derive snapshot numbers in `docs/handoff.md`.
+- [ ] **Expand `eval_apfel.py` beyond hint-following**: Add harder/blind cases or outcome-based scoring so `apfel` vs. scripted baseline measures tactical judgment rather than saturated 12/12 command matching.
+- [ ] **Document tbaMUD/Midgaard scope & tidy `.gitignore`**: State Midgaard-specific constants (sword prices, NPC names, `PROTECTED_ITEMS`) explicitly in `README.md`, and deduplicate `memory_*.json` / `.bak` rules in `.gitignore`.
 
 ---
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **Extract `MudSession` into `mud_lib/session.py`** (`opencode-deepseek-2026-12-23.md` #2): Moved `MudSession`, `_reload_if_changed`, `_get_code_version`, `FAILURE_MARKERS`, and `_find_edible_keyword` into `agent-py/mud_lib/session.py`, keeping `mud_mcp.py` as a thin MCP JSON-RPC transport with re-exports for compatibility.
 
 - [x] **Tier 0 — Zone cards**: Compact `zone_cards` (`DEFAULT_ZONE_CARDS`, `upsert_zone_card`, `find_zone_card`, `format_zone_card`) in `mud_lib/memory.py`, surfaced in `mud_map` and as a single `ZONE:` line in `mud_lib/policy.py`.
 - [x] **Tier 1 — Room graph**: Deterministic BFS `goto` and `EXITS:` retrieval backed by `agent-py/memory_agy.json` (`ttl_hours=0.0`, atomic saves).

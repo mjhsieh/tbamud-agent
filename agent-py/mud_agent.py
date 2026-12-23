@@ -19,12 +19,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from mud_lib import parse_score_stats, truncate  # noqa: E402
-from mud_mcp import (  # noqa: E402
-    MudSession,
-    ask_apfel_cli,
-    ask_openai,
-)
+from mud_lib import MudSession, parse_score_stats, truncate  # noqa: E402
+from mud_lib.llm import ask_apfel_cli, ask_openai  # noqa: E402
 
 DEFAULT_GOAL = "explore and battle safe monsters for XP, collect gold coins, solve thirst > hunger"
 
