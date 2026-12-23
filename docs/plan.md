@@ -4,27 +4,18 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 
 ## Open
 
-### Architecture & Tech Debt (from `opencode-deepseek-2026-12-23.md`)
-_All items completed — see Done below._
-- [x] **Zone-travel / hunting hint when town is mapped**: When `Needs=none`, HP is healthy, and Midgaard has no unexplored exits (`HINT` is `None`), suggest `goto <recommended L7-10 zone>` (`The Edge Of The Forest`, `The Plains`, or `The Grand Sewer`) so `apfel` doesn't pace in town.
-
-### Gameplay safety (from 2026-12-23 Agy pit-fiend death)
-- [x] **Hard unknown-NPC gate**: Make `consider <npc>` deterministic before moving past an unclassified NPC in a room (the LLM ignored `Unknown NPC -> use 'consider fiend'` and stepped `e` into *A Dark Path*).
-- [x] **Tighter severe-damage flee trigger**: Fire the flee guardrail on the first `massacres you` / high-damage hit (added `massacres/obliterates/annihilates you` and `panic! you couldn't escape` to `COMBAT_MARKERS`, added single-turn `>=30% max_hp` drop flee trigger, and added `Flee failed! Retry 'flee'` retry hint).
-- [x] **Death-location telemetry**: When `"You are dead!"` is detected, record the pre-death `room`, killer/NPC line, and last command in `MemoryStore.data["deaths"]`, `summaries.jsonl`, and `gameplay.jsonl`, and surface recent deaths in `mud_map` and `dashboard.py`.
-
-### Watchouts (from `4ba28b4..62c0b1c` review)
+### Watchouts
 - [ ] **`get_mob_role()` last-word alias**: `MemoryStore.get_mob_role()` falls back to matching `clean.split()[-1]`, so two distinct mobs sharing a generic noun (e.g. `city guard` vs `royal guard`) share the first recorded role. Low risk now; revisit if misclassified mobs appear.
-
-### Hunger / stamina recovery loop (from 2026-12-23 60-turn live MCP run)
-_All items completed — see Done below._
 
 ---
 
 <details>
 <summary>Done (2026-12 active list)</summary>
 
-- [x] **Hunger / stamina recovery loop fixes** (`opencode` 2026-12-23): `NeedsRecoverySkill.execute()` now rests first when `_needs_rest()` and skips `_thirst_blocked()`/`_hunger_blocked()`; cooldowns no longer decrement inside `_in_macro` (`goto`/`recover`); `_goto_target()` aborts on `mv <= 5` or `"You are too exhausted"` without blacklisting the exit; `auto_open_door_if_closed()` removes locked edges via `_mark_blocked_step()`; and sleeping no longer wakes at `mv <= 10` or for unreachable needs (`mv_resume = max(20, 25% max_mv)`).
+- [x] **Duplicate forest room key loop fix** (`43f338b`): `MemoryStore.record_move()` and `_sync_room_from_text()` now record self-loop / duplicate-key moves when `move_dir in exits`, clearing explored maze exits from `unexplored_exits`.
+- [x] **Zone-travel / hunting hint when town is mapped** (`5bf5365`): When `Needs=none`, HP is healthy, and Midgaard has no unexplored exits, suggest `goto <recommended L7-10 zone>` (`The Edge Of The Forest`, `The Plains`, or `The Grand Sewer`).
+- [x] **Gameplay safety fixes** (`34db30f`): Hard `consider <npc>` guardrail, tighter severe-damage flee (`massacres/obliterates/annihilates you`, `panic! you couldn't escape`, single-turn `>=30% max_hp` drop), and death-location telemetry in `MemoryStore.data["deaths"]`, `summaries.jsonl`, `gameplay.jsonl`, `mud_map`, and `dashboard.py`.
+- [x] **Hunger / stamina recovery loop fixes** (`cee351e`): `NeedsRecoverySkill.execute()` rests first when `_needs_rest()` and skips `_thirst_blocked()`/`_hunger_blocked()`; cooldowns no longer decrement inside `_in_macro` (`goto`/`recover`); `_goto_target()` aborts on `mv <= 5` or `"You are too exhausted"` without blacklisting the exit; `auto_open_door_if_closed()` removes locked edges via `_mark_blocked_step()`; and sleeping no longer wakes at `mv <= 10` or for unreachable needs (`mv_resume = max(20, 25% max_mv)`).
 
 - [x] **Guard invalid LLM commands and enforce open-door hints**: `guard_invalid_command()` blocks bare `eat`/`drink`/`fill`/`taste` and unsupported `search`; open-door hints are forced deterministically, repeated closed-door hints after a failed `open` are suppressed, and prompt rules were tightened.
 - [x] **Skip failed edges in map BFS and record blocked doors**: `find_path`, `unexplored_exits`, and `next_step_to_unexplored` skip canonical `failed` directions; `record_move` clears failed directions; locked/closed markers are recorded in `FAILURE_MARKERS` and `_mark_blocked_step()` records blocked doors.
