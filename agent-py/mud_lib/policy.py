@@ -62,6 +62,7 @@ def guard_teleporter_command(session, command: str, fallback_hint_cmd: str | Non
 
 _BARE_ARG_REQUIRED_COMMANDS = frozenset({"eat", "drink", "fill", "taste"})
 _UNSUPPORTED_COMMAND_PREFIXES = frozenset({"search"})
+_PLACEHOLDER_TARGETS = frozenset({"thing", "something", "nothing", "someone", "anyone"})
 
 
 def _is_invalid_command(command: str) -> bool:
@@ -69,7 +70,11 @@ def _is_invalid_command(command: str) -> bool:
     if not c:
         return True
     words = c.split()
-    return (len(words) == 1 and words[0] in _BARE_ARG_REQUIRED_COMMANDS) or words[0] in _UNSUPPORTED_COMMAND_PREFIXES
+    return (
+        (len(words) == 1 and words[0] in _BARE_ARG_REQUIRED_COMMANDS)
+        or words[0] in _UNSUPPORTED_COMMAND_PREFIXES
+        or (len(words) >= 2 and words[0] in ("kill", "consider") and words[1] in _PLACEHOLDER_TARGETS)
+    )
 
 
 def guard_invalid_command(session, command: str, fallback_hint_cmd: str | None = None) -> str | None:
