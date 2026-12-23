@@ -56,6 +56,28 @@ def guard_teleporter_command(session, command: str, fallback_hint_cmd: str | Non
     return "look"
 
 
+_BARE_ARG_REQUIRED_COMMANDS = frozenset({"eat", "drink", "fill", "taste"})
+_UNSUPPORTED_COMMAND_PREFIXES = frozenset({"search"})
+
+
+def _is_invalid_command(command: str) -> bool:
+    c = command.strip().lower()
+    if not c:
+        return True
+    words = c.split()
+    return (len(words) == 1 and words[0] in _BARE_ARG_REQUIRED_COMMANDS) or words[0] in _UNSUPPORTED_COMMAND_PREFIXES
+
+
+def guard_invalid_command(session, command: str, fallback_hint_cmd: str | None = None) -> str | None:
+    """Return a replacement for malformed/unsupported LLM commands (bare eat/drink, search)."""
+    if not _is_invalid_command(command):
+        return None
+    fallback = (fallback_hint_cmd or "").strip()
+    if fallback and not _is_invalid_command(fallback):
+        return fallback
+    return "look"
+
+
 _LEADING_ANSI_SEQ_RE = re.compile(r"^\s*((?:\x1b\[[0-9;]+m)+)")
 _ANSI_MOB_CODES = {"33", "93"}    # yellow (tbaMUD CCYEL, act.informative.c:408)
 _ANSI_OBJ_CODES = {"32", "92"}    # green  (tbaMUD CCGRN, act.informative.c:103,211)
@@ -195,7 +217,9 @@ def prioritized_hint(
         return skill_hint
     last_dir = DIR_ALIASES.get(session.last_command.lower())
     if (door_m := re.search(r"the ([a-z-]+) seems to be closed\.", lower)) and last_dir:
-        return f"Door closed -> use 'open {door_m.group(1)} {last_dir}'"
+        open_cmd = f"open {door_m.group(1)} {last_dir}"
+        if open_cmd not in failed:
+            return f"Door closed -> use '{open_cmd}'"
     if session.memory and hasattr(session.memory, "find_zone_card"):
         if (zcard := session.memory.find_zone_card(session.current_room)) is not None:
             lvl_m = re.match(r"^\s*(\d+)", str(zcard.get("levels", "")))

@@ -829,7 +829,7 @@ class MudSession:
                 hint_cmd = self._extract_hint_command(hint_line)
                 guardrail = (
                     hint_cmd in ("flee", "wake", "stand", "recall")
-                    or (hint_cmd or "").startswith("consider ")
+                    or (hint_cmd or "").lower().startswith(("consider ", "open "))
                     or (self.position == "sleeping" and hint_cmd in ("wait", "score"))
                 )
                 if guardrail or (hint_only and hint_cmd is not None):
@@ -849,6 +849,9 @@ class MudSession:
                         break
                     if (blocked_cmd := _policy_mod.guard_teleporter_command(self, cmd, hint_cmd)) is not None:
                         thought = f"(blocked teleporter cmd: {cmd}; {thought})"
+                        cmd, note = blocked_cmd, ""
+                    elif (blocked_cmd := _policy_mod.guard_invalid_command(self, cmd, hint_cmd)) is not None:
+                        thought = f"(blocked invalid cmd: {cmd}; {thought})"
                         cmd, note = blocked_cmd, ""
             if hint_cmd is not None:
                 hint_total += 1

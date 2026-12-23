@@ -298,6 +298,43 @@ class TestMudMcp(unittest.TestCase):
                 s2.autopilot("explore", turns=1, stop_hp=1, hint_only=False)
             self.assertIn("recall", s2.client.sent)
 
+    def test_llm_bare_eat_and_search_blocked(self) -> None:
+        from unittest import mock
+        from mud_lib import llm as llm_mod
+        from mud_lib.policy import guard_invalid_command
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "North Room\n   Desc.\n[ Exits: s ]\n100H 100M 90V >",
+            ])
+            self.assertEqual(guard_invalid_command(s, "eat", "recover"), "recover")
+            self.assertIsNone(guard_invalid_command(s, "eat danish", "recover"))
+            self.assertEqual(guard_invalid_command(s, "search", None), "look")
+            self.assertEqual(guard_invalid_command(s, "search water", "w"), "w")
+            self.assertEqual(guard_invalid_command(s, "drink", None), "look")
+            s.last_output = "A Nexus\n[ Exits: n e s w ]\n100H 100M 90V >"
+            with mock.patch.object(llm_mod, "find_apfel_bin", return_value="/bin/true"), \
+                 mock.patch.object(llm_mod, "ask_apfel_cli", return_value=("find water", "search", "")):
+                out = s.autopilot("explore", turns=1, stop_hp=1, hint_only=False)
+            self.assertEqual(s.client.sent, ["n"])
+            self.assertIn("blocked invalid cmd: search", out)
+
+    def test_autopilot_closed_door_guardrail_forces_open_hint(self) -> None:
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "Okay.\nNorth Room\n   Desc.\n[ Exits: s ]\n100H 100M 90V >",
+            ])
+            s.last_command = "n"
+            s.last_output = "The gate seems to be closed.\n100H 100M 90V >"
+            with mock.patch("mud_lib.llm.ask_apfel_cli", side_effect=AssertionError("LLM should not be called on open-door guardrail")):
+                out = s.autopilot("explore", turns=1, stop_hp=1, hint_only=False)
+            self.assertEqual(s.client.sent, ["open gate n"])
+            self.assertIn("guardrail:", out)
+            # A failed open attempt is not suggested again (prevents open-loop)
+            s.last_output = "The gate seems to be closed.\n100H 100M 90V >"
+            hint = s._prioritized_hint([], None, {"hp": 100, "mv": 90}, ["open gate n"])
+            self.assertNotIn("open gate n", hint or "")
+
     def test_high_zone_retreat_uses_recall_only_with_teleporter(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp, [])

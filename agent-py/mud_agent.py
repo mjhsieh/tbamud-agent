@@ -21,7 +21,7 @@ if str(HERE) not in sys.path:
 
 from mud_lib import MudSession, parse_score_stats, truncate  # noqa: E402
 from mud_lib.llm import ask_apfel_cli, ask_openai  # noqa: E402
-from mud_lib.policy import guard_teleporter_command  # noqa: E402
+from mud_lib.policy import guard_invalid_command, guard_teleporter_command  # noqa: E402
 from mud_lib.session import DEFAULT_JSONL_BACKUPS, DEFAULT_MAX_JSONL_BYTES, rotate_file_if_needed  # noqa: E402
 
 DEFAULT_GOAL = "explore and battle safe monsters for XP, collect gold coins"
@@ -117,7 +117,7 @@ def main() -> None:
                 hint_cmd = session._extract_hint_command(hint_line)
                 if (
                     hint_cmd in ("flee", "wake", "stand", "recall")
-                    or (hint_cmd or "").startswith("consider ")
+                    or (hint_cmd or "").lower().startswith(("consider ", "open "))
                     or (session.position == "sleeping" and hint_cmd in ("wait", "score"))
                 ):
                     command, thought = hint_cmd, f"(guardrail: {hint_line})"
@@ -142,6 +142,9 @@ def main() -> None:
                         thought, command, note = "API fallback", "look", ""
                     if (blocked_cmd := guard_teleporter_command(session, command, hint_cmd)) is not None:
                         thought = f"(blocked teleporter cmd: {command}; {thought})"
+                        command, note = blocked_cmd, ""
+                    elif (blocked_cmd := guard_invalid_command(session, command, hint_cmd)) is not None:
+                        thought = f"(blocked invalid cmd: {command}; {thought})"
                         command, note = blocked_cmd, ""
 
             print(f"[TURN {turn}] thought: {thought}", flush=True)
