@@ -2220,6 +2220,16 @@ class TestMudMcp(unittest.TestCase):
             self.assertFalse(mem.get_edge_meta("Dock [n,e]", "n").get("locked", False))
             self.assertEqual(mem.find_path("Dock [n,e]", "Gate"), ("Gate [s]", ["n"]))
 
+    def test_teleporter_pickup_skipped_when_already_carried(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            s.current_room = "The Reading Room [e]"
+            s.last_output = 'A strange device labeled "teleporter" was left here.\n90H 100M 20V >'
+            s.has_teleporter = False
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 90}, []), "Useful item -> use 'get teleporter'")
+            s.has_teleporter = True
+            self.assertIsNone(s._prioritized_hint([], None, {"hp": 90}, []))
+
 
 if __name__ == "__main__":
     unittest.main()

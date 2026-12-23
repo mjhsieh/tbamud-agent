@@ -5,6 +5,7 @@
       "name": "teleporter_pickup",
       "priority": 18,
       "in_combat": false,
+      "forbids_attr": "has_teleporter",
       "text_contains": ["labeled \"teleporter\""],
       "hint": "Useful item -> use 'get teleporter'"
     },

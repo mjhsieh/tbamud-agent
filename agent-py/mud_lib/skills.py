@@ -79,6 +79,7 @@ class RecipeSkill(Skill):
         self.text_contains = [str(s).lower() for s in spec.get("text_contains", [])]
         self.text_excludes = [str(s).lower() for s in spec.get("text_excludes", [])]
         self.requires_attr: str | None = spec.get("requires_attr")
+        self.forbids_attr: str | None = spec.get("forbids_attr")
         self.not_failed = bool(spec.get("not_failed", True))
         self.hint_text = str(spec["hint"])
         m = re.search(r"use '([^']+)'", self.hint_text, re.IGNORECASE)
@@ -90,6 +91,8 @@ class RecipeSkill(Skill):
         if self.in_combat is not None and ctx.in_combat != self.in_combat:
             return None
         if self.requires_attr and not bool(getattr(session, self.requires_attr, False)):
+            return None
+        if self.forbids_attr and bool(getattr(session, self.forbids_attr, False)):
             return None
         if self.room_contains and self.room_contains not in (getattr(session, "current_room", "") or "").lower():
             return None
