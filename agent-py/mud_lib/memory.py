@@ -279,9 +279,18 @@ class MemoryStore:
         mc = self.data.get("mob_consider", {})
         clean = self._normalize_mob_key(target)
         entry = mc.get(clean) or mc.get(target.strip().lower())
-        if not entry:
+        if entry and entry.get("role"):
+            return entry["role"]
+        keyword = clean.split()[-1] if clean else ""
+        if not keyword:
             return None
-        return entry.get("role")
+        for key, candidate in mc.items():
+            if not candidate.get("role"):
+                continue
+            key_clean = self._normalize_mob_key(key)
+            if key_clean and key_clean.split()[-1] == keyword:
+                return candidate["role"]
+        return None
 
     def is_mob_safe(self, target: str, level: int = 1) -> bool | None:
         clean = " ".join(target.strip().lower().split())

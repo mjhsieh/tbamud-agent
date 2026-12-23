@@ -91,7 +91,7 @@ TOOLS = [
                 "goal": {"type": "string", "description": "Short tactical goal (e.g. 'explore newbie zone and loot corpses')"},
                 "turns": {"type": "integer", "description": "Max turns to run (1-15, default: 5)"},
                 "stop_hp": {"type": "integer", "description": "Pause early if HP <= stop_hp (default: 8)"},
-                "personality": {"type": "string", "description": "Player personality/priorities (default: thirst > hunger > coins)"},
+                "personality": {"type": "string", "description": "Player personality/priorities (default: follow HINT; otherwise explore/fight safe mobs and collect coins)"},
                 "hint_only": {"type": "boolean", "description": "Execute deterministic HINT directly when present, calling apfel only when HINT is None (default: false)"},
             },
             "required": ["goal"],

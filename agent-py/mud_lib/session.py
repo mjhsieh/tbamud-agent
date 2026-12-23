@@ -26,7 +26,6 @@ from mud_lib.parser import (
     parse_zones,
     truncate,
 )
-from mud_lib.policy import DEFAULT_PERSONALITY
 from mud_lib.skills import _EDIBLE_KEYWORDS, _find_edible_keyword  # noqa: F401
 from mud_lib.telnet import TelnetClient, login_tbamud
 
@@ -187,7 +186,7 @@ class MudSession:
         self.need_light_buy: bool = False
         self._dark_backouts: int = 0
         self._dark_entry: tuple[str, str] | None = None
-        self.personality: str = DEFAULT_PERSONALITY
+        self.personality: str = ""
         self._recover_thirst_failed: bool = False
         self._recover_thirst_cooldown: int = 0
         self._recover_hunger_failed: bool = False
@@ -861,6 +860,9 @@ class MudSession:
                         cmd, note = blocked_cmd, ""
                     elif (blocked_cmd := _policy_mod.guard_invalid_command(self, cmd, hint_cmd)) is not None:
                         thought = f"(blocked invalid cmd: {cmd}; {thought})"
+                        cmd, note = blocked_cmd, ""
+                    elif (blocked_cmd := _policy_mod.guard_unneeded_consumption(self, cmd, hint_cmd)) is not None:
+                        thought = f"(blocked unneeded consumption: {cmd}; {thought})"
                         cmd, note = blocked_cmd, ""
             if hint_cmd is not None:
                 hint_total += 1

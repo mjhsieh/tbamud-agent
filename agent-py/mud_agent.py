@@ -21,7 +21,7 @@ if str(HERE) not in sys.path:
 
 from mud_lib import MudSession, parse_score_stats, truncate  # noqa: E402
 from mud_lib.llm import ask_apfel_cli, ask_openai  # noqa: E402
-from mud_lib.policy import guard_invalid_command, guard_teleporter_command  # noqa: E402
+from mud_lib.policy import guard_invalid_command, guard_teleporter_command, guard_unneeded_consumption  # noqa: E402
 from mud_lib.session import DEFAULT_JSONL_BACKUPS, DEFAULT_MAX_JSONL_BYTES, rotate_file_if_needed  # noqa: E402
 
 DEFAULT_GOAL = "explore and battle safe monsters for XP, collect gold coins"
@@ -145,6 +145,9 @@ def main() -> None:
                         command, note = blocked_cmd, ""
                     elif (blocked_cmd := guard_invalid_command(session, command, hint_cmd)) is not None:
                         thought = f"(blocked invalid cmd: {command}; {thought})"
+                        command, note = blocked_cmd, ""
+                    elif (blocked_cmd := guard_unneeded_consumption(session, command, hint_cmd)) is not None:
+                        thought = f"(blocked unneeded consumption: {command}; {thought})"
                         command, note = blocked_cmd, ""
 
             print(f"[TURN {turn}] thought: {thought}", flush=True)

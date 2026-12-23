@@ -318,6 +318,62 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(s.client.sent, ["n"])
             self.assertIn("blocked invalid cmd: search", out)
 
+    def test_prompt_overrides_stale_or_empty_default_personality(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            s.last_output = "A Nexus\n[ Exits: n e s w ]\n100H 100M 90V >"
+            empty_prompt = s._build_apfel_prompt("solve thirst > hunger and explore", [])
+            self.assertIn("PERSONALITY: Needs=none (do NOT drink/eat/recover). Focus on GOAL.", empty_prompt)
+            self.assertNotIn("Prioritize", empty_prompt)
+            self.assertIn("GOAL: and explore", empty_prompt)
+
+            s.personality = "Prioritize: 1) thirst (drink fountain) > 2) hunger (eat/buy food) > 3) gold coins (fight safe mobs & 'get all corpse')."
+            stale_prompt = s._build_apfel_prompt("explore", [])
+            self.assertIn("PERSONALITY: Needs=none (do NOT drink/eat/recover). Focus on GOAL.", stale_prompt)
+            self.assertNotIn("Prioritize", stale_prompt)
+
+            s.personality = ""
+            custom_prompt = s._build_apfel_prompt("explore", [], personality="collect coins")
+            self.assertIn("PERSONALITY: collect coins | Needs=none (do NOT drink/eat/recover). Focus on GOAL.", custom_prompt)
+
+            s.personality = "Prioritize: 1) thirst (drink fountain) > 2) hunger (eat/buy food) > 3) gold coins (fight safe mobs & 'get all corpse')."
+            s.thirsty = True
+            thirsty_prompt = s._build_apfel_prompt("explore", [])
+            self.assertIn("Follow HINT; otherwise explore safe rooms", thirsty_prompt)
+            self.assertNotIn("Prioritize", thirsty_prompt)
+
+    def test_unneeded_consumption_guard_blocks_commands(self) -> None:
+        from mud_lib.policy import guard_unneeded_consumption
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            self.assertEqual(guard_unneeded_consumption(s, "drink water", "w"), "w")
+            self.assertEqual(guard_unneeded_consumption(s, "eat danish", None), "look")
+            self.assertEqual(guard_unneeded_consumption(s, "fill canteen", "w"), "w")
+            self.assertEqual(guard_unneeded_consumption(s, "taste bread", None), "look")
+            self.assertIsNone(guard_unneeded_consumption(s, "recover", "w"))
+            s.thirsty = True
+            self.assertIsNone(guard_unneeded_consumption(s, "drink water", "w"))
+            self.assertIsNone(guard_unneeded_consumption(s, "fill canteen", "w"))
+            self.assertEqual(guard_unneeded_consumption(s, "eat danish", "w"), "w")
+            s.thirsty = False
+            s.hungry = True
+            self.assertIsNone(guard_unneeded_consumption(s, "eat danish", "w"))
+            self.assertEqual(guard_unneeded_consumption(s, "drink water", "w"), "w")
+
+    def test_autopilot_blocks_unneeded_consumption(self) -> None:
+        from unittest import mock
+        from mud_lib import llm as llm_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "A Nexus\n[ Exits: n e s w ]\n100H 100M 90V >",
+            ])
+            s.last_output = "A Nexus\n[ Exits: n e s w ]\n100H 100M 90V >"
+            with mock.patch.object(llm_mod, "find_apfel_bin", return_value="/bin/true"), \
+                 mock.patch.object(llm_mod, "ask_apfel_cli", return_value=("find water", "drink water", "")):
+                out = s.autopilot("explore", turns=1, stop_hp=1, hint_only=False)
+            self.assertEqual(s.client.sent, ["n"])
+            self.assertIn("blocked unneeded consumption: drink water", out)
+
     def test_autopilot_closed_door_guardrail_forces_open_hint(self) -> None:
         from unittest import mock
         with tempfile.TemporaryDirectory() as tmp:
@@ -1322,6 +1378,23 @@ class TestMudMcp(unittest.TestCase):
             state = dashboard.load_dashboard_state(s.memory.path, s.live_log)
             self.assertIn("a warhammer", state["equipment"])
             self.assertIn("a canteen", state["inventory"])
+
+    def test_mob_role_matches_full_name_alias_in_consider_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            s.memory.record_consider("john the lumberjack", "The perfect match!", level=6)
+            s.memory.record_mob_role("lumberjack", "peaceful", "good")
+            s.last_output = "A Small Trail Through The Forest\n   Trail.\n[ Exits: s ]\nJohn the Lumberjack is here."
+            s._looked_npcs.add("lumberjack")
+            self.assertEqual(s.memory.get_mob_role("john the lumberjack"), "peaceful")
+            self.assertIsNone(s._prioritized_hint([], None, {}, []))
+
+            s.memory.record_mob_role("john the lumberjack", "peaceful", "good")
+            self.assertEqual(s.memory.get_mob_role("lumberjack"), "peaceful")
+
+            s._just_considered_safe = "john the lumberjack"
+            s.last_output = "A Small Trail Through The Forest\n   Trail.\n[ Exits: s ]"
+            self.assertIsNone(s._prioritized_hint([], None, {}, []))
 
     def test_first_encounter_look_and_llm_role_classification(self) -> None:
         from unittest import mock

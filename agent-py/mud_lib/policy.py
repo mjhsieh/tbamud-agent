@@ -9,6 +9,10 @@ from mud_lib.parser import DIR_ALIASES, REVERSE_DIR, is_in_combat, parse_score_s
 from mud_lib.skills import DEFAULT_SKILLS, PROTECTED_ITEMS, SkillContext, is_protected_item
 
 DEFAULT_PERSONALITY = "Follow HINT; otherwise explore safe rooms, consider/fight safe mobs for XP, and collect coins."
+LEGACY_DEFAULT_PERSONALITIES = frozenset({
+    "Prioritize: 1) thirst (drink fountain) > 2) hunger (eat/buy food) > 3) gold coins (fight safe mobs & 'get all corpse').",
+})
+_NEEDS_NONE_OVERRIDE = "Needs=none (do NOT drink/eat/recover). Focus on GOAL."
 _GUARD_KEYWORDS = ("cityguard", "peacekeeper")
 _SEVERE_DMG_MARKERS = (
     "massacres you",
@@ -74,6 +78,34 @@ def guard_invalid_command(session, command: str, fallback_hint_cmd: str | None =
         return None
     fallback = (fallback_hint_cmd or "").strip()
     if fallback and not _is_invalid_command(fallback):
+        return fallback
+    return "look"
+
+
+_CONSUMPTION_VERBS = {
+    "thirst": frozenset({"drink", "fill"}),
+    "hunger": frozenset({"eat", "taste"}),
+}
+
+
+def _is_unneeded_consumption(session, command: str) -> bool:
+    words = command.strip().lower().split()
+    if not words:
+        return False
+    verb = words[0]
+    if verb in _CONSUMPTION_VERBS["thirst"]:
+        return not getattr(session, "thirsty", False)
+    if verb in _CONSUMPTION_VERBS["hunger"]:
+        return not getattr(session, "hungry", False)
+    return False
+
+
+def guard_unneeded_consumption(session, command: str, fallback_hint_cmd: str | None = None) -> str | None:
+    """Block eat/drink/fill/taste when the matching need is not active."""
+    if not _is_unneeded_consumption(session, command):
+        return None
+    fallback = (fallback_hint_cmd or "").strip()
+    if fallback and not _is_unneeded_consumption(session, fallback):
         return fallback
     return "look"
 
@@ -342,12 +374,20 @@ def build_apfel_prompt(
     stats = parse_score_stats(session.last_output)
     hp_str = f"{stats['hp']}H" if "hp" in stats else "unknown"
     in_combat = "yes" if is_in_combat(session.last_output) else "no"
-    eff_personality = personality or session.personality
+    raw_personality = (personality or session.personality or "").strip()
+    is_default_personality = (
+        not raw_personality
+        or raw_personality == DEFAULT_PERSONALITY
+        or raw_personality in LEGACY_DEFAULT_PERSONALITIES
+    )
+    eff_personality = DEFAULT_PERSONALITY if is_default_personality else raw_personality
     eff_goal = goal
     if not session.thirsty and not session.hungry:
         eff_goal = re.sub(r"\bsolve\s+thirst\s*>\s*hunger[,;\s]*", "", eff_goal, flags=re.IGNORECASE).strip() or goal
-        if eff_personality == DEFAULT_PERSONALITY:
-            eff_personality = "Needs=none (do NOT drink/eat/recover). Focus on GOAL."
+        if is_default_personality:
+            eff_personality = _NEEDS_NONE_OVERRIDE
+        else:
+            eff_personality = f"{eff_personality} | {_NEEDS_NONE_OVERRIDE}"
     has_teleporter = bool(getattr(session, "has_teleporter", False))
     lines = [
         f"PERSONALITY: {eff_personality}",
