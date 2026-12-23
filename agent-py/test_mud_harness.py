@@ -150,7 +150,11 @@ class TestMudMcp(unittest.TestCase):
                 "40H 100M 75V >",
             ])
             s.last_output = "10H 100M 12V >"
-            self.assertEqual(s._prioritized_hint([], None, parse_score_stats(s.last_output), []), "Low HP/stamina -> use 'recover'")
+            self.assertEqual(s._prioritized_hint([], None, parse_score_stats(s.last_output), []), "Low HP -> use 'recover'")
+            s.last_output = "90H 100M 18V >"
+            self.assertFalse(s._needs_rest())
+            s.last_output = "90H 100M 9V >"
+            self.assertEqual(s._prioritized_hint([], None, parse_score_stats(s.last_output), []), "Low stamina -> use 'recover'")
             s.recover()
             self.assertEqual(s.client.sent, ["sleep"])
             self.assertEqual(s.position, "sleeping")

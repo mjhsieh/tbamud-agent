@@ -240,7 +240,7 @@ class MudSession:
         max_hp = s.get("max_hp") or self.max_hp
         mv = s.get("mv")
         low_hp = hp is not None and (hp <= int(max_hp * 0.55) if max_hp else hp <= 14)
-        low_mv = mv is not None and mv <= 18
+        low_mv = mv is not None and mv <= 10
         return low_hp or low_mv
 
     def _sync_needs_from_text(self, text: str) -> None:
