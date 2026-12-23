@@ -482,7 +482,13 @@ function renderScore(s) {
   const deathBox = deaths.length
     ? `\n\nRecent Deaths:\n${deaths.join('\n')}`
     : '';
-  document.getElementById('score-view').innerHTML = `<pre class="score-box">${((s.score || 'No score yet.') + deathBox).replace(/</g,'&lt;')}</pre>`;
+  const runs = (s.recent_runs || []).slice(-5).reverse().map(r =>
+    `${r.timestamp || '?'} | ${r.model || '?'} | ${r.steps_run ?? '?'} steps | XP ${r.xp_gain >= 0 ? '+' : ''}${r.xp_gain ?? 0} (${r.xp_per_min ?? 0}/min) | Gold +${r.gold_gain ?? 0} | Kills ${r.kills ?? 0} | Deaths ${r.deaths ?? 0}`
+  );
+  const runsBox = runs.length
+    ? `\n\nRecent Runs (summaries.jsonl):\n${runs.join('\n')}`
+    : '';
+  document.getElementById('score-view').innerHTML = `<pre class="score-box">${((s.score || 'No score yet.') + deathBox + runsBox).replace(/</g,'&lt;')}</pre>`;
 }
 
 function renderEquipment(s) {
@@ -653,6 +659,25 @@ def _infer_latest_block(log_lines: list[str], header: str) -> str:
     return ""
 
 
+def _load_recent_runs(summaries_path: pathlib.Path, limit: int = 10) -> list[dict[str, Any]]:
+    if not summaries_path.exists():
+        return []
+    rows: collections.deque[dict[str, Any]] = collections.deque(maxlen=limit)
+    try:
+        with summaries_path.open("r", encoding="utf-8", errors="replace") as fh:
+            for raw in fh:
+                line = raw.strip()
+                if not line:
+                    continue
+                try:
+                    rows.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+    except OSError:
+        return []
+    return list(rows)
+
+
 def load_dashboard_state(memory_path: pathlib.Path, log_path: pathlib.Path) -> dict[str, Any]:
     data: dict[str, Any] = {}
     if memory_path.exists():
@@ -675,6 +700,7 @@ def load_dashboard_state(memory_path: pathlib.Path, log_path: pathlib.Path) -> d
         "mob_xp": data.get("mob_xp", {}),
         "mob_yield": data.get("mob_yield", {}),
         "deaths": data.get("deaths", [])[-5:],
+        "recent_runs": _load_recent_runs(log_path.parent / "summaries.jsonl", limit=10),
         "log_lines": log_lines,
     }
 

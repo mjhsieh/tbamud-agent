@@ -35,6 +35,23 @@ REPO_ROOT = AGENT_DIR.parent.resolve()
 
 DEFAULT_MAX_LOG_BYTES = 256 * 1024
 DEFAULT_LOG_BACKUPS = 5
+DEFAULT_MAX_JSONL_BYTES = 1024 * 1024
+DEFAULT_JSONL_BACKUPS = 3
+
+
+def rotate_file_if_needed(path: pathlib.Path, max_bytes: int, backups: int = 3) -> None:
+    """Rotate `path` to `.1`..`.backups` when its size reaches `max_bytes`."""
+    if max_bytes <= 0 or not path.exists() or path.stat().st_size < max_bytes:
+        return
+    if backups <= 0:
+        path.unlink()
+        return
+    for idx in range(backups - 1, 0, -1):
+        src = path.parent / f"{path.name}.{idx}"
+        dst = path.parent / f"{path.name}.{idx + 1}"
+        if src.exists():
+            src.replace(dst)
+    path.replace(path.parent / f"{path.name}.1")
 
 _MODULE_MTIMES: dict[str, float] = {}
 
@@ -133,6 +150,8 @@ class MudSession:
         max_log_bytes: int = DEFAULT_MAX_LOG_BYTES,
         log_backups: int = DEFAULT_LOG_BACKUPS,
         code_version: str | None = None,
+        max_jsonl_bytes: int = DEFAULT_MAX_JSONL_BYTES,
+        jsonl_backups: int = DEFAULT_JSONL_BACKUPS,
     ):
         self.runs_dir = runs_dir or (AGENT_DIR / "runs")
         self.live_log = self.runs_dir / "live.log"
@@ -140,6 +159,8 @@ class MudSession:
         self.override_queue = self.runs_dir / "override.queue"
         self.max_log_bytes = max_log_bytes
         self.log_backups = max(0, log_backups)
+        self.max_jsonl_bytes = max_jsonl_bytes
+        self.jsonl_backups = max(0, jsonl_backups)
         self.code_version = code_version if code_version is not None else _get_code_version()
         self.client: TelnetClient | None = None
         self.memory: MemoryStore | None = None
@@ -302,6 +323,7 @@ class MudSession:
 
     def log_gameplay_step(self, record: dict[str, Any]) -> None:
         self.runs_dir.mkdir(parents=True, exist_ok=True)
+        rotate_file_if_needed(self.gameplay_log, self.max_jsonl_bytes, self.jsonl_backups)
         with self.gameplay_log.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
 

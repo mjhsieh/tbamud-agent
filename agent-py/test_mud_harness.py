@@ -1698,6 +1698,32 @@ class TestMudMcp(unittest.TestCase):
             bad_ok, _ = validate_candidate_recipe({**spec, "name": "corpse_loot"}, {"corpse_loot"})
             self.assertFalse(bad_ok)
 
+    def test_jsonl_rotation_and_dashboard_recent_runs(self) -> None:
+        import json
+        from dashboard import load_dashboard_state
+        from mud_lib.session import rotate_file_if_needed
+
+        with tempfile.TemporaryDirectory() as tmp:
+            runs = pathlib.Path(tmp) / "runs"
+            runs.mkdir()
+            s = MudSession(runs_dir=runs, max_jsonl_bytes=50, jsonl_backups=2, code_version="t")
+            s.log_gameplay_step({"step": 1, "output": "x" * 60})
+            s.log_gameplay_step({"step": 2, "output": "y"})
+            self.assertTrue((runs / "gameplay.jsonl.1").exists())
+            self.assertTrue((runs / "gameplay.jsonl").exists())
+
+            summaries = runs / "summaries.jsonl"
+            summaries.write_text(json.dumps({"timestamp": "2026-12-23", "model": "apfel-cli", "xp_gain": 145, "xp_per_min": 90.0}) + "\n", encoding="utf-8")
+            rotate_file_if_needed(summaries, max_bytes=10, backups=2)
+            self.assertTrue((runs / "summaries.jsonl.1").exists())
+
+            mem = pathlib.Path(tmp) / "mem.json"
+            mem.write_text(json.dumps({"rooms": {}, "notes": []}), encoding="utf-8")
+            summaries.write_text(json.dumps({"timestamp": "2026-12-23T15:00", "model": "apfel-cli", "xp_gain": 145, "xp_per_min": 90.0}) + "\n", encoding="utf-8")
+            state = load_dashboard_state(mem, runs / "live.log")
+            self.assertEqual(len(state["recent_runs"]), 1)
+            self.assertEqual(state["recent_runs"][0]["xp_gain"], 145)
+
 
 if __name__ == "__main__":
     unittest.main()

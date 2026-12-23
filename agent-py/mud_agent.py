@@ -21,6 +21,7 @@ if str(HERE) not in sys.path:
 
 from mud_lib import MudSession, parse_score_stats, truncate  # noqa: E402
 from mud_lib.llm import ask_apfel_cli, ask_openai  # noqa: E402
+from mud_lib.session import DEFAULT_JSONL_BACKUPS, DEFAULT_MAX_JSONL_BYTES, rotate_file_if_needed  # noqa: E402
 
 DEFAULT_GOAL = "explore and battle safe monsters for XP, collect gold coins, solve thirst > hunger"
 
@@ -201,7 +202,9 @@ def main() -> None:
         if session.last_death is not None:
             summary["death"] = session.last_death
         runs_dir.mkdir(parents=True, exist_ok=True)
-        with (runs_dir / "summaries.jsonl").open("a", encoding="utf-8") as fh:
+        summaries_path = runs_dir / "summaries.jsonl"
+        rotate_file_if_needed(summaries_path, DEFAULT_MAX_JSONL_BYTES, DEFAULT_JSONL_BACKUPS)
+        with summaries_path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(summary) + "\n")
         print(f"[TELEMETRY] login_ok={login_ok} xp_gain={xp_gain} gold_gain={gold_gain} kills={kills} deaths={deaths} wall={wall_seconds}s", flush=True)
         session.close_quietly()

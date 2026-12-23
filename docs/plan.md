@@ -5,7 +5,7 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 ## Open
 
 ### Architecture & Tech Debt (from `opencode-deepseek-2026-12-23.md`)
-- [ ] **Outcome metrics & JSONL rotation**: Add episode-level outcome metrics (XP/min, deaths, gold rate) and log rotation for `runs/summaries.jsonl` / `runs/gameplay.jsonl`, surfaced in `dashboard.py`; date-stamp or auto-derive snapshot numbers in `docs/handoff.md`.
+_All items completed — see Done below._
 - [x] **Zone-travel / hunting hint when town is mapped**: When `Needs=none`, HP is healthy, and Midgaard has no unexplored exits (`HINT` is `None`), suggest `goto <recommended L7-10 zone>` (`The Edge Of The Forest`, `The Plains`, or `The Grand Sewer`) so `apfel` doesn't pace in town.
 
 ### Gameplay safety (from 2026-12-23 Agy pit-fiend death)
@@ -17,6 +17,8 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **Outcome metrics & JSONL rotation** (`opencode-deepseek-2026-12-23.md` #5/#6/#7): Added `rotate_file_if_needed()` for `gameplay.jsonl` and `summaries.jsonl`, surfaced `Recent Runs` (`XP/min`, `gold_gain`, `kills`, `deaths`) in `dashboard.py`, and refreshed/date-stamped `docs/handoff.md`.
 
 - [x] **Skill-layer isolation & LLM skill synthesis** (`opencode-deepseek-2026-12-23.md`): Defined `Skill`/`SkillRegistry`, extracted all 5 core skills, added declarative `agent-py/skills/*.json` recipes + hot-reload, tightened `apfel` `thought` budget, and added offline skill synthesis + schema/replay/unittest gating in `agent-py/propose_skills.py`.
 
