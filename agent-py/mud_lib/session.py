@@ -157,6 +157,7 @@ class MudSession:
         self.has_kick: bool = True
         self.gold: int = 0
         self.bank_gold: int = 0
+        self._bank_checked_empty: bool = False
         self.has_long_sword: bool = False
         self._upgrade_withdraw_active: bool = False
 
@@ -477,6 +478,7 @@ class MudSession:
             amt = int(dep_m.group(1))
             self.bank_gold += amt
             self.gold = max(0, self.gold - amt)
+            self._bank_checked_empty = False
             self.memory.data["bank_gold"] = self.bank_gold
         elif (wd_m := re.search(r"you withdraw (\d+) coins\.", low_out)):
             amt = int(wd_m.group(1))
@@ -487,7 +489,7 @@ class MudSession:
         elif "currently have no money deposited" in low_out:
             self.bank_gold = 0
             self.memory.data["bank_gold"] = 0
-        elif (bal_m := re.search(r"(?:balance is|have)\s+(\d+)\s+coins?\s+(?:deposited|in the bank)", low_out)):
+        elif (bal_m := re.search(r"(?:current balance is|balance is|have)\s+(\d+)\s+coins?", low_out)):
             self.bank_gold = int(bal_m.group(1))
             self.memory.data["bank_gold"] = self.bank_gold
         if "you now have a long sword" in low_out or (cmd_lower == "wield sword" and "you wield" in low_out):

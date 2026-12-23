@@ -1535,6 +1535,33 @@ class TestMudMcp(unittest.TestCase):
             ctx = SkillContext(lower="the weaponsmith stands here.", in_combat=False, stats={}, failed=[])
             self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Extra weapon at shop -> use 'sell warhammer'")
 
+    def test_recover_checks_atm_balance_and_withdraws_when_bank_gold_unknown(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "The Temple Of Midgaard\n[ Exits: d ]\nAn automatic teller machine has been installed in the wall here.\n60H 100M 90V >",
+                "Your current balance is 1362 coins.\n60H 100M 90V >",
+                "You withdraw 100 coins.\n60H 100M 90V >",
+                "The Bakery\n[ Exits: s ]\n60H 100M 90V >",
+                "You now have 2 danish.\n60H 100M 90V >",
+                "You eat the danish.\n60H 100M 90V >",
+            ])
+            s.hungry = True
+            s.food_status = "none"
+            s.gold = 0
+            s.bank_gold = 0
+            s.current_room = "Main Street [n,e,s,w]"
+            s.memory.ensure_room("Main Street [n,e,s,w]", ["n", "e", "s", "w"])
+            s.memory.ensure_room("The Temple Of Midgaard [d]", ["d"])
+            s.memory.ensure_room("The Bakery [s]", ["s"])
+            s.memory.record_move("Main Street [n,e,s,w]", "w", "The Temple Of Midgaard [d]")
+            s.memory.record_move("The Temple Of Midgaard [d]", "e", "Main Street [n,e,s,w]")
+            s.memory.record_move("Main Street [n,e,s,w]", "n", "The Bakery [s]")
+            out = s.recover()
+            self.assertIn("balance", s.client.sent)
+            self.assertIn("withdraw 100", s.client.sent)
+            self.assertIn("buy 2 danish", s.client.sent)
+            self.assertIn("eat danish", out)
+
 
 if __name__ == "__main__":
     unittest.main()

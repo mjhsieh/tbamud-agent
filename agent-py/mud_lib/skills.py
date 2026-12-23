@@ -280,13 +280,23 @@ class NeedsRecoverySkill(Skill):
                 if not need_bakery:
                     actions_taken.append(f"eat {food_kw}")
             if need_bakery:
-                if session.gold < 15 and session.bank_gold > 0 and session._has_mapped_room("temple of midgaard"):
+                bank_empty = bool(getattr(session, "_bank_checked_empty", False))
+                if (
+                    session.gold < 15
+                    and (session.bank_gold > 0 or not bank_empty)
+                    and session._has_mapped_room("temple of midgaard")
+                ):
                     atm_arrived, _ = session._goto_target("Temple Of Midgaard")
                     if atm_arrived:
-                        amt = min(session.bank_gold, 100 - session.gold)
-                        if amt > 0:
-                            session.act(f"withdraw {amt}")
-                            actions_taken.append(f"atm -> withdraw {amt}")
+                        if session.bank_gold <= 0:
+                            session.act("balance")
+                            if session.bank_gold <= 0:
+                                session._bank_checked_empty = True
+                        if session.bank_gold > 0:
+                            amt = min(session.bank_gold, 100 - session.gold)
+                            if amt > 0:
+                                session.act(f"withdraw {amt}")
+                                actions_taken.append(f"atm -> withdraw {amt}")
                 arrived, _ = session._goto_target("Bakery")
                 if arrived:
                     session.act("buy 2 danish")
