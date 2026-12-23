@@ -137,7 +137,7 @@ def main() -> None:
                 hint_cmd = session._extract_hint_command(hint_line)
                 if (
                     hint_cmd in ("flee", "wake", "stand", "recall")
-                    or (hint_cmd or "").lower().startswith(("consider ", "open "))
+                    or (hint_cmd or "").lower().startswith(("consider ", "open ", "goto "))
                     or (session.position == "sleeping" and hint_cmd in ("wait", "score"))
                 ):
                     command, thought = hint_cmd, f"(guardrail: {hint_line})"
