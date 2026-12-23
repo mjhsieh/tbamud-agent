@@ -1371,6 +1371,67 @@ class TestMudMcp(unittest.TestCase):
             s4.memory.record_snippet(s4.current_room, "read sign: Welcome.")
             self.assertIsNone(s4._prioritized_hint([], None, {}, []))
 
+    def test_ask_openai_falls_back_on_501(self) -> None:
+        import io
+        import json
+        import urllib.error
+        from email.message import Message
+        from unittest import mock
+        from mud_lib.llm import ask_openai
+
+        seen_formats: list[str | None] = []
+
+        class _FakeResp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def fake_urlopen(req, timeout=60):
+            payload = json.loads(req.data.decode("utf-8"))
+            fmt = payload.get("response_format", {}).get("type") if "response_format" in payload else None
+            seen_formats.append(fmt)
+            if fmt == "json_schema":
+                raise urllib.error.HTTPError(req.full_url, 501, "Not Implemented", Message(), None)
+            body = {"choices": [{"message": {"content": '{"thought": "go north", "command": "n", "note": ""}'}}]}
+            return _FakeResp(json.dumps(body).encode("utf-8"))
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            thought, cmd, note = ask_openai("http://127.0.0.1:11434/v1/chat/completions", "qwen3.5:9b", "prompt")
+
+        self.assertEqual(seen_formats, ["json_schema", "json_object"])
+        self.assertEqual((thought, cmd, note), ("go north", "n", ""))
+
+    def test_ask_openai_supports_ollama_api_chat(self) -> None:
+        import io
+        import json
+        from unittest import mock
+        from mud_lib.llm import ask_openai
+
+        captured: list[dict] = []
+
+        class _FakeResp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def fake_urlopen(req, timeout=120):
+            captured.append(json.loads(req.data.decode("utf-8")))
+            body = {"message": {"content": '{"thought": "go east", "command": "e", "note": ""}'}, "done_reason": "stop"}
+            return _FakeResp(json.dumps(body).encode("utf-8"))
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            thought, cmd, note = ask_openai("http://127.0.0.1:11434/api/chat", "qwen3.5:9b", "prompt")
+
+        self.assertEqual(len(captured), 1)
+        self.assertFalse(captured[0]["think"])
+        self.assertFalse(captured[0]["stream"])
+        self.assertIn("format", captured[0])
+        self.assertEqual((thought, cmd, note), ("go east", "e", ""))
+
 
 if __name__ == "__main__":
     unittest.main()

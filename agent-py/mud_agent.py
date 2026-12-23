@@ -37,6 +37,7 @@ def main() -> None:
     parser.add_argument("--api-url", default="http://127.0.0.1:11434/v1/chat/completions")
     parser.add_argument("--model", default="apple-foundationmodel")
     parser.add_argument("--api-key", default="", help="Optional Bearer API key")
+    parser.add_argument("--timeout", type=int, default=120, help="HTTP timeout in seconds for --api-url")
     parser.add_argument("--apfel-cli", action="store_true", help="Use local apfel CLI (--schema) instead of --api-url")
     parser.add_argument("--hint-only", action="store_true", help="Execute deterministic HINT directly when present, calling LLM only when HINT is None")
     parser.add_argument("--goal", default=DEFAULT_GOAL, help="High-level goal passed to the model")
@@ -123,7 +124,13 @@ def main() -> None:
                         if args.apfel_cli:
                             thought, command, note = ask_apfel_cli(prompt)
                         else:
-                            thought, command, note = ask_openai(args.api_url, args.model, prompt, args.api_key)
+                            thought, command, note = ask_openai(
+                                args.api_url,
+                                args.model,
+                                prompt,
+                                args.api_key,
+                                timeout=args.timeout,
+                            )
                     except (urllib.error.URLError, socket.timeout, TimeoutError, OSError, json.JSONDecodeError, KeyError, RuntimeError) as exc:
                         print(f"[AI ERROR turn {turn}] {exc}. Falling back to 'look'.", flush=True)
                         thought, command, note = "API fallback", "look", ""

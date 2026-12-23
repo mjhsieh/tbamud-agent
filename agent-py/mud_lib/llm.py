@@ -7,6 +7,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import urllib.error
 import urllib.request
 
 AGENT_DIR = pathlib.Path(__file__).resolve().parent.parent
@@ -154,40 +155,95 @@ def ask_openai(
     model: str,
     user_prompt: str,
     api_key: str = "",
-    max_tokens: int = 150,
-    timeout: int = 60,
+    max_tokens: int = 2048,
+    timeout: int = 120,
 ) -> tuple[str, str, str]:
-    """Query an OpenAI-compatible /chat/completions endpoint with APFEL_SYSTEM_PROMPT."""
+    """Query an OpenAI-compatible /chat/completions or Ollama /api/chat endpoint."""
     endpoint = api_url.rstrip("/")
-    if not endpoint.endswith("/chat/completions"):
+    is_ollama_chat = endpoint.endswith("/api/chat")
+    if not is_ollama_chat and not endpoint.endswith("/chat/completions"):
         endpoint = f"{endpoint}/chat/completions"
     schema = json.loads(APFEL_SCHEMA_PATH.read_text(encoding="utf-8"))
-    payload = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": APFEL_SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt},
-        ],
-        "temperature": 0.2,
-        "max_tokens": max_tokens,
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": {"name": "mud_action", "schema": schema, "strict": True},
-        },
-    }
+    messages = [
+        {"role": "system", "content": APFEL_SYSTEM_PROMPT},
+        {"role": "user", "content": user_prompt},
+    ]
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
-    req = urllib.request.Request(
-        endpoint,
-        data=json.dumps(payload).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        body = json.loads(resp.read().decode("utf-8"))
 
-    content = body["choices"][0]["message"]["content"].strip()
+    body: dict | None = None
+    last_http_err: urllib.error.HTTPError | None = None
+    if is_ollama_chat:
+        ollama_variants = [
+            {"stream": False, "think": False, "format": schema, "options": {"temperature": 0.2, "num_predict": max_tokens}},
+            {"stream": False, "format": schema, "options": {"temperature": 0.2, "num_predict": max_tokens}},
+            {"stream": False, "options": {"temperature": 0.2, "num_predict": max_tokens}},
+        ]
+        for extra in ollama_variants:
+            payload = {"model": model, "messages": messages, **extra}
+            req = urllib.request.Request(
+                endpoint,
+                data=json.dumps(payload).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+                break
+            except urllib.error.HTTPError as exc:
+                last_http_err = exc
+                if exc.code not in (400, 422, 501):
+                    raise
+    else:
+        base_payload = {
+            "model": model,
+            "messages": messages,
+            "temperature": 0.2,
+            "max_tokens": max_tokens,
+        }
+        response_formats: list[dict | None] = [
+            {
+                "type": "json_schema",
+                "json_schema": {"name": "mud_action", "schema": schema, "strict": True},
+            },
+            {"type": "json_object"},
+            None,
+        ]
+        for fmt in response_formats:
+            payload = dict(base_payload)
+            if fmt is not None:
+                payload["response_format"] = fmt
+            req = urllib.request.Request(
+                endpoint,
+                data=json.dumps(payload).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+                break
+            except urllib.error.HTTPError as exc:
+                last_http_err = exc
+                if exc.code not in (400, 422, 501):
+                    raise
+    if body is None:
+        assert last_http_err is not None
+        raise last_http_err
+
+    if "choices" in body:
+        choice = body["choices"][0]
+        msg = choice.get("message") or {}
+        finish = choice.get("finish_reason") or "?"
+    else:
+        msg = body.get("message") or {}
+        finish = body.get("done_reason") or "?"
+    raw_content = str(msg.get("content") or "").strip()
+    content = re.sub(r"<think>.*?</think>", "", raw_content, flags=re.DOTALL).strip()
+    if not content:
+        content = str(msg.get("reasoning") or msg.get("reasoning_content") or "").strip()
     match = re.search(r"\{.*\}", content, re.DOTALL)
     if match:
         try:
@@ -208,4 +264,5 @@ def ask_openai(
     fallback = content.splitlines()[0].strip() if content else "look"
     if not fallback or fallback.startswith("{") or len(fallback) > 40:
         fallback = "look"
-    return "(unparsed response)", fallback, ""
+    preview = content[:80].replace("\n", " ") if content else "<empty>"
+    return f"(unparsed response; finish={finish}; preview={preview!r})", fallback, ""
