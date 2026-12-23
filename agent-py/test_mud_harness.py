@@ -1513,6 +1513,28 @@ class TestMudMcp(unittest.TestCase):
             self.assertGreater(s._recover_hunger_cooldown, 0)
             self.assertIsNone(s._recovery_hint())
 
+    def test_atm_withdraws_pocket_money_when_low_gold(self) -> None:
+        from mud_lib.skills import BankingAndUpgradeSkill, SkillContext
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            s.gold = 0
+            s.bank_gold = 500
+            s.has_long_sword = True
+            ctx = SkillContext(lower="an automatic teller machine is here.", in_combat=False, stats={}, failed=[])
+            self.assertEqual(BankingAndUpgradeSkill().hint(s, ctx), "Low pocket gold (0g) -> use 'withdraw 100'")
+
+    def test_sell_extra_weapon_at_shop_without_bag_full(self) -> None:
+        from mud_lib.skills import InventoryCleanupSkill, SkillContext
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            s.bag_full = False
+            s.has_long_sword = True
+            s.bag_items = ["a glowing lantern", "a warhammer"]
+            ctx = SkillContext(lower="the weaponsmith stands here.", in_combat=False, stats={}, failed=[])
+            self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Extra weapon at shop -> use 'sell warhammer'")
+
 
 if __name__ == "__main__":
     unittest.main()

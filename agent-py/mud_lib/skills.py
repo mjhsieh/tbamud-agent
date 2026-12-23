@@ -10,6 +10,7 @@ from mud_lib.parser import DIR_ALIASES, REVERSE_DIR, is_in_combat
 
 PROTECTED_ITEMS = ("teleporter", "canteen", "danish", "potato", "torch", "lantern")
 _SHOP_VENDORS = ("weaponsmith", "armorer", "shopkeeper")
+_SELLABLE_WEAPON_KEYWORDS = ("warhammer", "hammer", "sword", "dagger", "mace", "club", "axe", "spear", "staff", "bow")
 _EDIBLE_KEYWORDS = (
     "danish",
     "potato",
@@ -149,12 +150,16 @@ class BankingAndUpgradeSkill(Skill):
         reserve_gold: int = 30,
         deposit_threshold: int = 200,
         keep_on_hand: int = 100,
+        pocket_min: int = 30,
+        pocket_target: int = 100,
     ) -> None:
         self.upgrade_item = upgrade_item
         self.upgrade_price = upgrade_price
         self.reserve_gold = reserve_gold
         self.deposit_threshold = deposit_threshold
         self.keep_on_hand = keep_on_hand
+        self.pocket_min = pocket_min
+        self.pocket_target = pocket_target
 
     def hint(self, session: Any, ctx: SkillContext) -> str | None:
         if ctx.in_combat:
@@ -169,6 +174,9 @@ class BankingAndUpgradeSkill(Skill):
             if not has_upgrade and bank_gold > 0 and gold < target_total and (gold + bank_gold) >= target_total and not withdraw_active:
                 need_amt = target_total - gold
                 return f"Upgrade ready ({gold + bank_gold}g) -> use 'withdraw {need_amt}'"
+            if gold < self.pocket_min and bank_gold > 0:
+                need_amt = min(bank_gold, self.pocket_target - gold)
+                return f"Low pocket gold ({gold}g) -> use 'withdraw {need_amt}'"
             if gold >= self.deposit_threshold and not withdraw_active:
                 return f"Bank excess gold -> use 'deposit {gold - self.keep_on_hand}'"
 
@@ -180,16 +188,35 @@ class BankingAndUpgradeSkill(Skill):
 
 
 class InventoryCleanupSkill(Skill):
-    """Inspect and sell/junk non-protected items when bag_full is set."""
+    """Sell extra weapons at shops and clear non-protected items when bag_full is set."""
 
     name = "inventory_cleanup"
     priority = 50
 
     def hint(self, session: Any, ctx: SkillContext) -> str | None:
-        if ctx.in_combat or not getattr(session, "bag_full", False):
+        if ctx.in_combat:
             return None
         at_shop = any(v in ctx.lower for v in _SHOP_VENDORS)
         bag_items = getattr(session, "bag_items", [])
+        bag_full = bool(getattr(session, "bag_full", False))
+        if not bag_full:
+            if not at_shop:
+                return None
+            for item_name in bag_items:
+                low_item = item_name.lower()
+                if is_protected_item(item_name):
+                    continue
+                if "long sword" in low_item and not getattr(session, "has_long_sword", False):
+                    continue
+                if not any(wk in low_item for wk in _SELLABLE_WEAPON_KEYWORDS):
+                    continue
+                words = re.findall(r"[a-z]+", low_item)
+                if not words:
+                    continue
+                kw = words[-1]
+                if f"sell {kw}" not in ctx.failed:
+                    return f"Extra weapon at shop -> use 'sell {kw}'"
+            return None
         if not bag_items and session.last_command.lower() != "inventory":
             return "Bag full at shop -> use 'inventory'" if at_shop else "Bag full -> use 'inventory'"
         for item_name in bag_items:
@@ -253,6 +280,13 @@ class NeedsRecoverySkill(Skill):
                 if not need_bakery:
                     actions_taken.append(f"eat {food_kw}")
             if need_bakery:
+                if session.gold < 15 and session.bank_gold > 0 and session._has_mapped_room("temple of midgaard"):
+                    atm_arrived, _ = session._goto_target("Temple Of Midgaard")
+                    if atm_arrived:
+                        amt = min(session.bank_gold, 100 - session.gold)
+                        if amt > 0:
+                            session.act(f"withdraw {amt}")
+                            actions_taken.append(f"atm -> withdraw {amt}")
                 arrived, _ = session._goto_target("Bakery")
                 if arrived:
                     session.act("buy 2 danish")
