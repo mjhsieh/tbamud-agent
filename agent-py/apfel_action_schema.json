@@ -3,7 +3,7 @@
   "properties": {
     "thought": {
       "type": "string",
-      "description": "Short reasoning based on STATE, GOAL, and hints BEFORE picking command"
+      "description": "Brief reasoning (1 short sentence, <=15 words) BEFORE picking command"
     },
     "command": {
       "type": "string",

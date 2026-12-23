@@ -26,6 +26,7 @@ Rules:
 1. If HINT is present, follow HINT directly.
 2. Never repeat commands in AVOID or retry LAST_ERROR blindly; ignore targets in SKIP_MOBS.
 3. Only move in EXITS and only reference items/NPCs present in SERVER. If Needs=none, never eat, drink, or recover; if Needs=hungry (not thirsty), never search for water/fountain.
+4. Keep thought to 1 short sentence (<=15 words).
 Leave note empty "" unless you learn a concrete room/item fact.
 
 Examples:

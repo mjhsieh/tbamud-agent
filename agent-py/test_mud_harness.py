@@ -1462,7 +1462,16 @@ class TestMudMcp(unittest.TestCase):
 
         self.assertEqual(
             [sk.name for sk in DEFAULT_SKILLS.skills],
-            ["light_management", "corpse_and_practice", "banking_and_upgrade", "inventory_cleanup", "needs_recovery"],
+            [
+                "light_management",
+                "teleporter_pickup",
+                "corpse_loot",
+                "corpse_sac",
+                "guildmaster_practice",
+                "banking_and_upgrade",
+                "inventory_cleanup",
+                "needs_recovery",
+            ],
         )
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp, [])
@@ -1561,6 +1570,41 @@ class TestMudMcp(unittest.TestCase):
             self.assertIn("withdraw 100", s.client.sent)
             self.assertIn("buy 2 danish", s.client.sent)
             self.assertIn("eat danish", out)
+
+    def test_load_skills_from_dir_declarative_json(self) -> None:
+        import json
+        from mud_lib.skills import SkillContext, load_skills_from_dir
+
+        with tempfile.TemporaryDirectory() as tmp:
+            skills_dir = pathlib.Path(tmp) / "skills"
+            skills_dir.mkdir()
+            (skills_dir / "custom.json").write_text(json.dumps({
+                "kind": "recipe",
+                "name": "ferry_ticket",
+                "priority": 15,
+                "in_combat": False,
+                "room_contains": "harbor",
+                "text_contains": ["ferryman"],
+                "hint": "Board ferry -> use 'buy ticket'",
+            }))
+            (skills_dir / "banking.json").write_text(json.dumps({
+                "kind": "banking_config",
+                "pocket_min": 50,
+                "pocket_target": 150,
+            }))
+            reg = load_skills_from_dir(skills_dir)
+            s = self._make_session(tmp, [])
+            s.current_room = "The Harbor [n]"
+            ctx = SkillContext(lower="the ferryman waits here.", in_combat=False, stats={}, failed=[])
+            self.assertEqual(reg.first_hint(s, ctx), "Board ferry -> use 'buy ticket'")
+            # Respects failed list
+            ctx_failed = SkillContext(lower="the ferryman waits here.", in_combat=False, stats={}, failed=["buy ticket"])
+            self.assertIsNone(reg.first_hint(s, ctx_failed))
+            # Uses banking_config overrides
+            s.gold = 40
+            s.bank_gold = 300
+            ctx_atm = SkillContext(lower="an automatic teller machine is here.", in_combat=False, stats={}, failed=[])
+            self.assertEqual(reg.first_hint(s, ctx_atm), "Low pocket gold (40g) -> use 'withdraw 110'")
 
 
 if __name__ == "__main__":

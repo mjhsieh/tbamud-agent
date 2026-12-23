@@ -1,0 +1,34 @@
+{
+  "kind": "recipes",
+  "recipes": [
+    {
+      "name": "teleporter_pickup",
+      "priority": 18,
+      "in_combat": false,
+      "text_contains": ["labeled \"teleporter\""],
+      "hint": "Useful item -> use 'get teleporter'"
+    },
+    {
+      "name": "corpse_loot",
+      "priority": 20,
+      "in_combat": false,
+      "text_contains": ["r.i.p."],
+      "hint": "Loot corpse -> use 'get all corpse'"
+    },
+    {
+      "name": "corpse_sac",
+      "priority": 21,
+      "in_combat": false,
+      "text_contains": ["the corpse of", "seems to be empty"],
+      "hint": "Clean up empty corpse -> use 'sac corpse'"
+    },
+    {
+      "name": "guildmaster_practice",
+      "priority": 22,
+      "in_combat": false,
+      "text_contains": ["guildmaster"],
+      "requires_attr": "practice_pending",
+      "hint": "Leveled up! -> use 'practice'"
+    }
+  ]
+}

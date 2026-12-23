@@ -1,0 +1,10 @@
+{
+  "kind": "banking_config",
+  "upgrade_item": "long sword",
+  "upgrade_price": 791,
+  "reserve_gold": 30,
+  "deposit_threshold": 200,
+  "keep_on_hand": 100,
+  "pocket_min": 30,
+  "pocket_target": 100
+}

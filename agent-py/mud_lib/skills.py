@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
+import pathlib
 import re
 from typing import Any
 
 from mud_lib.parser import DIR_ALIASES, REVERSE_DIR, is_in_combat
+
+AGENT_DIR = pathlib.Path(__file__).resolve().parent.parent
+SKILLS_DIR = AGENT_DIR / "skills"
 
 PROTECTED_ITEMS = ("teleporter", "canteen", "danish", "potato", "torch", "lantern")
 _SHOP_VENDORS = ("weaponsmith", "armorer", "shopkeeper")
@@ -60,6 +65,41 @@ class Skill:
 
     def hint(self, session: Any, ctx: SkillContext) -> str | None:
         return None
+
+
+class RecipeSkill(Skill):
+    """Declarative JSON-backed skill matching room/text/session predicates."""
+
+    def __init__(self, spec: dict[str, Any]) -> None:
+        self.name = str(spec["name"])
+        self.priority = int(spec.get("priority", 100))
+        self.enabled = bool(spec.get("enabled", True))
+        self.in_combat: bool | None = spec.get("in_combat")
+        self.room_contains = str(spec.get("room_contains", "")).lower()
+        self.text_contains = [str(s).lower() for s in spec.get("text_contains", [])]
+        self.text_excludes = [str(s).lower() for s in spec.get("text_excludes", [])]
+        self.requires_attr: str | None = spec.get("requires_attr")
+        self.not_failed = bool(spec.get("not_failed", True))
+        self.hint_text = str(spec["hint"])
+        m = re.search(r"use '([^']+)'", self.hint_text, re.IGNORECASE)
+        self.command = str(spec.get("command") or (m.group(1) if m else "")).strip()
+
+    def hint(self, session: Any, ctx: SkillContext) -> str | None:
+        if not self.enabled:
+            return None
+        if self.in_combat is not None and ctx.in_combat != self.in_combat:
+            return None
+        if self.requires_attr and not bool(getattr(session, self.requires_attr, False)):
+            return None
+        if self.room_contains and self.room_contains not in (getattr(session, "current_room", "") or "").lower():
+            return None
+        if self.text_contains and not all(tok in ctx.lower for tok in self.text_contains):
+            return None
+        if any(tok in ctx.lower for tok in self.text_excludes):
+            return None
+        if self.not_failed and self.command and self.command in ctx.failed:
+            return None
+        return self.hint_text
 
 
 class LightManagementSkill(Skill):
@@ -358,10 +398,37 @@ class SkillRegistry:
         return None
 
 
-DEFAULT_SKILLS = SkillRegistry([
-    LightManagementSkill(),
-    CorpseAndPracticeSkill(),
-    BankingAndUpgradeSkill(),
-    InventoryCleanupSkill(),
-    NeedsRecoverySkill(),
-])
+def load_skills_from_dir(skills_dir: pathlib.Path = SKILLS_DIR) -> SkillRegistry:
+    """Load declarative JSON recipes + banking config from skills_dir alongside core skills."""
+    banking_cfg: dict[str, Any] = {}
+    recipes: list[Skill] = []
+    if skills_dir.is_dir():
+        for path in sorted(skills_dir.glob("*.json")):
+            data = json.loads(path.read_text(encoding="utf-8"))
+            kind = data.get("kind")
+            if kind == "banking_config":
+                banking_cfg = {
+                    k: v
+                    for k, v in data.items()
+                    if k in {
+                        "upgrade_item", "upgrade_price", "reserve_gold",
+                        "deposit_threshold", "keep_on_hand", "pocket_min", "pocket_target",
+                    }
+                }
+            elif kind == "recipes":
+                for spec in data.get("recipes", []):
+                    recipes.append(RecipeSkill(spec))
+            elif kind == "recipe":
+                recipes.append(RecipeSkill(data))
+    if not recipes:
+        recipes.append(CorpseAndPracticeSkill())
+    return SkillRegistry([
+        LightManagementSkill(),
+        *recipes,
+        BankingAndUpgradeSkill(**banking_cfg),
+        InventoryCleanupSkill(),
+        NeedsRecoverySkill(),
+    ])
+
+
+DEFAULT_SKILLS = load_skills_from_dir()

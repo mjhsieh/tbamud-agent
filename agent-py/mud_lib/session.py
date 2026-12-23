@@ -60,6 +60,24 @@ def _reload_if_changed() -> list[str]:
             reloaded.append(mod.__name__)
             if mod in (_llm_mod, _skills_mod):
                 dep_reloaded = True
+    if _skills_mod.SKILLS_DIR.is_dir():
+        skills_changed = False
+        for json_path in sorted(_skills_mod.SKILLS_DIR.glob("*.json")):
+            key = str(json_path)
+            try:
+                mtime = os.path.getmtime(json_path)
+            except OSError:
+                continue
+            prev = _MODULE_MTIMES.get(key)
+            if prev is None:
+                _MODULE_MTIMES[key] = mtime
+            elif mtime != prev:
+                _MODULE_MTIMES[key] = mtime
+                skills_changed = True
+        if skills_changed:
+            _skills_mod.DEFAULT_SKILLS = _skills_mod.load_skills_from_dir()
+            importlib.reload(_policy_mod)
+            reloaded.append("skills/*.json")
     return reloaded
 
 
