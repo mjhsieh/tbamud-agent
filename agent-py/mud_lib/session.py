@@ -133,6 +133,7 @@ FAILURE_MARKERS = (
     "Consider killing who?",
     "You don't seem to have",
     "It seems to be locked",
+    "It is locked",
     "The grate seems to be closed",
     "You need a boat to go there",
     "Entrance is Prohibited",
@@ -496,6 +497,8 @@ class MudSession:
             self.memory.record_failure(dark_room, dark_dir)
             self._dark_entry = None
         self._sync_room_from_text(out, move_dir=move_dir)
+        if re.search(r"the (?:gate|door) (?:is opened|opens) from the other side", low_out):
+            self.memory.clear_failed_moves(self.current_room)
 
         if any(err in out for err in FAILURE_MARKERS) or (
             cmd_lower.startswith("buy ") and any(m in low_out for m in ("no money", "cannot afford", "don't have enough"))
@@ -672,16 +675,22 @@ class MudSession:
             self.act(step_dir)
             self.auto_open_door_if_closed(step_dir)
             if re.search(r"the ([a-z-]+) seems to be closed\.", self.last_output, re.IGNORECASE):
+                self._mark_blocked_step(step_dir)
                 return False, self._format_turn_result(f"Stopped goto {target!r} at closed door {step_dir!r}.\n\n{self.last_output}")
             if is_in_combat(self.last_output):
                 return False, self._format_turn_result(f"Stopped goto {target!r} due to combat!\n\n{self.last_output}")
             if any(err in self.last_output for err in FAILURE_MARKERS):
-                room_entry = self.memory.data["rooms"].get(self.current_room or "", {})
-                room_entry.get("neighbors", {}).pop(step_dir, None)
-                self.memory.save()
+                self._mark_blocked_step(step_dir)
                 return False, self._format_turn_result(f"Stopped goto {target!r} at blocked step {step_dir!r}.\n\n{self.last_output}")
         arrived = target.lower() in (self.current_room or "").lower()
         return arrived, self._format_turn_result(f"Arrived at {self.current_room} via {','.join(dirs)}.\n\n{self.last_output}")
+
+    def _mark_blocked_step(self, step_dir: str) -> None:
+        assert self.memory is not None
+        room_entry = self.memory.data["rooms"].get(self.current_room or "", {})
+        room_entry.get("neighbors", {}).pop(step_dir, None)
+        self.memory.record_failure(self.current_room, step_dir)
+        self.memory.save()
 
     def goto(self, target: str) -> str:
         """Navigate along shortest mapped BFS path in MemoryStore to a room matching target."""

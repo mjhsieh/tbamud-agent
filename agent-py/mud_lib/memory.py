@@ -9,6 +9,8 @@ import pathlib
 import shutil
 import time
 
+from mud_lib.parser import DIR_ALIASES
+
 
 DEFAULT_ZONE_CARDS: dict[str, dict] = {
     "midgaard": {
@@ -159,12 +161,28 @@ class MemoryStore:
                 if ex not in entry["exits"]:
                     entry["exits"].append(ex)
 
+    @staticmethod
+    def _failed_directions(info: dict) -> set[str]:
+        dirs: set[str] = set()
+        for item in info.get("failed", []):
+            cmd = str(item).strip().lower()
+            if cmd in DIR_ALIASES:
+                dirs.add(DIR_ALIASES[cmd])
+        return dirs
+
     def record_move(self, from_room: str | None, direction: str, to_room: str):
         if not from_room or from_room == to_room:
             return
         self.ensure_room(from_room)
         self.ensure_room(to_room)
-        self.data["rooms"][from_room]["neighbors"][direction] = to_room
+        entry = self.data["rooms"][from_room]
+        entry["neighbors"][direction] = to_room
+        canon = DIR_ALIASES.get(direction.strip().lower())
+        failed = entry.get("failed", [])
+        entry["failed"] = [
+            item for item in failed
+            if DIR_ALIASES.get(str(item).strip().lower()) != canon
+        ]
 
     def record_failure(self, room: str | None, command: str):
         if not room:
@@ -175,6 +193,16 @@ class MemoryStore:
             failed.append(command)
             if len(failed) > 8:
                 del failed[0]
+
+    def clear_failed_moves(self, room: str | None):
+        """Forget failed movement directions in `room` (e.g. a gate opened again)."""
+        if not room or room not in self.data["rooms"]:
+            return
+        entry = self.data["rooms"][room]
+        entry["failed"] = [
+            item for item in entry.get("failed", [])
+            if str(item).strip().lower() not in DIR_ALIASES
+        ]
 
     def add_note(self, note: str):
         clean = " ".join(note.strip().split())
@@ -308,9 +336,10 @@ class MemoryStore:
         if not room or room not in self.data["rooms"]:
             return []
         info = self.data["rooms"][room]
+        failed_dirs = self._failed_directions(info)
         return [
             e for e in info["exits"]
-            if e not in info["neighbors"] and e not in info["failed"]
+            if e not in info["neighbors"] and e not in failed_dirs
         ]
 
     def next_step_to_unexplored(self, start_room: str) -> tuple[str, str] | None:
@@ -327,7 +356,7 @@ class MemoryStore:
                 continue
             if room != start_room and self.unexplored_exits(room):
                 return first_dir or "", room
-            failed_dirs = set(info.get("failed", []))
+            failed_dirs = self._failed_directions(info)
             for d, dst in sorted(info["neighbors"].items()):
                 if d in failed_dirs:
                     continue
@@ -363,8 +392,9 @@ class MemoryStore:
                 info = rooms.get(room)
                 if not info:
                     continue
+                failed_dirs = self._failed_directions(info)
                 for d, dst in sorted(info["neighbors"].items()):
-                    if dst in visited or dst not in rooms:
+                    if d in failed_dirs or dst in visited or dst not in rooms:
                         continue
                     next_path = path + [d]
                     if _match(dst):

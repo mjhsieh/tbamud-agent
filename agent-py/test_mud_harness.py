@@ -411,6 +411,78 @@ class TestMudMcp(unittest.TestCase):
             self.assertIn("Stopped goto", out)
             self.assertIn("e", s.memory.data["rooms"][s.current_room]["failed"])
 
+    def test_find_path_skips_failed_edges_and_record_move_clears_them(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp)
+            outside = "Outside The West Gate Of Midgaard [e,w]"
+            inside = "Inside The West Gate Of Midgaard [e,s,w]"
+            s.memory.ensure_room(outside, ["e", "w"])
+            s.memory.ensure_room(inside, ["e", "w"])
+            s.memory.ensure_room("The Bakery [s]", ["s"])
+            s.memory.record_move(outside, "e", inside)
+            s.memory.record_move(inside, "w", "The Bakery [s]")
+            self.assertEqual(s.memory.find_path(outside, "The Bakery"), ("The Bakery [s]", ["e", "w"]))
+
+            # Failed direction (including alias) blocks BFS and reachability
+            s.memory.record_failure(outside, "east")
+            self.assertIsNone(s.memory.find_path(outside, "The Bakery"))
+            s.current_room = outside
+            self.assertFalse(s._can_reach_room("bakery"))
+
+            # Successful move clears the failed direction again
+            s.memory.record_move(outside, "e", inside)
+            self.assertEqual(s.memory.find_path(outside, "The Bakery"), ("The Bakery [s]", ["e", "w"]))
+
+            # Gate opening from the other side clears failed moves, keeping non-move failures
+            s.memory.record_failure(outside, "e")
+            s.memory.record_failure(outside, "eat pie")
+            s.client = FakeClient(["The gate is opened from the other side.\n90H 100M 10V >"])
+            s.act("wait")
+            failed = s.memory.data["rooms"][outside]["failed"]
+            self.assertNotIn("e", failed)
+            self.assertIn("eat pie", failed)
+
+    def test_goto_locked_gate_records_blocked_edge(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "The gate seems to be closed.\n90H 100M 10V >",
+                "It is locked, and you do not have the key!\n90H 100M 10V >",
+            ])
+            outside = "Outside The West Gate Of Midgaard [e,w]"
+            inside = "Inside The West Gate Of Midgaard [e,s,w]"
+            s.current_room = outside
+            s.memory.ensure_room(outside, ["e", "w"])
+            s.memory.ensure_room(inside, ["e", "w"])
+            s.memory.record_move(outside, "e", inside)
+            out = s.goto("Inside The West Gate")
+            self.assertIn("Stopped goto", out)
+            self.assertEqual(s.client.sent, ["e", "open gate e"])
+            entry = s.memory.data["rooms"][outside]
+            self.assertIn("e", entry["failed"])
+            self.assertNotIn("e", entry["neighbors"])
+            # Subsequent goto does not plan through the blocked edge
+            s.client.sent.clear()
+            out2 = s.goto("Inside The West Gate")
+            self.assertIn("No mapped path found", out2)
+            self.assertEqual(s.client.sent, [])
+
+    def test_goto_closed_gate_records_blocked_edge_without_retrying_open(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, ["The gate seems to be closed.\n90H 100M 10V >"])
+            outside = "Outside The West Gate Of Midgaard [e,w]"
+            inside = "Inside The West Gate Of Midgaard [e,s,w]"
+            s.current_room = outside
+            s.memory.ensure_room(outside, ["e", "w"])
+            s.memory.ensure_room(inside, ["e", "w"])
+            s.memory.record_move(outside, "e", inside)
+            s.memory.record_failure(outside, "open gate e")
+            out = s.goto("Inside The West Gate")
+            self.assertIn("closed door", out)
+            self.assertEqual(s.client.sent, ["e"])
+            entry = s.memory.data["rooms"][outside]
+            self.assertIn("e", entry["failed"])
+            self.assertNotIn("e", entry["neighbors"])
+
     def test_light_out_does_not_clear_on_unrelated_hold(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp, ["You hold a sword."])
