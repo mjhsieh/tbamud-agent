@@ -191,6 +191,7 @@ class MudSession:
         self._recover_thirst_cooldown: int = 0
         self._recover_hunger_failed: bool = False
         self._recover_hunger_cooldown: int = 0
+        self._in_macro: bool = False
         self.food_status: str = "unknown"
         self.water_status: str = "unknown"
         self.bag_full: bool = False
@@ -454,10 +455,11 @@ class MudSession:
         self.log_live(f"[SERVER]\n{out}")
         self.last_output = out
         self.last_raw_output = getattr(self.client, "last_raw", out)
-        if self._recover_thirst_cooldown > 0:
-            self._recover_thirst_cooldown -= 1
-        if self._recover_hunger_cooldown > 0:
-            self._recover_hunger_cooldown -= 1
+        if not self._in_macro:
+            if self._recover_thirst_cooldown > 0:
+                self._recover_thirst_cooldown -= 1
+            if self._recover_hunger_cooldown > 0:
+                self._recover_hunger_cooldown -= 1
         self._sync_needs_from_text(out)
         self._sync_position_from_text(out)
         self._sync_light_from_text(out)
@@ -670,19 +672,33 @@ class MudSession:
             return True, self._format_turn_result(f"Already at {matched_room}.")
 
         self.log_live(f"=== GOTO {target!r} -> {matched_room} ({','.join(dirs)}) ===")
-        for step_dir in dirs:
-            self.act(step_dir)
-            self.auto_open_door_if_closed(step_dir)
-            if re.search(r"the ([a-z-]+) seems to be closed\.", self.last_output, re.IGNORECASE):
-                self._mark_blocked_step(step_dir)
-                return False, self._format_turn_result(f"Stopped goto {target!r} at closed door {step_dir!r}.\n\n{self.last_output}")
-            if is_in_combat(self.last_output):
-                return False, self._format_turn_result(f"Stopped goto {target!r} due to combat!\n\n{self.last_output}")
-            if any(err in self.last_output for err in FAILURE_MARKERS):
-                self._mark_blocked_step(step_dir)
-                return False, self._format_turn_result(f"Stopped goto {target!r} at blocked step {step_dir!r}.\n\n{self.last_output}")
-        arrived = target.lower() in (self.current_room or "").lower()
-        return arrived, self._format_turn_result(f"Arrived at {self.current_room} via {','.join(dirs)}.\n\n{self.last_output}")
+        prev_macro = self._in_macro
+        self._in_macro = True
+        try:
+            for step_dir in dirs:
+                cur_mv = parse_score_stats(self.last_output).get("mv")
+                if (cur_mv is not None and cur_mv <= 5) or "you are too exhausted" in self.last_output.lower():
+                    return False, self._format_turn_result(
+                        f"Stopped goto {target!r}: low movement ({cur_mv if cur_mv is not None else '?'}V).\n\n{self.last_output}"
+                    )
+                self.act(step_dir)
+                if "you are too exhausted" in self.last_output.lower():
+                    return False, self._format_turn_result(
+                        f"Stopped goto {target!r}: exhausted at {step_dir!r}.\n\n{self.last_output}"
+                    )
+                self.auto_open_door_if_closed(step_dir)
+                if re.search(r"the ([a-z-]+) seems to be closed\.", self.last_output, re.IGNORECASE):
+                    self._mark_blocked_step(step_dir)
+                    return False, self._format_turn_result(f"Stopped goto {target!r} at closed door {step_dir!r}.\n\n{self.last_output}")
+                if is_in_combat(self.last_output):
+                    return False, self._format_turn_result(f"Stopped goto {target!r} due to combat!\n\n{self.last_output}")
+                if any(err in self.last_output for err in FAILURE_MARKERS):
+                    self._mark_blocked_step(step_dir)
+                    return False, self._format_turn_result(f"Stopped goto {target!r} at blocked step {step_dir!r}.\n\n{self.last_output}")
+            arrived = target.lower() in (self.current_room or "").lower()
+            return arrived, self._format_turn_result(f"Arrived at {self.current_room} via {','.join(dirs)}.\n\n{self.last_output}")
+        finally:
+            self._in_macro = prev_macro
 
     def _mark_blocked_step(self, step_dir: str) -> None:
         assert self.memory is not None
@@ -700,7 +716,12 @@ class MudSession:
         """Solve thirst > hunger, then rest/sleep if HP or stamina is low."""
         if self.client is None or self.memory is None:
             raise RuntimeError("Not connected. Call mud_connect first.")
-        actions_taken = _skills_mod.NeedsRecoverySkill().execute(self)
+        prev_macro = self._in_macro
+        self._in_macro = True
+        try:
+            actions_taken = _skills_mod.NeedsRecoverySkill().execute(self)
+        finally:
+            self._in_macro = prev_macro
         if not actions_taken:
             if self.thirsty or self.hungry:
                 return self._format_turn_result("Recovery skipped: target location unmapped or unreachable.")
@@ -718,22 +739,46 @@ class MudSession:
             return False
         return self.memory.find_path(self.current_room or "", fragment) is not None
 
-    def _recovery_blocked(self) -> bool:
-        if self.thirsty and self._recover_thirst_failed:
-            if not self._has_mapped_room("temple square") or self._recover_thirst_cooldown > 0 or not self._can_reach_room("temple square"):
-                return True
-        if self.hungry and self._recover_hunger_failed and self.food_status == "none":
-            if not self._has_mapped_room("bakery") or self._recover_hunger_cooldown > 0 or not self._can_reach_room("bakery"):
+    def _thirst_blocked(self) -> bool:
+        if not self.thirsty:
+            return False
+        if self._recover_thirst_failed and self._recover_thirst_cooldown > 0:
+            return True
+        if self.water_status == "none" and not ("Temple Square" in (self.current_room or "")):
+            if not self._has_mapped_room("temple square") or not self._can_reach_room("temple square"):
                 return True
         return False
 
+    def _hunger_blocked(self) -> bool:
+        if not self.hungry or self.food_status != "none":
+            return False
+        if self._recover_hunger_failed and self._recover_hunger_cooldown > 0:
+            return True
+        if not ("The Bakery" in (self.current_room or "")):
+            if not self._has_mapped_room("bakery") or not self._can_reach_room("bakery"):
+                return True
+        return False
+
+    def _recovery_blocked(self) -> bool:
+        if self.thirsty:
+            return self._thirst_blocked()
+        if self.hungry:
+            return self._hunger_blocked()
+        return False
+
     def _recovery_hint(self) -> str | None:
-        if self._recovery_blocked():
-            return None
         room = self.current_room or ""
         if self.thirsty:
-            return "Solve thirst -> use 'drink fountain'" if "Temple Square" in room else "Solve thirst -> use 'recover'"
+            if self._thirst_blocked():
+                return None
+            if "Temple Square" in room:
+                return "Solve thirst -> use 'drink fountain'"
+            if self._can_reach_room("temple square"):
+                return "Solve thirst -> use 'recover'"
+            return None
         if self.hungry:
+            if self._hunger_blocked():
+                return None
             if "The Bakery" in room:
                 return "Solve hunger -> use 'buy 2 danish'"
             if self._can_reach_room("bakery"):
@@ -781,7 +826,7 @@ class MudSession:
             self.act(move_dir)
         else:
             self.memory.record_failure(self.current_room, open_cmd)
-            self.memory.record_failure(self.current_room, move_dir)
+            self._mark_blocked_step(move_dir)
 
     @staticmethod
     def _extract_hint_command(hint: str | None) -> str | None:

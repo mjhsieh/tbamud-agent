@@ -317,12 +317,21 @@ class NeedsRecoverySkill(Skill):
 
     def execute(self, session: Any) -> list[str]:
         actions_taken: list[str] = []
+        if not is_in_combat(session.last_output) and session._needs_rest():
+            if session.position != "sleeping":
+                session.act("sleep")
+                actions_taken.append("sleep")
+            else:
+                session.act("wait", debounce=4.0)
+                actions_taken.append("wait")
+            return actions_taken
+
         if session.thirsty:
             if session.water_status != "none":
                 session.act("drink canteen")
                 if not session.thirsty:
                     actions_taken.append("drink canteen")
-            if session.thirsty:
+            if session.thirsty and not session._thirst_blocked():
                 arrived, _ = session._goto_target("Temple Square")
                 if arrived:
                     session.act("drink fountain")
@@ -344,7 +353,7 @@ class NeedsRecoverySkill(Skill):
                 need_bakery = "you don't seem to have" in lower_out or "you do not see" in lower_out
                 if not need_bakery:
                     actions_taken.append(f"eat {food_kw}")
-            if need_bakery:
+            if need_bakery and not session._hunger_blocked():
                 bank_empty = bool(getattr(session, "_bank_checked_empty", False))
                 if (
                     session.gold < 15
@@ -382,13 +391,6 @@ class NeedsRecoverySkill(Skill):
 
         if (light_action := LightManagementSkill().restock_light(session)) is not None:
             actions_taken.append(light_action)
-        if not is_in_combat(session.last_output) and session._needs_rest():
-            if session.position != "sleeping":
-                session.act("sleep")
-                actions_taken.append("sleep")
-            else:
-                session.act("wait", debounce=4.0)
-                actions_taken.append("wait")
         return actions_taken
 
 

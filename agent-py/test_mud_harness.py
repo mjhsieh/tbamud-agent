@@ -2047,6 +2047,76 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(len(state["recent_runs"]), 1)
             self.assertEqual(state["recent_runs"][0]["xp_gain"], 145)
 
+    def test_recover_rests_first_when_exhausted_and_skips_blocked_goto(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "You go to sleep.\n90H 100M 9V >",
+            ])
+            s.hungry = True
+            s.food_status = "none"
+            s.current_room = "Main Street [n,s]"
+            s.memory.ensure_room("Main Street [n,s]", ["n", "s"])
+            s.memory.ensure_room("The Bakery [s]", ["s"])
+            s.memory.record_move("Main Street [n,s]", "n", "The Bakery [s]")
+            s.last_output = "90H 100M 9V >"
+            out = s.recover()
+            self.assertEqual(s.client.sent, ["sleep"])
+            self.assertIn("sleep", out)
+
+    def test_cooldown_decrements_once_per_macro_not_per_goto_step(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "Room A\n[ Exits: e w ]\n80H 100M 50V >",
+                "Room B\n[ Exits: e w ]\n80H 100M 49V >",
+                "Room C\n[ Exits: w ]\n80H 100M 48V >",
+            ])
+            s._recover_hunger_failed = True
+            s._recover_hunger_cooldown = 12
+            s.current_room = "Start [e]"
+            s.memory.ensure_room("Start [e]", ["e"])
+            s.memory.ensure_room("Room A [e,w]", ["e", "w"])
+            s.memory.ensure_room("Room B [e,w]", ["e", "w"])
+            s.memory.ensure_room("Room C [w]", ["w"])
+            s.memory.record_move("Start [e]", "e", "Room A [e,w]")
+            s.memory.record_move("Room A [e,w]", "e", "Room B [e,w]")
+            s.memory.record_move("Room B [e,w]", "e", "Room C [w]")
+            s.goto("Room C")
+            self.assertEqual(s._recover_hunger_cooldown, 12)
+
+    def test_goto_aborts_on_low_mv_or_exhaustion_without_blacklisting_exit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "You are too exhausted.\n80H 100M 0V >",
+            ])
+            s.current_room = "Start [e]"
+            s.memory.ensure_room("Start [e]", ["e"])
+            s.memory.ensure_room("Dest [w]", ["w"])
+            s.memory.record_move("Start [e]", "e", "Dest [w]")
+            s.last_output = "80H 100M 20V >"
+            arrived, msg = s._goto_target("Dest")
+            self.assertFalse(arrived)
+            self.assertIn("exhausted", msg.lower())
+            self.assertNotIn("e", s.memory.data["rooms"]["Start [e]"].get("failed", []))
+
+    def test_sleeping_does_not_wake_for_unreachable_hunger_or_low_mv(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            s.position = "sleeping"
+            s.hungry = True
+            s.food_status = "none"
+            s.max_hp = 90
+            s.max_mv = 95
+            s.current_room = "Outside Gate [w]"
+            s.memory.ensure_room("Outside Gate [w]", ["w"])
+            # Bakery is unreachable -> must NOT wake up for hunger
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 90, "max_hp": 90, "mv": 15, "max_mv": 95}, []), "Resting -> use 'wait'")
+            # Even if bakery IS reachable, mv <= 10 keeps sleeping first
+            s.memory.ensure_room("The Bakery [s]", ["s"])
+            s.memory.record_move("Outside Gate [w]", "w", "The Bakery [s]")
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 90, "max_hp": 90, "mv": 9, "max_mv": 95}, []), "Resting -> use 'wait'")
+            # Once mv >= 24 (max(20, 25% of 95)=23) and hp >= 70%, wakes up
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 90, "max_hp": 90, "mv": 25, "max_mv": 95}, []), "Needs while resting -> use 'wake'")
+
 
 if __name__ == "__main__":
     unittest.main()

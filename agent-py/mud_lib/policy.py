@@ -227,17 +227,18 @@ def prioritized_hint(
         return "In combat -> use 'kick' or 'wait'"
     if "think about the stars" in lower or "you're stunned" in lower or "you are stunned!" in lower:
         return "Stunned (0 HP) -> use 'wait'"
-    if session.position != "standing" and (session.hungry or session.thirsty) and not session._recovery_blocked():
-        return "Needs while resting -> use 'wake'" if session.position == "sleeping" else "Needs while resting -> use 'stand'"
-    if session.position != "standing" and not stats:
-        return "Check recovery -> use 'score'"
     if session.position != "standing":
+        mv_val = stats.get("mv")
+        if (session.hungry or session.thirsty) and not session._recovery_blocked() and (mv_val is None or mv_val > 10):
+            return "Needs while resting -> use 'wake'" if session.position == "sleeping" else "Needs while resting -> use 'stand'"
+        if not stats:
+            return "Check recovery -> use 'score'"
         max_hp = stats.get("max_hp") or session.max_hp
         max_mv = stats.get("max_mv") or session.max_mv
         hp_val = stats.get("hp")
-        mv_val = stats.get("mv")
         still_low_hp = hp_val is not None and max_hp is not None and hp_val < int(max_hp * 0.7)
-        still_low_mv = mv_val is not None and max_mv is not None and mv_val < int(max_mv * 0.5)
+        mv_resume = max(20, int(max_mv * 0.25)) if max_mv is not None else 20
+        still_low_mv = mv_val is not None and mv_val < mv_resume
         if session._needs_rest(stats) or still_low_hp or still_low_mv:
             return "Resting -> use 'wait'"
     if session.position == "sleeping" and not session._needs_rest(stats):

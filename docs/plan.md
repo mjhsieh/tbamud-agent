@@ -13,17 +13,18 @@ _All items completed — see Done below._
 - [x] **Tighter severe-damage flee trigger**: Fire the flee guardrail on the first `massacres you` / high-damage hit (added `massacres/obliterates/annihilates you` and `panic! you couldn't escape` to `COMBAT_MARKERS`, added single-turn `>=30% max_hp` drop flee trigger, and added `Flee failed! Retry 'flee'` retry hint).
 - [x] **Death-location telemetry**: When `"You are dead!"` is detected, record the pre-death `room`, killer/NPC line, and last command in `MemoryStore.data["deaths"]`, `summaries.jsonl`, and `gameplay.jsonl`, and surface recent deaths in `mud_map` and `dashboard.py`.
 
+### Watchouts (from `4ba28b4..62c0b1c` review)
+- [ ] **`get_mob_role()` last-word alias**: `MemoryStore.get_mob_role()` falls back to matching `clean.split()[-1]`, so two distinct mobs sharing a generic noun (e.g. `city guard` vs `royal guard`) share the first recorded role. Low risk now; revisit if misclassified mobs appear.
+
 ### Hunger / stamina recovery loop (from 2026-12-23 60-turn live MCP run)
-- [ ] **`recover` runs blocked hunger/thirst paths and burns all MV**: `NeedsRecoverySkill.execute()` ignores `_recovery_blocked()` / cooldown; when hint says `Low stamina -> use 'recover'` (9V) it still walks the full path to the locked Bakery (`s,e,e,e,e,e,e,n`) and ends at 0V `"You are too exhausted."` instead of sleeping. Skip blocked needs in `execute()` and rest first when HP/MV is low.
-- [ ] **Recovery cooldown is charged per `act()` (including multi-step `goto`), not per turn, and `execute()` ignores it**: one failed Bakery goto consumes the 12-act cooldown instantly; the hint then resumes `recover` for the same failed route. Make cooldown turn-based (or drop it in favor of authoritative reachability) and apply the same gating in hint and execute.
-- [ ] **Locked city gate trap / `open gate` handling**: With door key held by the Mayor inside Midgaard, the agent outside West Gate cannot re-enter; `auto_open_door_if_closed` tries `open gate e`, gets locked reply, marks `open gate e` + `e` failed, yet memory keeps the `e` neighbor and `policy` still hints `Door closed -> use 'open gate e'` (LLM instead picks `w`). Handle locked doors explicitly (no-key => impassable, don't retry open, surface route/key or "trapped outside" state) and avoid leaving the city when food/water run out.
-- [ ] **`goto` does not guard low movement or `"You are too exhausted."`**: `_goto_target()` walks the whole BFS path regardless of current/stale MV, and `"You are too exhausted."` is not recognized/handled. Stop/abort goto when MV is insufficient or exhaustion appears, then rest.
-- [ ] **Inconsistent rest thresholds and wake-on-hunger oscillation**: `_needs_rest` uses `mv <= 10`, but `prioritized_hint` keeps sleeping while `mv < 50% max_mv` (e.g. 47/95), while `Needs while resting -> use 'wake'` interrupts rest whenever hungry/thirsty. With unreachable food this cycles wake -> failed recover -> wander -> sleep (stuck outside west gate at 13-20V). Align thresholds and don't wake for unreachable needs.
+_All items completed — see Done below._
 
 ---
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **Hunger / stamina recovery loop fixes** (`opencode` 2026-12-23): `NeedsRecoverySkill.execute()` now rests first when `_needs_rest()` and skips `_thirst_blocked()`/`_hunger_blocked()`; cooldowns no longer decrement inside `_in_macro` (`goto`/`recover`); `_goto_target()` aborts on `mv <= 5` or `"You are too exhausted"` without blacklisting the exit; `auto_open_door_if_closed()` removes locked edges via `_mark_blocked_step()`; and sleeping no longer wakes at `mv <= 10` or for unreachable needs (`mv_resume = max(20, 25% max_mv)`).
 
 - [x] **Guard invalid LLM commands and enforce open-door hints**: `guard_invalid_command()` blocks bare `eat`/`drink`/`fill`/`taste` and unsupported `search`; open-door hints are forced deterministically, repeated closed-door hints after a failed `open` are suppressed, and prompt rules were tightened.
 - [x] **Skip failed edges in map BFS and record blocked doors**: `find_path`, `unexplored_exits`, and `next_step_to_unexplored` skip canonical `failed` directions; `record_move` clears failed directions; locked/closed markers are recorded in `FAILURE_MARKERS` and `_mark_blocked_step()` records blocked doors.
