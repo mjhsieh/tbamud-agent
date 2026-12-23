@@ -712,6 +712,11 @@ class MudSession:
         room_entry = self.memory.data["rooms"].get(self.current_room or "", {})
         room_entry.get("neighbors", {}).pop(step_dir, None)
         self.memory.record_failure(self.current_room, step_dir)
+        lower_out = self.last_output.lower()
+        if "need a boat" in lower_out:
+            self.memory.record_edge_meta(self.current_room, step_dir, requires="boat")
+        elif "locked" in lower_out:
+            self.memory.record_edge_meta(self.current_room, step_dir, locked=True)
         self.memory.save()
 
     def goto(self, target: str) -> str:

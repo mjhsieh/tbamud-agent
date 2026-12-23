@@ -81,6 +81,8 @@ def main() -> None:
     steps_since_progress = 0
     hint_total = 0
     hint_followed = 0
+    visited_rooms: set[str] = set()
+    revisit_steps = 0
 
     try:
         session.connect(
@@ -104,6 +106,7 @@ def main() -> None:
         if session.current_room:
             start_stats["room"] = session.current_room
             final_stats["room"] = session.current_room
+            visited_rooms.add(session.current_room)
 
         turn = 1
         while args.turns == 0 or turn <= args.turns:
@@ -207,6 +210,10 @@ def main() -> None:
                 final_stats.update(parsed)
             if session.current_room:
                 final_stats["room"] = session.current_room
+                if session.current_room in visited_rooms:
+                    revisit_steps += 1
+                else:
+                    visited_rooms.add(session.current_room)
 
             session.log_gameplay_step({
                 "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -272,6 +279,9 @@ def main() -> None:
             "kills": kills,
             "deaths": deaths,
             "rooms_known": len(session.memory.data["rooms"]) if session.memory else 0,
+            "unique_rooms": len(visited_rooms),
+            "revisit_steps": revisit_steps,
+            "revisit_ratio": round(revisit_steps / max(1, steps_run), 3),
             "wall_seconds": wall_seconds,
             "xp_per_min": round((xp_gain / wall_seconds) * 60.0, 2) if wall_seconds > 0 else 0.0,
         }

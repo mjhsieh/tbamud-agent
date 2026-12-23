@@ -183,6 +183,44 @@ class MemoryStore:
             item for item in failed
             if DIR_ALIASES.get(str(item).strip().lower()) != canon
         ]
+        if canon:
+            meta = entry.setdefault("edge_meta", {}).setdefault(canon, {})
+            meta.pop("locked", None)
+            meta["last_verified"] = int(time.time())
+
+    def record_edge_meta(
+        self,
+        room: str | None,
+        direction: str,
+        *,
+        locked: bool | None = None,
+        requires: str | None = None,
+    ) -> None:
+        """Store typed ontology metadata (locked, requires, last_verified) for a directed exit."""
+        if not room:
+            return
+        canon = DIR_ALIASES.get(direction.strip().lower())
+        if not canon:
+            return
+        self.ensure_room(room)
+        meta = self.data["rooms"][room].setdefault("edge_meta", {}).setdefault(canon, {})
+        if locked is not None:
+            if locked:
+                meta["locked"] = True
+            else:
+                meta.pop("locked", None)
+        if requires:
+            meta["requires"] = requires
+        meta["last_verified"] = int(time.time())
+
+    def get_edge_meta(self, room: str | None, direction: str) -> dict:
+        """Return stored metadata dict for (room, direction), or {} if none."""
+        if not room or room not in self.data["rooms"]:
+            return {}
+        canon = DIR_ALIASES.get(direction.strip().lower())
+        if not canon:
+            return {}
+        return dict(self.data["rooms"][room].get("edge_meta", {}).get(canon, {}))
 
     def record_failure(self, room: str | None, command: str):
         if not room:
@@ -347,18 +385,29 @@ class MemoryStore:
     def zero_xp_mobs(self) -> list[str]:
         return sorted(m for m, xp in self.data.get("mob_xp", {}).items() if xp <= 1)
 
-    def unexplored_exits(self, room: str | None) -> list[str]:
-        """Return exits not yet mapped to neighbors and not marked failed."""
+    def _blocked_directions(self, info: dict, satisfied_reqs: set[str] | None = None) -> set[str]:
+        """Return failed directions plus edges blocked by lock or unmet `requires`."""
+        blocked = self._failed_directions(info)
+        reqs = satisfied_reqs or set()
+        for d, meta in info.get("edge_meta", {}).items():
+            if not isinstance(meta, dict):
+                continue
+            if meta.get("locked") or (meta.get("requires") and meta["requires"] not in reqs):
+                blocked.add(d)
+        return blocked
+
+    def unexplored_exits(self, room: str | None, satisfied_reqs: set[str] | None = None) -> list[str]:
+        """Return exits not yet mapped to neighbors and not marked failed or blocked."""
         if not room or room not in self.data["rooms"]:
             return []
         info = self.data["rooms"][room]
-        failed_dirs = self._failed_directions(info)
+        blocked = self._blocked_directions(info, satisfied_reqs)
         return [
             e for e in info["exits"]
-            if e not in info["neighbors"] and e not in failed_dirs
+            if e not in info["neighbors"] and e not in blocked
         ]
 
-    def next_step_to_unexplored(self, start_room: str) -> tuple[str, str] | None:
+    def next_step_to_unexplored(self, start_room: str, satisfied_reqs: set[str] | None = None) -> tuple[str, str] | None:
         """BFS over mapped neighbors to find (first_dir, target_room) with unexplored exits."""
         rooms = self.data["rooms"]
         if start_room not in rooms:
@@ -370,11 +419,11 @@ class MemoryStore:
             info = rooms.get(room)
             if not info:
                 continue
-            if room != start_room and self.unexplored_exits(room):
+            if room != start_room and self.unexplored_exits(room, satisfied_reqs=satisfied_reqs):
                 return first_dir or "", room
-            failed_dirs = self._failed_directions(info)
+            blocked = self._blocked_directions(info, satisfied_reqs)
             for d, dst in sorted(info["neighbors"].items()):
-                if d in failed_dirs:
+                if d in blocked:
                     continue
                 if dst not in visited and dst in rooms:
                     visited.add(dst)
@@ -385,7 +434,12 @@ class MemoryStore:
     def _room_title(room: str) -> str:
         return room.split(" | ", 1)[0].split(" [", 1)[0].strip().lower()
 
-    def find_path(self, start_room: str, target_query: str) -> tuple[str, list[str]] | None:
+    def find_path(
+        self,
+        start_room: str,
+        target_query: str,
+        satisfied_reqs: set[str] | None = None,
+    ) -> tuple[str, list[str]] | None:
         """BFS over mapped neighbors to find (matched_room, [dirs]) for a room-name query."""
         rooms = self.data["rooms"]
         needle = target_query.strip().lower()
@@ -408,9 +462,9 @@ class MemoryStore:
                 info = rooms.get(room)
                 if not info:
                     continue
-                failed_dirs = self._failed_directions(info)
+                blocked = self._blocked_directions(info, satisfied_reqs)
                 for d, dst in sorted(info["neighbors"].items()):
-                    if d in failed_dirs or dst in visited or dst not in rooms:
+                    if d in blocked or dst in visited or dst not in rooms:
                         continue
                     next_path = path + [d]
                     if _match(dst):

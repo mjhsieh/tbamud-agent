@@ -3,7 +3,11 @@
 Single TODO list. **Open items first**; completed work is collapsed at the bottom.
 
 ## Open
-_No open items — all tracked items and watchouts are complete._
+- [ ] **Ontology-backed world model extensions** (`memory.py`, `session.py`, `skills.py`):
+  - Wire `MudSession` inventory items (e.g., `boat`, keys) into `satisfied_reqs` passed to `find_path()` / `next_step_to_unexplored()` so `edge_meta` `requires` gates unlock dynamically when the item is carried.
+  - Auto-expire stale `locked` edge metadata based on `last_verified` (e.g., Midgaard city gates reopening at dawn) instead of waiting for a manual move.
+  - Add typed `blocks` / `unlocks` / `contains` relations only when a concrete competency question fails (e.g., *"Which key/item unlocks the exit blocking my active goal?"*).
+  - Surface `revisit_ratio` and ghost-exit telemetry in `dashboard.py` (`Recent Runs`) alongside `XP/min`.
 
 ---
 

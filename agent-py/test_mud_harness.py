@@ -2200,6 +2200,26 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(goto_cmd, "goto The Plains")
             self.assertEqual(reason, "stalled in forest")
 
+    def test_edge_meta_blocks_and_unlocks_bfs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            mem = MemoryStore(pathlib.Path(tmp) / "mem.json")
+            mem.ensure_room("Dock [n,e]", ["n", "e"])
+            mem.ensure_room("River [w]", ["w"])
+            mem.ensure_room("Gate [s]", ["s"])
+            mem.record_move("Dock [n,e]", "e", "River [w]")
+            mem.record_move("Dock [n,e]", "n", "Gate [s]")
+
+            mem.record_edge_meta("Dock [n,e]", "e", requires="boat")
+            self.assertEqual(mem.get_edge_meta("Dock [n,e]", "e").get("requires"), "boat")
+            self.assertIsNone(mem.find_path("Dock [n,e]", "River"))
+            self.assertEqual(mem.find_path("Dock [n,e]", "River", satisfied_reqs={"boat"}), ("River [w]", ["e"]))
+
+            mem.record_edge_meta("Dock [n,e]", "n", locked=True)
+            self.assertIsNone(mem.find_path("Dock [n,e]", "Gate"))
+            mem.record_move("Dock [n,e]", "n", "Gate [s]")
+            self.assertFalse(mem.get_edge_meta("Dock [n,e]", "n").get("locked", False))
+            self.assertEqual(mem.find_path("Dock [n,e]", "Gate"), ("Gate [s]", ["n"]))
+
 
 if __name__ == "__main__":
     unittest.main()
