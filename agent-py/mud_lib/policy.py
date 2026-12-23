@@ -129,8 +129,15 @@ def prioritized_hint(
     hp = stats.get("hp")
     max_hp = stats.get("max_hp") or getattr(session, "max_hp", None)
     low_hp_flee = 8 if not max_hp else max(8, int(max_hp * 0.4))
+    if in_combat and "panic! you couldn't escape" in lower:
+        return "Flee failed! Retry 'flee'"
     if in_combat and hp is not None and hp <= low_hp_flee:
         return "HP critical! Use 'flee'"
+    prev_hp = getattr(session, "_prev_hp", None)
+    if in_combat and hp is not None and prev_hp is not None and max_hp:
+        hp_drop = prev_hp - hp
+        if hp_drop >= max(20, int(max_hp * 0.30)):
+            return f"Severe hit (-{hp_drop} HP)! Use 'flee'"
     if in_combat and any(g in lower for g in _GUARD_KEYWORDS):
         return "Guard aggro! Use 'flee'"
     if in_combat and any(m in lower for m in _SEVERE_DMG_MARKERS):

@@ -476,7 +476,13 @@ function renderMobs(s) {
 }
 
 function renderScore(s) {
-  document.getElementById('score-view').innerHTML = `<pre class="score-box">${(s.score || 'No score yet.').replace(/</g,'&lt;')}</pre>`;
+  const deaths = (s.deaths || []).slice(-3).reverse().map(d =>
+    `${d.ts || '?'} @ ${d.room || '?'} (cmd=${d.cmd || '?'}) — ${d.killer_hint || ''}`
+  );
+  const deathBox = deaths.length
+    ? `\n\nRecent Deaths:\n${deaths.join('\n')}`
+    : '';
+  document.getElementById('score-view').innerHTML = `<pre class="score-box">${((s.score || 'No score yet.') + deathBox).replace(/</g,'&lt;')}</pre>`;
 }
 
 function renderEquipment(s) {
@@ -668,6 +674,7 @@ def load_dashboard_state(memory_path: pathlib.Path, log_path: pathlib.Path) -> d
         "mob_consider": data.get("mob_consider", {}),
         "mob_xp": data.get("mob_xp", {}),
         "mob_yield": data.get("mob_yield", {}),
+        "deaths": data.get("deaths", [])[-5:],
         "log_lines": log_lines,
     }
 

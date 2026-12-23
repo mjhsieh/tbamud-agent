@@ -113,8 +113,10 @@ def main() -> None:
             else:
                 hint_line = session._current_hint()
                 hint_cmd = session._extract_hint_command(hint_line)
-                if hint_cmd in ("flee", "wake", "stand", "recall") or (
-                    session.position == "sleeping" and hint_cmd in ("wait", "score")
+                if (
+                    hint_cmd in ("flee", "wake", "stand", "recall")
+                    or (hint_cmd or "").startswith("consider ")
+                    or (session.position == "sleeping" and hint_cmd in ("wait", "score"))
                 ):
                     command, thought = hint_cmd, f"(guardrail: {hint_line})"
                 elif args.hint_only and hint_cmd is not None:
@@ -196,6 +198,8 @@ def main() -> None:
             "wall_seconds": wall_seconds,
             "xp_per_min": round((xp_gain / wall_seconds) * 60.0, 2) if wall_seconds > 0 else 0.0,
         }
+        if session.last_death is not None:
+            summary["death"] = session.last_death
         runs_dir.mkdir(parents=True, exist_ok=True)
         with (runs_dir / "summaries.jsonl").open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(summary) + "\n")

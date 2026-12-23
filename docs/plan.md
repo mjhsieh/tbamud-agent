@@ -13,6 +13,12 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 - [ ] **Outcome metrics & JSONL rotation**: Add episode-level outcome metrics (XP/min, deaths, gold rate) and log rotation for `runs/summaries.jsonl` / `runs/gameplay.jsonl`, surfaced in `dashboard.py`; date-stamp or auto-derive snapshot numbers in `docs/handoff.md`.
 - [ ] **Expand `eval_apfel.py` beyond hint-following**: Add harder/blind cases or outcome-based scoring so `apfel` vs. scripted baseline measures tactical judgment rather than saturated 12/12 command matching.
 - [ ] **Document tbaMUD/Midgaard scope & tidy `.gitignore`**: State Midgaard-specific constants (sword prices, NPC names, `PROTECTED_ITEMS`) explicitly in `README.md`, and deduplicate `memory_*.json` / `.bak` rules in `.gitignore`.
+- [ ] **Zone-travel / hunting hint when town is mapped**: When `Needs=none`, HP is healthy, and Midgaard has no unexplored exits (`HINT` is `None`), suggest `goto <recommended L7-10 zone>` so `apfel` doesn't pace in town.
+
+### Gameplay safety (from 2026-12-23 Agy pit-fiend death)
+- [x] **Hard unknown-NPC gate**: Make `consider <npc>` deterministic before moving past an unclassified NPC in a room (the LLM ignored `Unknown NPC -> use 'consider fiend'` and stepped `e` into *A Dark Path*).
+- [x] **Tighter severe-damage flee trigger**: Fire the flee guardrail on the first `massacres you` / high-damage hit (added `massacres/obliterates/annihilates you` and `panic! you couldn't escape` to `COMBAT_MARKERS`, added single-turn `>=30% max_hp` drop flee trigger, and added `Flee failed! Retry 'flee'` retry hint).
+- [x] **Death-location telemetry**: When `"You are dead!"` is detected, record the pre-death `room`, killer/NPC line, and last command in `MemoryStore.data["deaths"]`, `summaries.jsonl`, and `gameplay.jsonl`, and surface recent deaths in `mud_map` and `dashboard.py`.
 
 ---
 

@@ -1606,6 +1606,53 @@ class TestMudMcp(unittest.TestCase):
             ctx_atm = SkillContext(lower="an automatic teller machine is here.", in_combat=False, stats={}, failed=[])
             self.assertEqual(reg.first_hint(s, ctx_atm), "Low pocket gold (40g) -> use 'withdraw 110'")
 
+    def test_unknown_npc_consider_guardrail_skips_llm(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "You would have to be crazy to fight him!\n105H 100M 95V >",
+            ])
+            s.current_room = "A Dark Path [e,w]"
+            s.memory.ensure_room("A Dark Path [e,w]", ["e", "w"])
+            s.last_output = "A Dark Path\n[ Exits: e w ]\nA pit fiend stands here.\n105H 100M 95V >"
+            with mock.patch("mud_lib.llm.ask_apfel_cli", side_effect=AssertionError("LLM should not be called before consider")):
+                out = s.autopilot("explore", turns=1, stop_hp=1, hint_only=False)
+            self.assertIn("consider fiend", s.client.sent)
+            self.assertIn("guardrail:", out)
+
+    def test_severe_hit_single_turn_drop_and_panic_flee_retry(self) -> None:
+        from mud_lib.parser import is_in_combat
+
+        self.assertTrue(is_in_combat("A pit fiend massacres you!"))
+        self.assertTrue(is_in_combat("PANIC! You couldn't escape!"))
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "A pit fiend hits you very hard.\n64H 100M 95V >",
+                "PANIC! You couldn't escape!\n64H 100M 95V >",
+            ])
+            s.max_hp = 105
+            s.last_output = "105H 100M 95V >"
+            s.act("e")
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 64, "max_hp": 105}, []), "Severe hit (-41 HP)! Use 'flee'")
+            s.act("flee")
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 64, "max_hp": 105}, []), "Flee failed! Retry 'flee'")
+
+    def test_death_location_telemetry_persisted_and_surfaced(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "The pit fiend massacres you!\nYou are dead! Sorry...\n1H 100M 95V >",
+            ])
+            s.current_room = "The Circle Of Stones [e]"
+            s.memory.ensure_room("The Circle Of Stones [e]", ["e"])
+            s.act("flee")
+            self.assertIsNotNone(s.last_death)
+            self.assertEqual(s.last_death["room"], "The Circle Of Stones [e]")
+            self.assertEqual(s.last_death["cmd"], "flee")
+            self.assertIn("massacres you", s.last_death["killer_hint"])
+            self.assertIn("Recent Deaths:", s.map_summary())
+            self.assertIn("The Circle Of Stones [e]", s.map_summary())
+
 
 if __name__ == "__main__":
     unittest.main()

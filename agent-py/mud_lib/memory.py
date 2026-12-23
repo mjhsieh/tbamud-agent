@@ -410,6 +410,10 @@ class MemoryStore:
             lines.append(f"Recommended Zone (L{level}): {zone['area']} (teleport {zone['keyword']}, {zone['min_level']}-{zone['max_level']})")
         if (card := self.find_zone_card(current_room)) is not None:
             lines.append(self.format_zone_card(card))
+        if (deaths := self.data.get("deaths")):
+            lines.append("Recent Deaths:")
+            for d in deaths[-3:]:
+                lines.append(f"- {d.get('ts', '?')} at {d.get('room', '?')} (cmd={d.get('cmd', '?')!r}): {d.get('killer_hint', '')}")
         if self.data["notes"]:
             lines.append("Learned Notes:")
             for n in self.data["notes"][-6:]:

@@ -157,6 +157,8 @@ class MudSession:
         self.level: int = 1
         self.max_hp: int | None = None
         self.max_mv: int | None = None
+        self._prev_hp: int | None = None
+        self.last_death: dict[str, Any] | None = None
         self.light_out: bool = False
         self.need_light_swap: bool = False
         self.need_light_buy: bool = False
@@ -397,6 +399,11 @@ class MudSession:
             return self.goto(cmd[5:].strip())
         if cmd_lower == "recover":
             return self.recover()
+        pre_hp = parse_score_stats(self.last_output).get("hp")
+        if pre_hp is not None:
+            self._prev_hp = pre_hp
+        pre_death_room = self.current_room
+        self.last_death = None
         try:
             if cmd_lower == "wait":
                 self.last_command = cmd
@@ -516,6 +523,22 @@ class MudSession:
         if "you are dead!" in low_out:
             self.gold = 0
             self._upgrade_withdraw_active = False
+            killer_lines = [
+                ln.strip()
+                for ln in out.splitlines()
+                if ln.strip() and "you are dead" not in ln.lower() and not re.match(r"^\d+H\s+\d+M", ln.strip())
+            ]
+            death_event = {
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                "room": pre_death_room or "Unknown",
+                "cmd": cmd,
+                "killer_hint": killer_lines[-1][:140] if killer_lines else "",
+            }
+            self.last_death = death_event
+            deaths = self.memory.data.setdefault("deaths", [])
+            deaths.append(death_event)
+            if len(deaths) > 20:
+                del deaths[:-20]
 
         if cmd_lower.startswith("consider ") and " " in cmd_lower:
             target = cmd_lower.split(None, 1)[1].strip()
@@ -745,8 +768,10 @@ class MudSession:
             else:
                 hint_line = self._current_hint()
                 hint_cmd = self._extract_hint_command(hint_line)
-                guardrail = hint_cmd in ("flee", "wake", "stand", "recall") or (
-                    self.position == "sleeping" and hint_cmd in ("wait", "score")
+                guardrail = (
+                    hint_cmd in ("flee", "wake", "stand", "recall")
+                    or (hint_cmd or "").startswith("consider ")
+                    or (self.position == "sleeping" and hint_cmd in ("wait", "score"))
                 )
                 if guardrail or (hint_only and hint_cmd is not None):
                     cmd = hint_cmd
@@ -787,6 +812,7 @@ class MudSession:
                 "hp": step_stats.get("hp"),
                 "mv": step_stats.get("mv"),
                 "output": truncate(self.last_output, 800),
+                **({"death": self.last_death} if self.last_death is not None else {}),
             })
             trace.append(f"{step}. {cmd} -> {self.current_room or '?'} ({thought})")
             recent.append(f"{cmd} -> {truncate(self.last_output, 100)}")
