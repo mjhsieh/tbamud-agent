@@ -5,7 +5,11 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 ## Open
 
 ### Architecture & Tech Debt (from `opencode-deepseek-2026-12-23.md`)
-- [ ] **Skill-layer isolation & LLM skill synthesis**: Decouple high-level behavior macros (`recover`, banking, light restock, shop selling, zone farming) from the core Telnet/parser/safety harness into declarative `skills/` recipes (with per-skill replay tests, shrinking the `prioritized_hint` `if` chain), enabling an offline LLM pass over `runs/gameplay.jsonl` to propose new skills gated by replay/unit tests.
+- [ ] **Skill-layer isolation & LLM skill synthesis**: Decouple high-level behavior macros (`recover`, banking, light restock, shop selling, zone farming) from the core Telnet/parser/safety harness:
+  - [x] 1. Define `Skill` / `SkillRegistry` boundary in `agent-py/mud_lib/skills.py` (separating harness safety invariants from pluggable skills).
+  - [ ] 2. Extract existing behaviors into individual skills with per-skill replay tests (`banking_and_upgrade` & `inventory_cleanup` done; remaining: `light_management`, `needs_recovery`, `corpse_and_practice`).
+  - [ ] 3. Add declarative JSON skill recipes (`skills/*.json`) for world-specific triggers/steps/cooldowns.
+  - [ ] 4. Add offline LLM skill synthesis over `runs/gameplay.jsonl` gated by schema + `unittest` replay tests.
 - [ ] **Outcome metrics & JSONL rotation**: Add episode-level outcome metrics (XP/min, deaths, gold rate) and log rotation for `runs/summaries.jsonl` / `runs/gameplay.jsonl`, surfaced in `dashboard.py`; date-stamp or auto-derive snapshot numbers in `docs/handoff.md`.
 - [ ] **Expand `eval_apfel.py` beyond hint-following**: Add harder/blind cases or outcome-based scoring so `apfel` vs. scripted baseline measures tactical judgment rather than saturated 12/12 command matching.
 - [ ] **Document tbaMUD/Midgaard scope & tidy `.gitignore`**: State Midgaard-specific constants (sword prices, NPC names, `PROTECTED_ITEMS`) explicitly in `README.md`, and deduplicate `memory_*.json` / `.bak` rules in `.gitignore`.

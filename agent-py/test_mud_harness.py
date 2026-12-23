@@ -1432,6 +1432,31 @@ class TestMudMcp(unittest.TestCase):
         self.assertIn("format", captured[0])
         self.assertEqual((thought, cmd, note), ("go east", "e", ""))
 
+    def test_skill_registry_priority_and_skills(self) -> None:
+        from mud_lib.skills import (
+            BankingAndUpgradeSkill,
+            InventoryCleanupSkill,
+            SkillContext,
+            SkillRegistry,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            reg = SkillRegistry([InventoryCleanupSkill(), BankingAndUpgradeSkill()])
+            self.assertEqual([sk.name for sk in reg.skills], ["banking_and_upgrade", "inventory_cleanup"])
+
+            # BankingAndUpgradeSkill wins at ATM over InventoryCleanupSkill
+            s.gold = 300
+            s.bag_full = True
+            s.bag_items = ["a rusty dagger"]
+            ctx = SkillContext(lower="an automatic teller machine is here.", in_combat=False, stats={}, failed=[])
+            self.assertEqual(reg.first_hint(s, ctx), "Bank excess gold -> use 'deposit 200'")
+
+            # Outside ATM, InventoryCleanupSkill skips protected items and junks/sells junk
+            s.bag_items = ["a glowing lantern", "a rusty dagger"]
+            ctx_shop = SkillContext(lower="the weaponsmith stands here.", in_combat=False, stats={}, failed=[])
+            self.assertEqual(reg.first_hint(s, ctx_shop), "Bag full at shop -> use 'sell dagger'")
+
 
 if __name__ == "__main__":
     unittest.main()

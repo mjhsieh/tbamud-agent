@@ -14,6 +14,7 @@ from typing import Any
 
 from mud_lib import llm as _llm_mod
 from mud_lib import policy as _policy_mod
+from mud_lib import skills as _skills_mod
 from mud_lib.memory import MemoryStore
 from mud_lib.parser import (
     DIR_ALIASES,
@@ -38,10 +39,10 @@ _MODULE_MTIMES: dict[str, float] = {}
 
 
 def _reload_if_changed() -> list[str]:
-    """Hot-reload mud_lib.llm / mud_lib.policy when their source files change on disk."""
+    """Hot-reload mud_lib.llm / mud_lib.skills / mud_lib.policy when their source files change on disk."""
     reloaded: list[str] = []
-    llm_reloaded = False
-    for mod in (_llm_mod, _policy_mod):
+    dep_reloaded = False
+    for mod in (_llm_mod, _skills_mod, _policy_mod):
         path = getattr(mod, "__file__", None)
         if not path:
             continue
@@ -52,12 +53,12 @@ def _reload_if_changed() -> list[str]:
         prev = _MODULE_MTIMES.get(path)
         if prev is None:
             _MODULE_MTIMES[path] = mtime
-        elif mtime != prev or (mod is _policy_mod and llm_reloaded):
+        elif mtime != prev or (mod is _policy_mod and dep_reloaded):
             importlib.reload(mod)
             _MODULE_MTIMES[path] = mtime
             reloaded.append(mod.__name__)
-            if mod is _llm_mod:
-                llm_reloaded = True
+            if mod in (_llm_mod, _skills_mod):
+                dep_reloaded = True
     return reloaded
 
 

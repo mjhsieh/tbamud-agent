@@ -6,6 +6,7 @@ import re
 
 from mud_lib.llm import sanitize_for_apfel
 from mud_lib.parser import DIR_ALIASES, REVERSE_DIR, is_in_combat, parse_score_stats, truncate
+from mud_lib.skills import DEFAULT_SKILLS, PROTECTED_ITEMS, SkillContext, is_protected_item
 
 DEFAULT_PERSONALITY = "Prioritize: 1) thirst (drink fountain) > 2) hunger (eat/buy food) > 3) gold coins (fight safe mobs & 'get all corpse')."
 _GUARD_KEYWORDS = ("cityguard", "peacekeeper")
@@ -20,12 +21,6 @@ _PROTECTED_NPCS = (
     "weaponsmith", "armorer", "baker", "shopkeeper", "waiter",
     "maid", "guildmaster", "receptionist", "bartender", "soul",
 )
-PROTECTED_ITEMS = ("teleporter", "canteen", "danish", "potato", "torch", "lantern")
-
-
-def is_protected_item(name: str) -> bool:
-    low = name.lower()
-    return any(tok in low for tok in PROTECTED_ITEMS)
 
 
 def can_afford_purchase(gold: int, price: int, reserve: int = 30) -> tuple[bool, str]:
@@ -202,36 +197,9 @@ def prioritized_hint(
         return "Clean up empty corpse -> use 'sac corpse'"
     if getattr(session, "practice_pending", False) and "guildmaster" in lower:
         return "Leveled up! -> use 'practice'"
-    gold = int(getattr(session, "gold", 0) or stats.get("gold", 0) or 0)
-    bank_gold = int(getattr(session, "bank_gold", 0) or 0)
-    has_long_sword = bool(getattr(session, "has_long_sword", False))
-    if "automatic teller machine" in lower and not in_combat:
-        if not has_long_sword and bank_gold > 0 and gold < 821 and (gold + bank_gold) >= 821 and not getattr(session, "_upgrade_withdraw_active", False):
-            need_amt = 821 - gold
-            return f"Upgrade ready ({gold + bank_gold}g) -> use 'withdraw {need_amt}'"
-        if gold >= 200 and not getattr(session, "_upgrade_withdraw_active", False):
-            return f"Bank excess gold -> use 'deposit {gold - 100}'"
-    if "weaponsmith" in lower and not in_combat and not has_long_sword:
-        if gold >= 821 and "buy long sword" not in failed:
-            return "Upgrade weapon -> use 'buy long sword'"
-    if getattr(session, "bag_full", False) and not in_combat:
-        at_shop = any(v in lower for v in ("weaponsmith", "armorer", "shopkeeper"))
-        bag_items = getattr(session, "bag_items", [])
-        if not bag_items and session.last_command.lower() != "inventory":
-            return "Bag full at shop -> use 'inventory'" if at_shop else "Bag full -> use 'inventory'"
-        for item_name in bag_items:
-            if is_protected_item(item_name):
-                continue
-            words = re.findall(r"[a-z]+", item_name.lower())
-            if not words:
-                continue
-            kw = words[-1]
-            if at_shop and f"sell {kw}" not in failed:
-                return f"Bag full at shop -> use 'sell {kw}'"
-            if f"junk {kw}" not in failed:
-                return f"Bag full -> use 'junk {kw}'"
-        if session.last_command.lower() != "inventory":
-            return "Bag full at shop -> use 'inventory'" if at_shop else "Bag full -> use 'inventory'"
+    skill_ctx = SkillContext(lower=lower, in_combat=in_combat, stats=stats, failed=failed)
+    if (skill_hint := DEFAULT_SKILLS.first_hint(session, skill_ctx)) is not None:
+        return skill_hint
     if (rec := session._recovery_hint()) is not None:
         if "eat danish" in failed and session.hungry and not session.thirsty:
             return "No food in bag -> use 'recover'"
