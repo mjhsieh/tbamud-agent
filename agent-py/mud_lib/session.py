@@ -12,6 +12,7 @@ import subprocess
 import time
 from typing import Any
 
+from mud_lib import advisor as _advisor_mod
 from mud_lib import llm as _llm_mod
 from mud_lib import policy as _policy_mod
 from mud_lib import skills as _skills_mod
@@ -59,7 +60,7 @@ def _reload_if_changed() -> list[str]:
     """Hot-reload mud_lib.llm / mud_lib.skills / mud_lib.policy when their source files change on disk."""
     reloaded: list[str] = []
     dep_reloaded = False
-    for mod in (_llm_mod, _skills_mod, _policy_mod):
+    for mod in (_llm_mod, _advisor_mod, _skills_mod, _policy_mod):
         path = getattr(mod, "__file__", None)
         if not path:
             continue
@@ -874,9 +875,15 @@ class MudSession:
         xp_gain = 0
         gold_gain = 0
         kills = 0
+        steps_since_progress = 0
+        advisor_cmd: str | None = None
 
         for step in range(1, max_turns + 1):
-            override_cmd = self._pop_override_command()
+            rooms_before_step = len(self.memory.data["rooms"])
+            xp_before_step = xp_gain
+            gold_before_step = gold_gain
+            override_cmd = advisor_cmd or self._pop_override_command()
+            advisor_cmd = None
             if override_cmd is not None:
                 hint_line = None
                 hint_cmd = None
@@ -955,6 +962,24 @@ class MudSession:
                 xp_gain += 1 if raw_xp == "one lousy" else (0 if raw_xp == "no" else int(raw_xp))
             for gm in re.finditer(r"There were (\d+) coins\.", self.last_output):
                 gold_gain += int(gm.group(1))
+
+            made_progress = (
+                len(self.memory.data["rooms"]) > rooms_before_step
+                or xp_gain > xp_before_step
+                or gold_gain > gold_before_step
+            )
+            steps_since_progress = 0 if made_progress else steps_since_progress + 1
+            if not hint_only and _advisor_mod.should_advise(steps_since_progress) and step < max_turns:
+                if apfel_bin is None:
+                    apfel_bin = _llm_mod.find_apfel_bin()
+                new_goal, next_cmd, adv_reason = _advisor_mod.advise_goal_apfel(
+                    self, goal, trace[-6:], apfel_bin=apfel_bin
+                )
+                if new_goal != goal or next_cmd:
+                    self.log_live(f"[ADVISOR #{step}] reason={adv_reason!r} | goal={new_goal!r} | cmd={next_cmd!r}")
+                goal = new_goal
+                advisor_cmd = next_cmd
+                steps_since_progress = 0
 
             if "You are dead!" in self.last_output:
                 stop_reason = "player died"

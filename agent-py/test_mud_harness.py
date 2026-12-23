@@ -2166,6 +2166,40 @@ class TestMudMcp(unittest.TestCase):
             m.record_mob_role("tim thief boy", "monster", "evil")
             self.assertIsNone(m.get_mob_role("boy"))
 
+    def test_advisor_poc_triggers_on_stall_and_builds_context(self) -> None:
+        import json
+        from unittest import mock
+        from mud_lib.advisor import advise_goal_apfel, build_advisor_prompt, should_advise
+
+        self.assertFalse(should_advise(7))
+        self.assertTrue(should_advise(8))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            s.level = 7
+            s.gold = 120
+            s.bank_gold = 362
+            s.current_room = "A Shaded Path [e,w]"
+            s.memory.ensure_room("A Shaded Path [e,w]", ["e", "w"])
+            s.memory.ensure_room("The Plains [e,w]", ["e", "w"])
+            s.memory.record_move("A Shaded Path [e,w]", "e", "The Plains [e,w]")
+            s.memory.record_mob_xp("brown fox", 145, room="A Shaded Path [e,w]")
+            s.memory.record_loot_gold("brown fox", 20)
+
+            prompt = build_advisor_prompt(s, "explore Haon-Dor", ["1. w -> A Shaded Path"])
+            self.assertIn("TOP_YIELD_MOBS: brown fox (~145xp/20g)", prompt)
+            self.assertIn("Bank=362", prompt)
+
+            fake_proc = mock.Mock(
+                returncode=0,
+                stdout=json.dumps({"goal": "hunt on The Plains", "goto": "The Plains", "reason": "stalled in forest"}),
+            )
+            with mock.patch("mud_lib.advisor.subprocess.run", return_value=fake_proc):
+                new_goal, goto_cmd, reason = advise_goal_apfel(s, "explore Haon-Dor", ["1. w"], apfel_bin="apfel")
+            self.assertEqual(new_goal, "hunt on The Plains")
+            self.assertEqual(goto_cmd, "goto The Plains")
+            self.assertEqual(reason, "stalled in forest")
+
 
 if __name__ == "__main__":
     unittest.main()
