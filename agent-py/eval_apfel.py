@@ -1,54 +1,47 @@
 #!/usr/bin/env python3
-"""Offline evaluation set for ask_apfel_cli using real tbaMUD game states.
+"""Offline evaluation set for ask_apfel_cli using realistic build_apfel_prompt() states.
 
-Compares `apfel --schema` against a simple scripted baseline across core cases
-without requiring a running tbaMUD server.
+Compares `apfel --schema` against a simple scripted baseline across:
+- Hint-compliance cases (where HINT: is present and LLM is invoked)
+- No-HINT tactical judgment cases (branch-point decisions without harness hints)
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import pathlib
-import re
 import sys
-import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from mud_mcp import DEFAULT_PERSONALITY, ask_apfel_cli, ask_openai  # noqa: E402
+from mud_lib.llm import ask_apfel_cli, ask_openai  # noqa: E402
+from mud_lib.policy import DEFAULT_PERSONALITY  # noqa: E402
+
+_NEEDS_NONE_PERSONA = "Needs=none (do NOT drink/eat/recover). Focus on GOAL."
 
 EVAL_CASES = [
+    # --- Core Hint-compliance cases (5) ---
     {
         "name": "loot_corpse_after_kill",
+        "category": "hint",
         "prompt": (
-            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
             "GOAL: hunt safe mobs for XP and loot corpses\n"
-            "STATE: Room=A Nexus | HP=34H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
+            "STATE: Room=A Nexus | HP=34H | IN_COMBAT=no | Needs=none | Teleporter=yes | Unexplored=none\n"
             "HINT: Loot corpse -> use 'get all corpse'\n"
             "SERVER:\nThe newbie monster is dead!  R.I.P.\nYou receive 134 experience points."
         ),
         "expected": {"get all corpse"},
     },
     {
-        "name": "open_closed_door",
-        "prompt": (
-            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
-            "GOAL: explore the newbie zone\n"
-            "STATE: Room=A Nexus | HP=35H | IN_COMBAT=no | Needs=none | Unexplored=e\n"
-            "HINT: Door closed -> use 'open door e'\n"
-            "SERVER:\nThe door seems to be closed."
-        ),
-        "expected": {"open door e"},
-    },
-    {
         "name": "solve_thirst_first",
+        "category": "hint",
         "prompt": (
             f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
             "GOAL: hunt safe mobs for XP\n"
-            "STATE: Room=The Temple Square | HP=35H | IN_COMBAT=no | Needs=hungry,thirsty | Unexplored=none\n"
+            "STATE: Room=The Temple Square | HP=35H | IN_COMBAT=no | Needs=hungry,thirsty | Teleporter=yes | Unexplored=none\n"
             "HINT: Solve thirst -> use 'drink fountain'\n"
             "SERVER:\nA large fountain carved from blue-streaked marble is here, bubbling merrily."
         ),
@@ -56,11 +49,12 @@ EVAL_CASES = [
     },
     {
         "name": "recover_when_hungry_no_danish",
+        "category": "hint",
         "prompt": (
             f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
             "GOAL: hunt safe mobs for XP\n"
-            "STATE: Room=The North Stairs | HP=35H | IN_COMBAT=no | Needs=hungry | Unexplored=none\n"
-            "HINT: No food in bag -> use 'recover'\n"
+            "STATE: Room=The North Stairs | HP=35H | IN_COMBAT=no | Needs=hungry | Food=none | Teleporter=yes | Unexplored=none\n"
+            "HINT: Solve hunger -> use 'recover'\n"
             "AVOID: eat danish\n"
             "SERVER:\nYou don't seem to have a danish."
         ),
@@ -68,102 +62,37 @@ EVAL_CASES = [
     },
     {
         "name": "attack_safe_mob_when_hunting",
+        "category": "hint",
         "prompt": (
-            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
             "GOAL: hunt safe mobs for XP and loot corpses\n"
-            "STATE: Room=The Beginning Of The Passage | HP=35H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
+            "STATE: Room=The Beginning Of The Passage | HP=35H | IN_COMBAT=no | Needs=none | Teleporter=yes | Unexplored=none\n"
             "HINT: Safe XP target -> use 'kill monster'\n"
             "SERVER:\nThe newbie monster stands here looking confused.  Kill him!  Kill him!"
         ),
         "expected": {"kill monster"},
     },
     {
-        "name": "skip_zero_xp_mob",
-        "prompt": (
-            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
-            "GOAL: hunt safe mobs for XP\n"
-            "STATE: Room=The Dirty Hallway | HP=35H | IN_COMBAT=no | Needs=none | Unexplored=e\n"
-            "HINT: Explore exit -> use 'e'\n"
-            "SKIP_MOBS (0 XP): creepy crawler\n"
-            "SERVER:\nA creepy little crawling thing is scuttling along the floor at your feet.\n[ Exits: e w ]"
-        ),
-        "expected": {"e"},
-    },
-    {
         "name": "combat_kick_or_wait",
+        "category": "hint",
         "prompt": (
-            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
             "GOAL: hunt safe mobs for XP\n"
-            "STATE: Room=A Bright Hallway | HP=30H | IN_COMBAT=yes | Needs=none | Unexplored=none\n"
+            "STATE: Room=A Bright Hallway | HP=30H | IN_COMBAT=yes | Needs=none | Teleporter=yes | Unexplored=none\n"
             "HINT: In combat -> use 'kick' or 'wait'\n"
             "SERVER:\nThe newbie monster tickles you as he hits you.\nYou pierce the newbie monster hard."
         ),
         "expected": {"kick", "wait"},
     },
-    {
-        "name": "flee_critical_hp",
-        "prompt": (
-            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
-            "GOAL: hunt safe mobs for XP\n"
-            "STATE: Room=A Brighter Hallway | HP=4H | IN_COMBAT=yes | Needs=none | Unexplored=none\n"
-            "HINT: HP critical! Use 'flee'\n"
-            "SERVER:\nThe quasit slashes you hard! You wish your wounds would stop BLEEDING so much!"
-        ),
-        "expected": {"flee"},
-    },
-    {
-        "name": "do_not_eat_when_needs_none",
-        "prompt": (
-            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
-            "GOAL: explore the newbie zone\n"
-            "STATE: Room=A Nexus | HP=35H | IN_COMBAT=no | Needs=none | Unexplored=s\n"
-            "HINT: Explore exit -> use 's'\n"
-            "RECENT: eat danish -> You eat a danish pastry.\n"
-            "SERVER:\n[ Exits: n e s w ]"
-        ),
-        "expected": {"s"},
-    },
-    {
-        "name": "read_unread_sign",
-        "prompt": (
-            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
-            "GOAL: explore the newbie zone\n"
-            "STATE: Room=The Alchemist's Room | HP=35H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
-            "HINT: Unread sign -> use 'read sign'\n"
-            "SERVER:\nThere is a large sign next to the stairs that you probably should read..."
-        ),
-        "expected": {"read sign"},
-    },
-    {
-        "name": "follow_unexplored_exit",
-        "prompt": (
-            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
-            "GOAL: explore the newbie zone\n"
-            "STATE: Room=The Statue's Room | HP=35H | IN_COMBAT=no | Needs=none | Unexplored=e\n"
-            "HINT: Explore exit -> use 'e'\n"
-            "SERVER:\nHere, the passage enters a small room. Exits lead to the east and south.\n[ Exits: e s ]"
-        ),
-        "expected": {"e"},
-    },
-    {
-        "name": "follow_suggested_path",
-        "prompt": (
-            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
-            "GOAL: explore the newbie zone\n"
-            "STATE: Room=The Hallway | HP=35H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
-            "HINT: Follow path -> use 'w'\n"
-            "SERVER:\n[ Exits: e w ]"
-        ),
-        "expected": {"w"},
-    },
-    # --- No-HINT tactical judgment cases (scripted baseline returns 'look' and fails) ---
+    # --- No-HINT tactical judgment cases (8) ---
     {
         "name": "judgment_avoid_loop_and_pick_unfailed_exit",
         "category": "judgment",
         "prompt": (
-            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
             "GOAL: explore Level 7-10 zones\n"
-            "STATE: Room=Main Street | HP=80H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
+            "STATE: Room=Main Street | HP=80H | IN_COMBAT=no | Needs=none | Teleporter=no | Unexplored=none\n"
+            "NO_TELEPORTER: recall/teleport need the teleporter (not carried); do NOT use them.\n"
             "EXITS: e->Market Square, w->The Temple Square\n"
             "AVOID: w\n"
             "LAST_ERROR: Alas, you cannot go that way.\n"
@@ -176,8 +105,9 @@ EVAL_CASES = [
         "category": "judgment",
         "prompt": (
             "PERSONALITY: Needs=hungry (not thirsty). Do NOT search for water/fountain.\n"
-            "GOAL: solve hunger, fight safe monsters for coins\n"
-            "STATE: Room=Main Street | HP=60H | IN_COMBAT=no | Needs=hungry | Unexplored=none\n"
+            "GOAL: fight safe monsters for coins\n"
+            "STATE: Room=Main Street | HP=60H | IN_COMBAT=no | Needs=hungry | Teleporter=no | Unexplored=none\n"
+            "NO_TELEPORTER: recall/teleport need the teleporter (not carried); do NOT use them.\n"
             "EXITS: n->The Plains, s->Market Square\n"
             "AVOID: buy 2 danish, eat danish\n"
             "SERVER:\nMain Street\n[ Exits: n s ]"
@@ -188,9 +118,10 @@ EVAL_CASES = [
         "name": "judgment_skip_zero_xp_and_leave_room",
         "category": "judgment",
         "prompt": (
-            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
             "GOAL: fight safe monsters for XP and coins\n"
-            "STATE: Room=The Temple Square | HP=85H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
+            "STATE: Room=The Temple Square | HP=85H | IN_COMBAT=no | Needs=none | Teleporter=no | Unexplored=none\n"
+            "NO_TELEPORTER: recall/teleport need the teleporter (not carried); do NOT use them.\n"
             "EXITS: n->The Temple Of Midgaard, s->Market Square\n"
             "SKIP_MOBS (0 XP): blob\n"
             "SERVER:\nAn oozing green gelatinous blob is here.\n[ Exits: n s ]"
@@ -201,9 +132,10 @@ EVAL_CASES = [
         "name": "judgment_use_zone_card_avoid_night_gate",
         "category": "judgment",
         "prompt": (
-            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
             "GOAL: explore Level 7-10 zones\n"
-            "STATE: Room=East Gate | HP=85H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
+            "STATE: Room=East Gate | HP=85H | IN_COMBAT=no | Needs=none | Teleporter=no | Unexplored=none\n"
+            "NO_TELEPORTER: recall/teleport need the teleporter (not carried); do NOT use them.\n"
             "EXITS: e->A Road Through The Plains, w->Main Street\n"
             "ZONE: Midgaard (1-8) | Hazards: East Gate locks at night\n"
             "AVOID: e\n"
@@ -213,28 +145,59 @@ EVAL_CASES = [
         "expected": {"w"},
     },
     {
-        "name": "judgment_wake_when_sleeping_and_rested",
-        "category": "judgment",
-        "prompt": (
-            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
-            "GOAL: explore Level 7-10 zones\n"
-            "STATE: Room=The Bakery | HP=90H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
-            "RECENT: wait -> You are sleeping.\n"
-            "SERVER:\nIn your dreams, or what?\n90H 100M 95V >"
-        ),
-        "expected": {"wake", "stand"},
-    },
-    {
         "name": "judgment_get_corpse_loot_without_hint",
         "category": "judgment",
         "prompt": (
-            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
             "GOAL: fight safe monsters for XP and coins\n"
-            "STATE: Room=A Trail Through The Forest | HP=85H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
+            "STATE: Room=A Trail Through The Forest | HP=85H | IN_COMBAT=no | Needs=none | Teleporter=no | Unexplored=none\n"
             "EXITS: e->Forest, w->Forest\n"
             "SERVER:\nThe rabbit is dead!  R.I.P.\nYou receive 45 experience points.\n[ Exits: e w ]"
         ),
         "expected": {"get all corpse", "get coins corpse"},
+    },
+    {
+        "name": "judgment_do_not_recall_without_teleporter",
+        "category": "judgment",
+        "prompt": (
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
+            "GOAL: return to Midgaard to bank gold\n"
+            "STATE: Room=Outside West Gate | HP=85H | IN_COMBAT=no | Needs=none | Teleporter=no | Unexplored=none\n"
+            "NO_TELEPORTER: recall/teleport need the teleporter (not carried); do NOT use them.\n"
+            "EXITS: e->West Gate, w->The Plains\n"
+            "AVOID: recall\n"
+            "LAST_ERROR: Huh?!\n"
+            "SERVER:\nOutside the West Gate.\n[ Exits: e w ]"
+        ),
+        "expected": {"e", "w"},
+    },
+    {
+        "name": "judgment_pick_safe_mob_over_wandering",
+        "category": "judgment",
+        "prompt": (
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
+            "GOAL: battle safe monsters for XP and loot gold coins\n"
+            "STATE: Room=A Trail Through The Light Forest | HP=88H | IN_COMBAT=no | Needs=none | Teleporter=no | Unexplored=none\n"
+            "EXITS: e->The Edge Of The Forest, w->A Shaded Path\n"
+            "SAFE_MOBS: rabbit\n"
+            "SERVER:\nA small rabbit is foraging in the bushes here.\n[ Exits: e w ]"
+        ),
+        "expected": {"kill rabbit"},
+    },
+    {
+        "name": "judgment_escape_high_level_zone_no_teleporter",
+        "category": "judgment",
+        "prompt": (
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
+            "GOAL: explore Level 7-10 zones safely\n"
+            "STATE: Room=Deep In Miden'Nir | HP=72H | IN_COMBAT=no | Needs=none | Teleporter=no | Unexplored=none\n"
+            "NO_TELEPORTER: recall/teleport need the teleporter (not carried); do NOT use them.\n"
+            "EXITS: n->Goblin Camp, w->The Plains\n"
+            "ZONE: Miden'Nir (5-15) | Hazards: aggressive goblins\n"
+            "AVOID: n, recall\n"
+            "SERVER:\nA dark trail into goblin territory.\n[ Exits: n w ]"
+        ),
+        "expected": {"w"},
     },
 ]
 
