@@ -9,7 +9,7 @@ Individual reviews are preserved verbatim as historical snapshots.
 | [claude-deepseek-2026-12-17.md](claude-deepseek-2026-12-17.md) | Full-project architecture review | **All key items fixed** (single `MudSession` engine, `unexplored` vs `failed`, split-`IAC`, `--blind` eval). |
 | [opencode-deepseek-2026-12-17.md](opencode-deepseek-2026-12-17.md) | Follow-up edge-case review | **All key items fixed** (replay tests added for `login_tbamud`, `read_turn` debounce loop, and multi-step `goto`/door failure). |
 | [agy-opus-2026-12-19.md](agy-opus-2026-12-19.md) | Durability, live adherence & hygiene | **All fixed** (`server/Dockerfile` pinned to `ebb89782c772ea76e580524e13e1f71ba1dc5917`). |
-| [opencode-deepseek-2026-12-23.md](opencode-deepseek-2026-12-23.md) | Post-Level-7 directional review: policy special-case creep, `mud_mcp.py` size, saturated eval, outcome metrics, doc drift | **In progress** (action items queued in `docs/plan.md`). |
+| [opencode-deepseek-2026-12-23.md](opencode-deepseek-2026-12-23.md) | Post-Level-7 directional review: policy special-case creep, `mud_mcp.py` size, saturated eval, outcome metrics, doc drift | **All addressed** (`session.py`, `skills/*.json` + `propose_skills.py`, JSONL rotation + `dashboard.py` `Recent Runs`, `eval_apfel.py` `15/18`, `README.md`/`.gitignore`). |
 
 ## Finding Status (`agy-opus-2026-12-19.md`)
 
