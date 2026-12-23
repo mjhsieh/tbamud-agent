@@ -11,7 +11,6 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
   - [x] 3. Add declarative JSON skill recipes (`skills/*.json`) for world-specific triggers/steps/cooldowns, and shift LLM calls to branch-point/skill selection with a concise `thought` budget instead of per-turn micro-actions.
   - [ ] 4. Add offline LLM skill synthesis over `runs/gameplay.jsonl` gated by schema + `unittest` replay tests.
 - [ ] **Outcome metrics & JSONL rotation**: Add episode-level outcome metrics (XP/min, deaths, gold rate) and log rotation for `runs/summaries.jsonl` / `runs/gameplay.jsonl`, surfaced in `dashboard.py`; date-stamp or auto-derive snapshot numbers in `docs/handoff.md`.
-- [ ] **Expand `eval_apfel.py` beyond hint-following**: Add harder/blind cases or outcome-based scoring so `apfel` vs. scripted baseline measures tactical judgment rather than saturated 12/12 command matching.
 - [x] **Zone-travel / hunting hint when town is mapped**: When `Needs=none`, HP is healthy, and Midgaard has no unexplored exits (`HINT` is `None`), suggest `goto <recommended L7-10 zone>` (`The Edge Of The Forest`, `The Plains`, or `The Grand Sewer`) so `apfel` doesn't pace in town.
 
 ### Gameplay safety (from 2026-12-23 Agy pit-fiend death)
@@ -23,6 +22,8 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **Expand `eval_apfel.py` beyond hint-following** (`opencode-deepseek-2026-12-23.md` #4): Added 6 no-`HINT` tactical judgment cases (`18` total) with separate hint/judgment subtotals so `apfel` is scored against the scripted baseline beyond 12/12 hint-copying.
 
 - [x] **Document `tbaMUD`/Midgaard scope & tidy `.gitignore`** (`opencode-deepseek-2026-12-23.md` #3/#7): Added explicit Midgaard/world-specific scope section to `README.md` and `.bak` ignore rules to `.gitignore`.
 

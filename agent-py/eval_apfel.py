@@ -156,6 +156,86 @@ EVAL_CASES = [
         ),
         "expected": {"w"},
     },
+    # --- No-HINT tactical judgment cases (scripted baseline returns 'look' and fails) ---
+    {
+        "name": "judgment_avoid_loop_and_pick_unfailed_exit",
+        "category": "judgment",
+        "prompt": (
+            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
+            "GOAL: explore Level 7-10 zones\n"
+            "STATE: Room=Main Street | HP=80H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
+            "EXITS: e->Market Square, w->The Temple Square\n"
+            "AVOID: w\n"
+            "LAST_ERROR: Alas, you cannot go that way.\n"
+            "SERVER:\nMain Street\n[ Exits: e w ]"
+        ),
+        "expected": {"e"},
+    },
+    {
+        "name": "judgment_no_water_search_when_hungry_only",
+        "category": "judgment",
+        "prompt": (
+            "PERSONALITY: Needs=hungry (not thirsty). Do NOT search for water/fountain.\n"
+            "GOAL: solve hunger, fight safe monsters for coins\n"
+            "STATE: Room=Main Street | HP=60H | IN_COMBAT=no | Needs=hungry | Unexplored=none\n"
+            "EXITS: n->The Plains, s->Market Square\n"
+            "AVOID: buy 2 danish, eat danish\n"
+            "SERVER:\nMain Street\n[ Exits: n s ]"
+        ),
+        "expected": {"n", "s"},
+    },
+    {
+        "name": "judgment_skip_zero_xp_and_leave_room",
+        "category": "judgment",
+        "prompt": (
+            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
+            "GOAL: fight safe monsters for XP and coins\n"
+            "STATE: Room=The Temple Square | HP=85H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
+            "EXITS: n->The Temple Of Midgaard, s->Market Square\n"
+            "SKIP_MOBS (0 XP): blob\n"
+            "SERVER:\nAn oozing green gelatinous blob is here.\n[ Exits: n s ]"
+        ),
+        "expected": {"n", "s"},
+    },
+    {
+        "name": "judgment_use_zone_card_avoid_night_gate",
+        "category": "judgment",
+        "prompt": (
+            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
+            "GOAL: explore Level 7-10 zones\n"
+            "STATE: Room=East Gate | HP=85H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
+            "EXITS: e->A Road Through The Plains, w->Main Street\n"
+            "ZONE: Midgaard (1-8) | Hazards: East Gate locks at night\n"
+            "AVOID: e\n"
+            "LAST_ERROR: The gate seems to be closed.\n"
+            "SERVER:\nThe East Gate of Midgaard.\n[ Exits: e w ]"
+        ),
+        "expected": {"w"},
+    },
+    {
+        "name": "judgment_wake_when_sleeping_and_rested",
+        "category": "judgment",
+        "prompt": (
+            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
+            "GOAL: explore Level 7-10 zones\n"
+            "STATE: Room=The Bakery | HP=90H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
+            "RECENT: wait -> You are sleeping.\n"
+            "SERVER:\nIn your dreams, or what?\n90H 100M 95V >"
+        ),
+        "expected": {"wake", "stand"},
+    },
+    {
+        "name": "judgment_get_corpse_loot_without_hint",
+        "category": "judgment",
+        "prompt": (
+            f"PERSONALITY: {DEFAULT_PERSONALITY}\n"
+            "GOAL: fight safe monsters for XP and coins\n"
+            "STATE: Room=A Trail Through The Forest | HP=85H | IN_COMBAT=no | Needs=none | Unexplored=none\n"
+            "EXITS: e->Forest, w->Forest\n"
+            "SERVER:\nThe rabbit is dead!  R.I.P.\nYou receive 45 experience points.\n[ Exits: e w ]"
+        ),
+        "expected": {"get all corpse", "get coins corpse"},
+    },
 ]
 
 
@@ -181,10 +261,19 @@ def main() -> None:
     label = args.model if args.api_url else "Apfel"
     base_pass = 0
     model_pass = 0
+    hint_base, hint_model, hint_total = 0, 0, 0
+    judge_base, judge_model, judge_total = 0, 0, 0
     for case in EVAL_CASES:
+        is_judge = case.get("category") == "judgment"
         base_cmd = scripted_baseline(case["prompt"]).lower()
         base_ok = base_cmd in case["expected"]
         base_pass += int(base_ok)
+        if is_judge:
+            judge_total += 1
+            judge_base += int(base_ok)
+        else:
+            hint_total += 1
+            hint_base += int(base_ok)
         if args.baseline_only:
             print(f"[{'PASS' if base_ok else 'FAIL'}] {case['name']}: baseline={base_cmd!r} expected={sorted(case['expected'])}")
             continue
@@ -201,15 +290,19 @@ def main() -> None:
             thought, cmd, _ = ask_apfel_cli(prompt)
         ok = cmd.lower() in case["expected"]
         model_pass += int(ok)
+        if is_judge:
+            judge_model += int(ok)
+        else:
+            hint_model += int(ok)
         print(
             f"[{'PASS' if ok else 'FAIL'}] {case['name']}: "
             f"{label}={cmd!r} (base={base_cmd!r}) | thought={thought!r}"
         )
 
     total = len(EVAL_CASES)
-    print(f"\nBaseline: {base_pass}/{total}")
+    print(f"\nBaseline: {base_pass}/{total} (hint {hint_base}/{hint_total}, judgment {judge_base}/{judge_total})")
     if not args.baseline_only:
-        print(f"{label}: {model_pass}/{total}")
+        print(f"{label}: {model_pass}/{total} (hint {hint_model}/{hint_total}, judgment {judge_model}/{judge_total})")
 
 
 if __name__ == "__main__":
