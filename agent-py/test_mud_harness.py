@@ -1484,6 +1484,35 @@ class TestMudMcp(unittest.TestCase):
                 "Solve thirst -> use 'drink fountain'",
             )
 
+    def test_autopilot_sleeping_guardrail_skips_llm(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "You are sleeping.\n21H 100M 95V >",
+            ])
+            s.position = "sleeping"
+            s.max_hp = 105
+            s.last_output = "In your dreams, or what?\n21H 100M 95V >"
+            with mock.patch("mud_lib.llm.ask_apfel_cli", side_effect=AssertionError("LLM should not be called while sleeping")):
+                out = s.autopilot("explore", turns=1, stop_hp=1, hint_only=False)
+            self.assertIn("guardrail:", out)
+            self.assertEqual(s.client.sent, [])
+
+    def test_bakery_no_money_sets_cooldown_and_stops_loop(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "The baker tells you, 'If you have no money, you'll have to go!'\n55H 100M 95V >",
+            ])
+            s.hungry = True
+            s.food_status = "none"
+            s.current_room = "The Bakery [s]"
+            s.memory.ensure_room("The Bakery [s]", ["s"])
+            s.act("buy 2 danish")
+            self.assertTrue(s._recover_hunger_failed)
+            self.assertGreater(s._recover_hunger_cooldown, 0)
+            self.assertIsNone(s._recovery_hint())
+
 
 if __name__ == "__main__":
     unittest.main()

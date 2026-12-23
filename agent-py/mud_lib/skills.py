@@ -256,8 +256,12 @@ class NeedsRecoverySkill(Skill):
                 arrived, _ = session._goto_target("Bakery")
                 if arrived:
                     session.act("buy 2 danish")
+                    buy_low = session.last_output.lower()
                     if session.bag_full:
                         actions_taken.append("bakery -> bag full")
+                    elif any(m in buy_low for m in ("no money", "cannot afford", "don't have enough")):
+                        session.food_status = "none"
+                        actions_taken.append("bakery -> no money")
                     else:
                         session.act("eat danish")
                         actions_taken.append("bakery -> buy 2 danish -> eat danish")

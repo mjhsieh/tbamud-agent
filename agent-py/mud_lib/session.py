@@ -444,8 +444,13 @@ class MudSession:
             self._dark_entry = None
         self._sync_room_from_text(out, move_dir=move_dir)
 
-        if any(err in out for err in FAILURE_MARKERS):
+        if any(err in out for err in FAILURE_MARKERS) or (
+            cmd_lower.startswith("buy ") and any(m in low_out for m in ("no money", "cannot afford", "don't have enough"))
+        ):
             self.memory.record_failure(self.current_room, cmd)
+            if cmd_lower.startswith("buy ") and any(m in low_out for m in ("no money", "cannot afford", "don't have enough")):
+                self._recover_hunger_failed = True
+                self._recover_hunger_cooldown = 12
 
         if "You have " in out and ("exp," in out or "hit," in out):
             parsed = parse_score_stats(out)
@@ -617,15 +622,13 @@ class MudSession:
         return False
 
     def _recovery_hint(self) -> str | None:
+        if self._recovery_blocked():
+            return None
         room = self.current_room or ""
         if self.thirsty:
-            if "Temple Square" in room:
-                return "Solve thirst -> use 'drink fountain'"
-            return None if self._recovery_blocked() else "Solve thirst -> use 'recover'"
+            return "Solve thirst -> use 'drink fountain'" if "Temple Square" in room else "Solve thirst -> use 'recover'"
         if self.hungry:
-            if "The Bakery" in room:
-                return "Solve hunger -> use 'buy 2 danish'"
-            return None if self._recovery_blocked() else "Solve hunger -> use 'recover'"
+            return "Solve hunger -> use 'buy 2 danish'" if "The Bakery" in room else "Solve hunger -> use 'recover'"
         return None
 
     def _unknown_npc_keyword(self) -> str | None:
@@ -722,9 +725,12 @@ class MudSession:
             else:
                 hint_line = self._current_hint()
                 hint_cmd = self._extract_hint_command(hint_line)
-                if hint_cmd == "flee" or (hint_only and hint_cmd is not None):
+                guardrail = hint_cmd in ("flee", "wake", "stand", "recall") or (
+                    self.position == "sleeping" and hint_cmd in ("wait", "score")
+                )
+                if guardrail or (hint_only and hint_cmd is not None):
                     cmd = hint_cmd
-                    tag_prefix = "guardrail" if hint_cmd == "flee" and not hint_only else "hint-only"
+                    tag_prefix = "guardrail" if guardrail and not hint_only else "hint-only"
                     thought = f"{tag_prefix}: {hint_line}"
                     note = ""
                 else:

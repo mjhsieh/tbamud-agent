@@ -113,7 +113,9 @@ def main() -> None:
             else:
                 hint_line = session._current_hint()
                 hint_cmd = session._extract_hint_command(hint_line)
-                if hint_cmd in ("flee", "wake", "stand", "recall"):
+                if hint_cmd in ("flee", "wake", "stand", "recall") or (
+                    session.position == "sleeping" and hint_cmd in ("wait", "score")
+                ):
                     command, thought = hint_cmd, f"(guardrail: {hint_line})"
                 elif args.hint_only and hint_cmd is not None:
                     command, thought = hint_cmd, f"(hint-only: {hint_line})"
