@@ -26,8 +26,12 @@ CANDIDATES_DIR = SKILLS_DIR / "candidates"
 PROPOSAL_SYSTEM_PROMPT = (
     "Propose one declarative tbaMUD RecipeSkill JSON object for a recurring gameplay friction pattern.\n"
     "Return ONLY valid JSON with keys: kind ('recipe'), name (snake_case), priority (15-95), "
-    "in_combat (false or null), room_contains (substring or ''), text_contains (list of 1-2 lowercase substrings), "
-    "hint (e.g. \"Read sign -> use 'read sign'\")."
+    "in_combat (false or null), room_contains (lowercase substring or ''), "
+    "text_contains (list of 1-2 lowercase substrings), "
+    "hint (MUST include \"use '<cmd>'\").\n"
+    'Example: {"kind":"recipe","name":"east_gate_closed","priority":75,"in_combat":false,'
+    '"room_contains":"outside the east gate","text_contains":["seems to be closed"],'
+    '"hint":"Gate locked at night -> use \'recall\'"}'
 )
 
 

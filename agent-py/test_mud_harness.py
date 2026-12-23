@@ -1471,6 +1471,7 @@ class TestMudMcp(unittest.TestCase):
                 "banking_and_upgrade",
                 "inventory_cleanup",
                 "needs_recovery",
+                "east_gate_closed",
             ],
         )
         with tempfile.TemporaryDirectory() as tmp:

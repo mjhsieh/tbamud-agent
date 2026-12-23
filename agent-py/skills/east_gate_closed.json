@@ -1,0 +1,11 @@
+{
+  "kind": "recipe",
+  "name": "east_gate_closed",
+  "priority": 85,
+  "in_combat": false,
+  "room_contains": "outside the east gate",
+  "text_contains": [
+    "seems to be closed"
+  ],
+  "hint": "Gate locked at night -> use 'recall'"
+}
