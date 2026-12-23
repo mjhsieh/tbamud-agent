@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import re
 from typing import Any
 
+from mud_lib.parser import DIR_ALIASES, REVERSE_DIR
+
 PROTECTED_ITEMS = ("teleporter", "canteen", "danish", "potato", "torch", "lantern")
 _SHOP_VENDORS = ("weaponsmith", "armorer", "shopkeeper")
 
@@ -34,6 +36,63 @@ class Skill:
 
     def hint(self, session: Any, ctx: SkillContext) -> str | None:
         return None
+
+
+class LightManagementSkill(Skill):
+    """Handle dark rooms, burned-out light swaps, and General Store restock."""
+
+    name = "light_management"
+    priority = 10
+
+    def hint(self, session: Any, ctx: SkillContext) -> str | None:
+        if getattr(session, "light_out", False) and (
+            "it is pitch black" in ctx.lower
+            or "alas, you cannot go that way" in ctx.lower
+            or any(m in ctx.lower for m in ("don't seem to have a torch", "do not have a torch", "already using a light"))
+        ):
+            if int(getattr(session, "_dark_backouts", 0)) >= 3 or "alas, you cannot go that way" in ctx.lower:
+                return "Dark & stuck -> use 'recall'"
+            if any(m in ctx.lower for m in ("don't seem to have a torch", "do not have a torch", "already using a light")):
+                move_dir = getattr(session, "last_move_dir", "") or DIR_ALIASES.get(session.last_command.lower(), "")
+                rev = REVERSE_DIR.get(move_dir)
+                if rev:
+                    return f"Dark & no torch -> back out via '{rev}'"
+                return "No torch in bag -> use 'recall'"
+            return "Pitch black -> use 'hold torch'"
+        if getattr(session, "need_light_swap", False) and "it is pitch black" not in ctx.lower:
+            if session.last_command.lower() == "remove torch":
+                return "Light burned out -> use 'hold torch'"
+            return "Light burned out -> use 'remove torch'"
+        if getattr(session, "need_light_buy", False) and "it is pitch black" not in ctx.lower:
+            if session.memory and session._has_mapped_room("general store") and getattr(session, "gold", 0) >= 15:
+                return "Out of light -> use 'recover'"
+        return None
+
+    def restock_light(self, session: Any) -> str | None:
+        """Equip a spare torch or buy a lantern/torch at General Store."""
+        if not (session.light_out or session.need_light_buy):
+            return None
+        if session.light_out:
+            session.act("hold torch")
+            lower_out = session.last_output.lower()
+            need_store = "don't" in lower_out or "do not" in lower_out
+        else:
+            need_store = True
+        if not need_store:
+            return "hold torch"
+        arrived, _ = session._goto_target("General Store")
+        if not arrived:
+            return None
+        light_item = "lantern" if session.gold >= 106 else "torch"
+        session.act(f"buy {light_item}")
+        session.act(f"hold {light_item}")
+        if "already using a light" in session.last_output.lower():
+            session.act("remove torch")
+            if "not using" in session.last_output.lower() or "don't" in session.last_output.lower():
+                session.act("remove lantern")
+            session.act(f"hold {light_item}")
+        session.need_light_buy = False
+        return f"general store -> buy {light_item} -> hold {light_item}"
 
 
 class BankingAndUpgradeSkill(Skill):
@@ -121,8 +180,18 @@ class SkillRegistry:
     def register(self, skill: Skill) -> None:
         self._skills = sorted([*self._skills, skill], key=lambda s: (s.priority, s.name))
 
-    def first_hint(self, session: Any, ctx: SkillContext) -> str | None:
+    def first_hint(
+        self,
+        session: Any,
+        ctx: SkillContext,
+        min_priority: int | None = None,
+        max_priority: int | None = None,
+    ) -> str | None:
         for skill in self._skills:
+            if min_priority is not None and skill.priority < min_priority:
+                continue
+            if max_priority is not None and skill.priority > max_priority:
+                continue
             hint = skill.hint(session, ctx)
             if hint:
                 return hint
@@ -130,6 +199,7 @@ class SkillRegistry:
 
 
 DEFAULT_SKILLS = SkillRegistry([
+    LightManagementSkill(),
     BankingAndUpgradeSkill(),
     InventoryCleanupSkill(),
 ])

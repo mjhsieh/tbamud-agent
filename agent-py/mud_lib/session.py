@@ -660,28 +660,8 @@ class MudSession:
             self._recover_hunger_failed = False
             self._recover_hunger_cooldown = 0
 
-        if self.light_out or self.need_light_buy:
-            if self.light_out:
-                self.act("hold torch")
-                lower_out = self.last_output.lower()
-                need_store = "don't" in lower_out or "do not" in lower_out
-            else:
-                need_store = True
-            if need_store:
-                arrived, _ = self._goto_target("General Store")
-                if arrived:
-                    light_item = "lantern" if self.gold >= 106 else "torch"
-                    self.act(f"buy {light_item}")
-                    self.act(f"hold {light_item}")
-                    if "already using a light" in self.last_output.lower():
-                        self.act("remove torch")
-                        if "not using" in self.last_output.lower() or "don't" in self.last_output.lower():
-                            self.act("remove lantern")
-                        self.act(f"hold {light_item}")
-                    self.need_light_buy = False
-                    actions_taken.append(f"general store -> buy {light_item} -> hold {light_item}")
-            else:
-                actions_taken.append("hold torch")
+        if (light_action := _skills_mod.LightManagementSkill().restock_light(self)) is not None:
+            actions_taken.append(light_action)
         if not is_in_combat(self.last_output) and self._needs_rest():
             if self.position != "sleeping":
                 self.act("sleep")

@@ -168,27 +168,9 @@ def prioritized_hint(
         return "Recovered -> use 'wake'"
     if session.position != "standing" and not session._needs_rest(stats):
         return "Recovered -> use 'stand'"
-    if session.light_out and (
-        "it is pitch black" in lower
-        or "alas, you cannot go that way" in lower
-        or any(m in lower for m in ("don't seem to have a torch", "do not have a torch", "already using a light"))
-    ):
-        if int(getattr(session, "_dark_backouts", 0)) >= 3 or "alas, you cannot go that way" in lower:
-            return "Dark & stuck -> use 'recall'"
-        if any(m in lower for m in ("don't seem to have a torch", "do not have a torch", "already using a light")):
-            move_dir = getattr(session, "last_move_dir", "") or DIR_ALIASES.get(session.last_command.lower(), "")
-            rev = REVERSE_DIR.get(move_dir)
-            if rev:
-                return f"Dark & no torch -> back out via '{rev}'"
-            return "No torch in bag -> use 'recall'"
-        return "Pitch black -> use 'hold torch'"
-    if getattr(session, "need_light_swap", False) and "it is pitch black" not in lower:
-        if session.last_command.lower() == "remove torch":
-            return "Light burned out -> use 'hold torch'"
-        return "Light burned out -> use 'remove torch'"
-    if getattr(session, "need_light_buy", False) and "it is pitch black" not in lower:
-        if session.memory and session._has_mapped_room("general store") and getattr(session, "gold", 0) >= 15:
-            return "Out of light -> use 'recover'"
+    skill_ctx = SkillContext(lower=lower, in_combat=in_combat, stats=stats, failed=failed)
+    if (early_skill_hint := DEFAULT_SKILLS.first_hint(session, skill_ctx, max_priority=30)) is not None:
+        return early_skill_hint
     if 'labeled "teleporter"' in lower:
         return "Useful item -> use 'get teleporter'"
     if "r.i.p." in lower:
@@ -197,8 +179,7 @@ def prioritized_hint(
         return "Clean up empty corpse -> use 'sac corpse'"
     if getattr(session, "practice_pending", False) and "guildmaster" in lower:
         return "Leveled up! -> use 'practice'"
-    skill_ctx = SkillContext(lower=lower, in_combat=in_combat, stats=stats, failed=failed)
-    if (skill_hint := DEFAULT_SKILLS.first_hint(session, skill_ctx)) is not None:
+    if (skill_hint := DEFAULT_SKILLS.first_hint(session, skill_ctx, min_priority=31)) is not None:
         return skill_hint
     if (rec := session._recovery_hint()) is not None:
         if "eat danish" in failed and session.hungry and not session.thirsty:
