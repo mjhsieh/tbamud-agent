@@ -20,6 +20,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from mud_lib import MudSession, parse_score_stats, truncate  # noqa: E402
+from mud_lib import advisor as advisor_mod  # noqa: E402
 from mud_lib.llm import ask_apfel_cli, ask_openai  # noqa: E402
 from mud_lib.policy import guard_invalid_command, guard_teleporter_command, guard_unneeded_consumption  # noqa: E402
 from mud_lib.session import DEFAULT_JSONL_BACKUPS, DEFAULT_MAX_JSONL_BYTES, rotate_file_if_needed  # noqa: E402
@@ -43,6 +44,8 @@ def main() -> None:
     parser.add_argument("--apfel-cli", action="store_true", help="Use local apfel CLI (--schema) instead of --api-url")
     parser.add_argument("--hint-only", action="store_true", help="Execute deterministic HINT directly when present, calling LLM only when HINT is None")
     parser.add_argument("--goal", default=DEFAULT_GOAL, help="High-level goal passed to the model")
+    parser.add_argument("--personality", default="", help="Optional player personality/priorities")
+    parser.add_argument("--advisor", action="store_true", help="Enable stall-triggered strategic advisor (apfel CLI)")
     parser.add_argument("--memory", default="", help="Path to JSON memory file")
     parser.add_argument("--memory-ttl", type=float, default=0.0, help="Expire rooms/notes older than N hours (0 to disable)")
     parser.add_argument("--runs-dir", default="", help="Directory for episode summary JSONL logs")
@@ -72,6 +75,12 @@ def main() -> None:
     login_ok = False
     error_msg = ""
     recent: list[str] = []
+    trace: list[str] = []
+    goal = args.goal
+    advisor_cmd: str | None = None
+    steps_since_progress = 0
+    hint_total = 0
+    hint_followed = 0
 
     try:
         session.connect(
@@ -85,6 +94,8 @@ def main() -> None:
             enforce_repo_root=False,
         )
         login_ok = True
+        if args.personality.strip():
+            session.personality = args.personality.strip()
         print(f"[OPENING]\n{session.last_output}\n", flush=True)
 
         session.act("score")
@@ -102,13 +113,22 @@ def main() -> None:
                 print(f"[SERVER]\n{session.last_output}\n", flush=True)
                 continue
 
+            assert session.memory is not None
+            rooms_before = len(session.memory.data["rooms"])
+            xp_before = final_stats.get("xp", 0)
+            gold_before = final_stats.get("gold", 0)
             note = ""
-            if args.policy == "script":
+            hint_line: str | None = None
+            hint_cmd: str | None = None
+            override_cmd = advisor_cmd or session._pop_override_command()
+            advisor_cmd = None
+            if override_cmd is not None:
+                command, thought = override_cmd, "dashboard manual override"
+            elif args.policy == "script":
                 if not script_queue:
                     break
                 command, thought = script_queue.popleft(), "(script policy)"
             elif args.policy == "random":
-                assert session.memory is not None
                 exits = session.memory.data["rooms"].get(session.current_room or "", {}).get("exits", [])
                 command = rng.choice(exits or ["n", "s", "e", "w", "look", "score"])
                 thought = "(random policy)"
@@ -124,7 +144,12 @@ def main() -> None:
                 elif args.hint_only and hint_cmd is not None:
                     command, thought = hint_cmd, f"(hint-only: {hint_line})"
                 else:
-                    prompt = session._build_apfel_prompt(args.goal, recent, sanitize=args.apfel_cli)
+                    prompt = session._build_apfel_prompt(
+                        goal,
+                        recent,
+                        personality=session.personality,
+                        sanitize=args.apfel_cli,
+                    )
                     llm_calls += 1
                     try:
                         if args.apfel_cli:
@@ -150,6 +175,15 @@ def main() -> None:
                         thought = f"(blocked unneeded consumption: {command}; {thought})"
                         command, note = blocked_cmd, ""
 
+            if hint_cmd is not None:
+                hint_total += 1
+                cmd_norm = command.strip().lower()
+                if cmd_norm == hint_cmd.lower() or ("'kick' or 'wait'" in (hint_line or "") and cmd_norm in ("kick", "wait")):
+                    hint_followed += 1
+
+            room_before = session.current_room
+            tag = "[OVERRIDE" if override_cmd is not None else f"[{args.policy.upper()}"
+            session.log_live(f"{tag} #{turn}] hint={hint_line!r} | cmd={command!r} | thought={thought}")
             print(f"[TURN {turn}] thought: {thought}", flush=True)
             print(f"[TURN {turn} ->] {command}", flush=True)
             session.act(command, note=note)
@@ -159,6 +193,7 @@ def main() -> None:
 
             out = session.last_output
             print(f"[SERVER]\n{out}\n", flush=True)
+            trace.append(f"{turn}. {command} -> {session.current_room or '?'} ({thought})")
             recent.append(f"{command} -> {truncate(out, 100)}")
             recent = recent[-4:]
 
@@ -172,6 +207,37 @@ def main() -> None:
                 final_stats.update(parsed)
             if session.current_room:
                 final_stats["room"] = session.current_room
+
+            session.log_gameplay_step({
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                "version": session.code_version,
+                "step": turn,
+                "goal": goal,
+                "room": room_before,
+                "room_after": session.current_room,
+                "hint": hint_line,
+                "cmd": command,
+                "thought": thought,
+                "hp": parsed.get("hp"),
+                "mv": parsed.get("mv"),
+                "output": truncate(out, 800),
+                **({"death": session.last_death} if session._death_this_act and session.last_death is not None else {}),
+            })
+
+            made_progress = (
+                len(session.memory.data["rooms"]) > rooms_before
+                or final_stats.get("xp", 0) > xp_before
+                or final_stats.get("gold", 0) > gold_before
+            )
+            steps_since_progress = 0 if made_progress else steps_since_progress + 1
+            if args.advisor and args.policy == "llm" and not args.hint_only and advisor_mod.should_advise(steps_since_progress):
+                new_goal, next_cmd, adv_reason = advisor_mod.advise_goal_apfel(session, goal, trace[-6:])
+                if new_goal != goal or next_cmd:
+                    session.log_live(f"[ADVISOR #{turn}] reason={adv_reason!r} | goal={new_goal!r} | cmd={next_cmd!r}")
+                    print(f"[ADVISOR #{turn}] reason={adv_reason} | goal={new_goal} | cmd={next_cmd}", flush=True)
+                goal = new_goal
+                advisor_cmd = next_cmd
+                steps_since_progress = 0
 
             time.sleep(max(0.0, args.delay))
             turn += 1

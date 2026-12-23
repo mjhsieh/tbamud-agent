@@ -855,6 +855,7 @@ class MudSession:
         stop_hp: int = 8,
         personality: str = "",
         hint_only: bool = False,
+        enable_advisor: bool = False,
     ) -> str:
         """Delegate N tactical turns to local apfel CLI, pausing early on low HP or death."""
         if self.client is None or self.memory is None:
@@ -969,7 +970,7 @@ class MudSession:
                 or gold_gain > gold_before_step
             )
             steps_since_progress = 0 if made_progress else steps_since_progress + 1
-            if not hint_only and _advisor_mod.should_advise(steps_since_progress) and step < max_turns:
+            if enable_advisor and not hint_only and _advisor_mod.should_advise(steps_since_progress) and step < max_turns:
                 if apfel_bin is None:
                     apfel_bin = _llm_mod.find_apfel_bin()
                 new_goal, next_cmd, adv_reason = _advisor_mod.advise_goal_apfel(
