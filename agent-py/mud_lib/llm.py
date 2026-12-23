@@ -177,7 +177,7 @@ def ask_openai(
     if is_ollama_chat:
         ollama_variants = [
             {"stream": False, "think": False, "format": schema, "options": {"temperature": 0.2, "num_predict": max_tokens}},
-            {"stream": False, "format": schema, "options": {"temperature": 0.2, "num_predict": max_tokens}},
+            {"stream": False, "think": False, "options": {"temperature": 0.2, "num_predict": max_tokens}},
             {"stream": False, "options": {"temperature": 0.2, "num_predict": max_tokens}},
         ]
         for extra in ollama_variants:
@@ -243,7 +243,7 @@ def ask_openai(
     raw_content = str(msg.get("content") or "").strip()
     content = re.sub(r"<think>.*?</think>", "", raw_content, flags=re.DOTALL).strip()
     if not content:
-        content = str(msg.get("reasoning") or msg.get("reasoning_content") or "").strip()
+        content = str(msg.get("thinking") or msg.get("reasoning") or msg.get("reasoning_content") or "").strip()
     match = re.search(r"\{.*\}", content, re.DOTALL)
     if match:
         try:
