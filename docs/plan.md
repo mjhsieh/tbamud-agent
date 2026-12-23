@@ -3,14 +3,14 @@
 Single TODO list. **Open items first**; completed work is collapsed at the bottom.
 
 ## Open
-
-### Watchouts
-- [ ] **`get_mob_role()` last-word alias**: `MemoryStore.get_mob_role()` falls back to matching `clean.split()[-1]`, so two distinct mobs sharing a generic noun (e.g. `city guard` vs `royal guard`) share the first recorded role. Low risk now; revisit if misclassified mobs appear.
+_No open items — all tracked items and watchouts are complete._
 
 ---
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **`get_mob_role()` last-word alias collision fix**: Restricted multi-word role fallback in `MemoryStore.get_mob_role()` to exact matches or single-word role entries (e.g. `lumberjack` → `john the lumberjack`), and required consensus for single-word queries (verified against `tbamud` `*.mob` collisions like `pet shop boy` vs `tim thief boy`).
 
 - [x] **Duplicate forest room key loop fix** (`43f338b`): `MemoryStore.record_move()` and `_sync_room_from_text()` now record self-loop / duplicate-key moves when `move_dir in exits`, clearing explored maze exits from `unexplored_exits`.
 - [x] **Zone-travel / hunting hint when town is mapped** (`5bf5365`): When `Needs=none`, HP is healthy, and Midgaard has no unexplored exits, suggest `goto <recommended L7-10 zone>` (`The Edge Of The Forest`, `The Plains`, or `The Grand Sewer`).

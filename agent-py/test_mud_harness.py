@@ -2151,6 +2151,21 @@ class TestMudMcp(unittest.TestCase):
             s.last_output = "Forest Trail\n[ Exits: n s ]\nA small brown-red chipmunk dashes from tree to tree here.\n"
             self.assertEqual(s._unknown_npc_keyword(), "chipmunk")
 
+    def test_get_mob_role_avoids_multiword_last_word_collision(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            m = MemoryStore(pathlib.Path(tmp) / "mem.json", ttl_hours=0.0)
+            # Single-word role still resolves multi-word consider key (lumberjack -> john the lumberjack)
+            m.record_mob_role("lumberjack", "peaceful", "good")
+            self.assertEqual(m.get_mob_role("john the lumberjack"), "peaceful")
+            # Multi-word entries sharing a generic noun (e.g. tbaMUD 'pet shop boy' vs 'tim thief boy')
+            # must NOT cross-contaminate each other.
+            m.record_mob_role("pet shop boy", "vendor", "good")
+            self.assertIsNone(m.get_mob_role("tim thief boy"))
+            # Single-word query returns role only when all matching entries agree
+            self.assertEqual(m.get_mob_role("boy"), "vendor")
+            m.record_mob_role("tim thief boy", "monster", "evil")
+            self.assertIsNone(m.get_mob_role("boy"))
+
 
 if __name__ == "__main__":
     unittest.main()

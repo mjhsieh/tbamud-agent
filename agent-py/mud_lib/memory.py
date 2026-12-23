@@ -281,16 +281,23 @@ class MemoryStore:
         entry = mc.get(clean) or mc.get(target.strip().lower())
         if entry and entry.get("role"):
             return entry["role"]
-        keyword = clean.split()[-1] if clean else ""
+        parts = clean.split()
+        keyword = parts[-1] if parts else ""
         if not keyword:
             return None
-        for key, candidate in mc.items():
-            if not candidate.get("role"):
-                continue
-            key_clean = self._normalize_mob_key(key)
-            if key_clean and key_clean.split()[-1] == keyword:
-                return candidate["role"]
-        return None
+        # Only inherit from a single-word entry (e.g. 'lumberjack' -> 'john the lumberjack'),
+        # or for a single-word query when all matching entries agree on the same role.
+        if len(parts) > 1:
+            kw_entry = mc.get(keyword)
+            if kw_entry and kw_entry.get("role"):
+                return kw_entry["role"]
+            return None
+        roles = {
+            candidate["role"]
+            for key, candidate in mc.items()
+            if candidate.get("role") and (kc := self._normalize_mob_key(key)) and kc.split()[-1] == keyword
+        }
+        return next(iter(roles)) if len(roles) == 1 else None
 
     def is_mob_safe(self, target: str, level: int = 1) -> bool | None:
         clean = " ".join(target.strip().lower().split())
