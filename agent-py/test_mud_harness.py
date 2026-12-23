@@ -2134,6 +2134,23 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(s.memory.unexplored_exits(key), ["e", "s", "w"])
             self.assertIsNone(s.memory.find_path(key, "nonexistent"))
 
+    def test_unknown_npc_keyword_squirrel_and_chipmunk(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            s.last_raw_output = (
+                "Forest Trail\n[ Exits: n s ]\n"
+                "\x1b[33mA gray squirrel with a bushy tail is foraging for nuts here.\x1b[0m\n"
+            )
+            s.last_output = "Forest Trail\n[ Exits: n s ]\nA gray squirrel with a bushy tail is foraging for nuts here.\n"
+            self.assertEqual(s._unknown_npc_keyword(), "squirrel")
+
+            s.last_raw_output = (
+                "Forest Trail\n[ Exits: n s ]\n"
+                "\x1b[33mA small brown-red chipmunk dashes from tree to tree here.\x1b[0m\n"
+            )
+            s.last_output = "Forest Trail\n[ Exits: n s ]\nA small brown-red chipmunk dashes from tree to tree here.\n"
+            self.assertEqual(s._unknown_npc_keyword(), "chipmunk")
+
 
 if __name__ == "__main__":
     unittest.main()
