@@ -1653,6 +1653,22 @@ class TestMudMcp(unittest.TestCase):
             self.assertIn("Recent Deaths:", s.map_summary())
             self.assertIn("The Circle Of Stones [e]", s.map_summary())
 
+    def test_zone_travel_hint_when_town_mapped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            s.level = 7
+            s.current_room = "The Temple Square [e,n,s,w]"
+            s.memory.ensure_room("The Temple Square [e,n,s,w]", ["e", "n", "s", "w"])
+            s.memory.ensure_room("The Edge Of The Forest [e,w]", ["e", "w"])
+            s.memory.record_move("The Temple Square [e,n,s,w]", "w", "The Edge Of The Forest [e,w]")
+            self.assertEqual(
+                s._prioritized_hint([], None, {"hp": 90, "max_hp": 90}, []),
+                "Town mapped, leave to hunt -> use 'goto The Edge Of The Forest'",
+            )
+            # Suppressed once outside Midgaard
+            s.current_room = "The Edge Of The Forest [e,w]"
+            self.assertIsNone(s._prioritized_hint([], None, {"hp": 90, "max_hp": 90}, []))
+
 
 if __name__ == "__main__":
     unittest.main()

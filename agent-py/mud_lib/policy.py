@@ -235,6 +235,22 @@ def prioritized_hint(
         return f"Explore exit -> use '{unexplored[0]}'"
     if path_hint:
         return f"Follow path -> use '{path_hint[0]}'"
+    if (
+        not session.thirsty
+        and not session.hungry
+        and not session._needs_rest(stats)
+        and session.memory
+        and hasattr(session.memory, "find_zone_card")
+    ):
+        zcard = session.memory.find_zone_card(session.current_room)
+        if zcard and str(zcard.get("name", "")).lower() == "midgaard":
+            hunt_targets = ("The Edge Of The Forest", "The Plains", "The Grand Sewer")
+            for target in hunt_targets:
+                cmd = f"goto {target}"
+                if cmd in failed or session.last_command.lower() == cmd.lower():
+                    continue
+                if session.memory.find_path(session.current_room or "", target) is not None:
+                    return f"Town mapped, leave to hunt -> use '{cmd}'"
     return None
 
 
