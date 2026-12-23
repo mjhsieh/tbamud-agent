@@ -23,4 +23,10 @@ Local tbaMUD server and stdlib-only Python MCP harness for autonomous MUD play w
    python3 agent-py/mud_agent.py --policy script --turns 10
    ```
 
+## Scope (`tbaMUD` / Midgaard)
+
+This harness is tuned for the pinned local `tbaMUD` world (`server/Dockerfile`) rather than arbitrary MUD servers:
+- **World-specific skills & constants**: Midgaard services (`Temple Square` fountain, `The Bakery` danish, `General Store` torch/lantern, `The Temple Of Midgaard` ATM, `The Weapon Shop` `long sword` upgrade at `791g` + `30g` food reserve) and `PROTECTED_ITEMS` (`teleporter`, `canteen`, `danish`, `potato`, `torch`, `lantern`) live in [agent-py/skills/](agent-py/skills/) and [agent-py/mud_lib/skills.py](agent-py/mud_lib/skills.py).
+- **Protected NPCs & zones**: Midgaard vendors/guards and starter/mid-level zone cards (`Midgaard`, `Newbie Farm`, `Haon Dor`, `Miden'Nir`, `Midgaard Sewers`) are defined in [agent-py/mud_lib/policy.py](agent-py/mud_lib/policy.py) and [agent-py/mud_lib/memory.py](agent-py/mud_lib/memory.py).
+
 See [docs/README.md](docs/README.md) for architecture notes, reviews, and session handoffs.
