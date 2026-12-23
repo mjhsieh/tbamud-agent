@@ -243,7 +243,7 @@ class MudSession:
         max_hp = s.get("max_hp") or self.max_hp
         mv = s.get("mv")
         low_hp = hp is not None and (hp <= int(max_hp * 0.55) if max_hp else hp <= 14)
-        low_mv = mv is not None and mv <= 10
+        low_mv = mv is not None and mv <= 4
         return low_hp or low_mv
 
     def _sync_needs_from_text(self, text: str) -> None:
@@ -441,7 +441,7 @@ class MudSession:
         try:
             if cmd_lower == "wait":
                 self.last_command = cmd
-                default_wait = 15.0 if self.position != "standing" else 2.0
+                default_wait = 30.0 if self.position != "standing" else 2.0
                 wait_sec = max(debounce, default_wait)
                 self.log_live(f"[WAIT {wait_sec:.1f}s]")
                 out = self.client.read_turn(debounce=wait_sec, max_wait=max(wait_sec + 2.0, 4.5)).strip()

@@ -310,7 +310,7 @@ class NeedsRecoverySkill(Skill):
             hp = ctx.stats.get("hp")
             max_hp = ctx.stats.get("max_hp") or getattr(session, "max_hp", None)
             low_hp = hp is not None and (hp <= int(max_hp * 0.55) if max_hp else hp <= 14)
-            if not low_hp and mv is not None and mv <= 10:
+            if not low_hp and mv is not None and mv <= 4:
                 return "Low stamina -> use 'recover'"
             return "Low HP -> use 'recover'"
         return None
