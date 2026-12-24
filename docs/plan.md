@@ -3,7 +3,42 @@
 Single TODO list. **Open items first**; completed work is collapsed at the bottom.
 
 ## Open
-- (None — active backlog is clear.)
+
+### Gameplay & Recovery Priorities
+- [ ] **Post-death recovery goal** (`mud_lib/skills.py`, `mud_lib/policy.py`, `mud_lib/session.py`):
+  - Treat **almost-empty `inventory` + almost-empty `eq`** (e.g. no `<wielded>` weapon and minimal/no worn gear, whether from a death this run or logging in after an earlier death) as post-death state, and switch to a clear rebuild order instead of wandering empty-handed:
+    1. Try to grab the `teleporter` first if available (e.g. at its spawn room).
+    2. Check bank/ATM (`balance` / `withdraw`) to buy food, a starter weapon (`dagger` or `long sword`), and a lantern if needed.
+    3. Otherwise farm safe newbie mobs for starter gold/gear before heading back out.
+- [ ] **Inventory & gear management (`wear` / `wield` / `identify` / `sell` / `sac`)** (`mud_lib/skills.py`, `mud_lib/session.py`, `mud_lib/session_state.py`):
+  - Run `eq` at connect so `latest_equipment` and worn slots (especially `<wielded>`) are known.
+  - Field reflex: after looting non-coin items from a corpse, run `wear all` once to fill empty armor slots (and `wield <kw>` only if `<wielded>` is empty).
+  - In town at a shopkeeper (e.g. Weapon Shop / Armory / General Store): use free `identify <item>` (`shop.c:shopping_identify()`) to compare carried loot against currently worn gear (avg damage / AC-apply / light hours), equip stronger items, `sell` weaker ones, or `sac` if `"that thing is worthless!"`.
+
+### Experimental: `apfel`/AFM Learning (Frozen Weights)
+Goal: help a small stateless model (`apfel`/AFM, frozen weights) "learn" from play without weight updates. The harness carries the experience; AFM only sees a short, relevant digest. Do **1** first, then **2**, and measure each.
+
+- [ ] **1. Persistent lessons memory + `LESSONS:` prompt block** (`mud_lib/memory.py`, `mud_lib/session.py`, `mud_lib/policy.py`):
+  - Add a `lessons` store to `MemoryStore` (per-room and global), e.g. `{"room": ..., "text": "s needs boat", "kind": "blocked|safe|unsafe|clue", "turn": N, "hits": N}`. Distill from events we already detect: `FAILURE_MARKERS` moves (`edge_meta` `requires`/`locked`), `mob_consider` results, deaths (`killer_hint`), `read <clue>` snippets, and worthless-item `sell`/`sac` results.
+  - Dedupe, cap size, and decay/evict by `hits` and `last_verified`; never store raw transcript.
+  - In `build_apfel_prompt()`, inject at most 2-3 relevant `LESSONS:` lines (current room first, then keyword match against `last_output`), separate from `FACTS:` and `AVOID:`; sanitize via `sanitize_for_apfel()`.
+  - Tests: lesson recorded on boat/locked/unsafe-mob/death events, dedupe/cap, retrieval order, prompt injection stays within the length budget.
+- [ ] **2. Few-shot retrieval of past successful turns** (`mud_lib/memory.py` or new `mud_lib/fewshot.py`, `mud_lib/policy.py`, `runs/gameplay.jsonl`):
+  - Build a small index of past `(situation -> command)` pairs from `gameplay.jsonl` where the outcome was good (e.g. kill + XP gain, loot/sac completed, new room discovered, need cleared) and exclude loops, failures, and deaths.
+  - Situation key: room/zone, in_combat, needs, hint category, and normalized key tokens from `last_output`; retrieve top 1-3 by simple deterministic scoring (no embeddings needed at first).
+  - Inject as a compact `EXAMPLES:` block in `build_apfel_prompt()` (`state -> cmd`, one line each, sanitized, hard length cap); must be switchable off.
+  - Tests: only good-outcome turns indexed, retrieval is deterministic, prompt stays under budget, flag off = prompt unchanged.
+- [ ] **3. Measure (ablation, ties 1 and 2 together)** (`mud_agent.py`, `dashboard.py`, `summaries.jsonl`):
+  - Add flags (e.g. `--lessons/--no-lessons`, `--fewshot/--no-fewshot`) and log them in `summaries.jsonl`.
+  - Compare same turn budget: loops/revisit ratio, `ghost_exits`, deaths, XP/min, gold, tokens per turn. Keep a feature only if it beats the baseline.
+  - Optional later: offline LoRA on an open model from `gameplay.jsonl` (out of scope for AFM, which has frozen weights).
+
+> [!NOTE]
+> **Concerns on items 1–3 above:**
+> - **Item 1 overlap:** `build_apfel_prompt()` already sends `FACTS:` (`snippets`), `AVOID:` (`effective_failed_commands`), `SKIP_MOBS`, and `HINT:`. Duplicating those under `LESSONS:` wastes `apfel`'s small context window; scope `LESSONS:` strictly to facts not already surfaced (e.g., `deaths`/`killer_hint` and *why* an exit is blocked like `"s needs boat"`).
+> - **Item 2 log contamination:** `gameplay.jsonl` contains many `(guardrail: ...)` bypasses and older buggy loops; index only non-guardrail, clean positive-outcome turns, and keep each example to one ultra-compact line (`state -> cmd`).
+> - **Item 3 live variance:** Single 60-turn live runs are noisy (day/night gates, mob spawns, starting room). Evaluate `LESSONS:` and `EXAMPLES:` on `eval_apfel.py`'s no-`HINT` judgment cases first, then run multiple live comparisons.
+
 
 ---
 
