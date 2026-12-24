@@ -13,6 +13,8 @@
       "name": "corpse_loot",
       "priority": 20,
       "in_combat": false,
+      "or_attr": "unlooted_corpses",
+      "forbids_attr": "corpse_loot_done",
       "text_contains": ["r.i.p."],
       "hint": "Loot corpse -> use 'get all corpse'"
     },
@@ -20,6 +22,8 @@
       "name": "corpse_sac",
       "priority": 21,
       "in_combat": false,
+      "or_attr": "empty_corpses",
+      "forbids_attr": "corpse_sac_done",
       "text_contains": ["the corpse of", "seems to be empty"],
       "hint": "Clean up empty corpse -> use 'sac corpse'"
     },

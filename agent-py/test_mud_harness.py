@@ -2668,6 +2668,44 @@ class TestMudMcp(unittest.TestCase):
             s.auto_open_door_if_closed("e")
             self.assertEqual(s.client.sent[-3:], ["unlock gate e", "open gate e", "e"])
 
+    def test_structured_contains_tracking_for_room_and_corpse_items(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "A small mushroom grows nearby.\n90H 100M 80V >",
+                "Forest Path\n   Trees.\n[ Exits: e w ]\nA small mushroom grows nearby.\n90H 100M 80V >",
+                "You get a mushroom.\n90H 100M 80V >",
+                "A brown fox is dead! R.I.P. You receive 120 experience points.\n90H 100M 80V >",
+                "You have 90(90) hit, 100(100) mana and 80(95) movement points.\n90H 100M 80V >",
+                "You get 15 coins from the corpse of a brown fox.\n90H 100M 80V >",
+                "The corpse of a brown fox seems to be empty.\n90H 100M 80V >",
+                "You sacrifice the corpse of a brown fox to the gods.\n90H 100M 80V >",
+            ])
+            s.act("look")
+            s.act("e")
+            self.assertEqual(s.room_items, ["A small mushroom grows nearby."])
+            s.act("get mushroom")
+            self.assertEqual(s.room_items, [])
+
+            s.act("kill fox")
+            self.assertEqual(s.unlooted_corpses, 1)
+            s.act("score")  # R.I.P. text gone, structured unlooted_corpses still triggers loot hint
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 90}, []), "Loot corpse -> use 'get all corpse'")
+            s.act("get all corpse")
+            self.assertEqual(s.unlooted_corpses, 0)
+            self.assertTrue(s.corpse_loot_done)
+            self.assertNotEqual(s._prioritized_hint([], None, {"hp": 90}, []), "Loot corpse -> use 'get all corpse'")
+
+            s.act("get all corpse")
+            self.assertEqual(s.empty_corpses, 1)
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 90}, []), "Clean up empty corpse -> use 'sac corpse'")
+            s.act("sac corpse")
+            self.assertEqual(s.empty_corpses, 0)
+            self.assertTrue(s.corpse_sac_done)
+            self.assertNotEqual(
+                s._prioritized_hint([], None, {"hp": 90}, []),
+                "Clean up empty corpse -> use 'sac corpse'",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

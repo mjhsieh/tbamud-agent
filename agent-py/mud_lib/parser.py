@@ -189,6 +189,33 @@ def parse_inventory_items(text: str) -> list[str]:
     return items
 
 
+_ROOM_ITEM_MARKERS = (
+    "was left here",
+    "grows nearby",
+    "on the ground here",
+    "has been dropped here",
+    "is lying here",
+    "lies here",
+    'labeled "teleporter"',
+)
+
+
+def parse_room_items(text: str) -> list[str]:
+    """Extract ground item / corpse lines following `[ Exits: ... ]` in room output."""
+    match = EXITS_RE.search(text)
+    if not match:
+        return []
+    items: list[str] = []
+    for raw in text[match.end():].splitlines():
+        line = raw.strip()
+        if not line or re.match(r"^\d+H\s+\d+M\s+\d+V\b", line):
+            continue
+        low = line.lower()
+        if any(m in low for m in _ROOM_ITEM_MARKERS):
+            items.append(line)
+    return items
+
+
 def truncate(text: str, max_chars: int = 450) -> str:
     if len(text) <= max_chars:
         return text

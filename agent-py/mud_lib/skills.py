@@ -79,6 +79,7 @@ class RecipeSkill(Skill):
         self.text_contains = [str(s).lower() for s in spec.get("text_contains", [])]
         self.text_excludes = [str(s).lower() for s in spec.get("text_excludes", [])]
         self.requires_attr: str | None = spec.get("requires_attr")
+        self.or_attr: str | None = spec.get("or_attr")
         self.forbids_attr: str | None = spec.get("forbids_attr")
         self.not_failed = bool(spec.get("not_failed", True))
         self.hint_text = str(spec["hint"])
@@ -94,6 +95,10 @@ class RecipeSkill(Skill):
             return None
         if self.forbids_attr and bool(getattr(session, self.forbids_attr, False)):
             return None
+        if self.or_attr and bool(getattr(session, self.or_attr, False)):
+            if self.not_failed and self.command and self.command in ctx.failed:
+                return None
+            return self.hint_text
         if self.room_contains and self.room_contains not in (getattr(session, "current_room", "") or "").lower():
             return None
         if self.text_contains and not all(tok in ctx.lower for tok in self.text_contains):
@@ -188,11 +193,15 @@ class CorpseAndPracticeSkill(Skill):
     priority = 20
 
     def hint(self, session: Any, ctx: SkillContext) -> str | None:
-        if 'labeled "teleporter"' in ctx.lower:
+        if 'labeled "teleporter"' in ctx.lower and not getattr(session, "has_teleporter", False):
             return "Useful item -> use 'get teleporter'"
-        if "r.i.p." in ctx.lower:
+        unlooted = int(getattr(session, "unlooted_corpses", 0) or 0)
+        loot_done = bool(getattr(session, "corpse_loot_done", False))
+        if unlooted > 0 or ("r.i.p." in ctx.lower and not loot_done):
             return "Loot corpse -> use 'get all corpse'"
-        if "the corpse of" in ctx.lower and "seems to be empty" in ctx.lower:
+        empty_corpses = int(getattr(session, "empty_corpses", 0) or 0)
+        sac_done = bool(getattr(session, "corpse_sac_done", False))
+        if empty_corpses > 0 or ("the corpse of" in ctx.lower and "seems to be empty" in ctx.lower and not sac_done):
             return "Clean up empty corpse -> use 'sac corpse'"
         if getattr(session, "practice_pending", False) and "guildmaster" in ctx.lower:
             return "Leveled up! -> use 'practice'"

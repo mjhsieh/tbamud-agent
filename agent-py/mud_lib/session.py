@@ -24,6 +24,7 @@ from mud_lib.parser import (
     parse_inventory_items,
     parse_room,
     parse_room_details,
+    parse_room_items,
     parse_score_stats,
     parse_zones,
     truncate,
@@ -188,6 +189,11 @@ class MudSession:
         self.need_light_swap: bool = False
         self.need_light_buy: bool = False
         self._dark_backouts: int = 0
+        self.room_items: list[str] = []
+        self.unlooted_corpses: int = 0
+        self.empty_corpses: int = 0
+        self.corpse_loot_done: bool = False
+        self.corpse_sac_done: bool = False
         self._dark_entry: tuple[str, str] | None = None
         self.personality: str = ""
         self._recover_thirst_failed: bool = False
@@ -207,6 +213,48 @@ class MudSession:
         self._bank_checked_empty: bool = False
         self.has_long_sword: bool = False
         self._upgrade_withdraw_active: bool = False
+
+    def _sync_contains_from_text(self, text: str, cmd_lower: str, room_changed: bool) -> None:
+        """Maintain structured `contains` state for current-room ground items and corpses."""
+        low = text.lower()
+        if room_changed:
+            self.room_items = parse_room_items(text)
+            self.unlooted_corpses = 0
+            self.empty_corpses = 0
+            self.corpse_loot_done = False
+            self.corpse_sac_done = False
+        elif parse_room(text)[0]:
+            self.room_items = parse_room_items(text)
+
+        if "is dead! r.i.p." in low:
+            self.unlooted_corpses += 1
+            self.corpse_loot_done = False
+            self.corpse_sac_done = False
+        if cmd_lower == "get all corpse":
+            self.unlooted_corpses = 0
+            self.corpse_loot_done = True
+            if "seems to be empty" in low:
+                self.empty_corpses = max(self.empty_corpses, 1)
+                self.corpse_sac_done = False
+        elif cmd_lower == "sac corpse":
+            self.empty_corpses = 0
+            self.unlooted_corpses = 0
+            self.corpse_sac_done = True
+        elif "the corpse of" in low and "seems to be empty" in low:
+            self.empty_corpses = max(self.empty_corpses, 1)
+            self.unlooted_corpses = 0
+            self.corpse_sac_done = False
+
+        for gm in re.finditer(r"you get ([^.\n]+)\.", text, re.IGNORECASE):
+            got = gm.group(1).strip().lower()
+            if " from " not in got:
+                got_core = re.sub(r"^(?:a|an|the|some)\s+", "", got).strip()
+                if got_core:
+                    self.room_items = [item for item in self.room_items if got_core not in item.lower()]
+        for dm in re.finditer(r"you drop ([^.\n]+)\.", text, re.IGNORECASE):
+            dropped = dm.group(1).strip()
+            if dropped and all(dropped.lower() not in item.lower() for item in self.room_items):
+                self.room_items.append(f"{dropped} has been dropped here.")
 
     def _sync_light_from_text(self, text: str) -> None:
         lower = text.lower()
@@ -479,6 +527,7 @@ class MudSession:
         self._sync_needs_from_text(out)
         self._sync_position_from_text(out)
         self._sync_light_from_text(out)
+        prev_room = self.current_room
         low_out = out.lower()
         if "you can't carry that many items" in low_out:
             self.bag_full = True
@@ -514,6 +563,7 @@ class MudSession:
             self.memory.record_failure(dark_room, dark_dir)
             self._dark_entry = None
         self._sync_room_from_text(out, move_dir=move_dir)
+        self._sync_contains_from_text(out, cmd_lower, self.current_room != prev_room)
         if re.search(r"the (?:gate|door) (?:is opened|opens) from the other side", low_out):
             self.memory.clear_failed_moves(self.current_room)
 
