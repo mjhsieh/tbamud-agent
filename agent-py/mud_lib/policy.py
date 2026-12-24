@@ -586,3 +586,47 @@ def build_apfel_prompt(
         lines.append("RECENT: " + " ; ".join(clean(r) for r in recent[-2:]))
     lines.append(f"SERVER:\n{clean(truncate(session.last_output, 450))}")
     return "\n".join(lines)
+
+
+def resolve_guardrail_command(
+    session: Any,
+    hint_line: str | None,
+    hint_cmd: str | None,
+    *,
+    hint_only: bool = False,
+) -> tuple[str, str] | None:
+    """Return `(command, thought)` if deterministic guardrail or hint-only applies."""
+    if hint_cmd is None:
+        return None
+    guardrail = (
+        hint_cmd in ("flee", "wake", "stand", "recall", "recover")
+        or hint_cmd.lower().startswith(("consider ", "open ", "unlock ", "goto "))
+        or (hint_line or "").startswith("Follow path ->")
+        or (getattr(session, "position", None) == "sleeping" and hint_cmd in ("wait", "score"))
+    )
+    if not guardrail and not hint_only:
+        return None
+    tag_prefix = "guardrail" if guardrail and not hint_only else "hint-only"
+    return hint_cmd, f"({tag_prefix}: {hint_line})"
+
+
+def apply_post_llm_guards(
+    session: Any,
+    cmd: str,
+    thought: str,
+    note: str,
+    hint_cmd: str | None,
+) -> tuple[str, str, str]:
+    """Run deterministic translation and safety guards on an LLM-proposed command."""
+    if (translated := translate_llm_command(cmd)) is not None:
+        return translated, f"(translated natural cmd: {cmd}; {thought})", ""
+    guards = (
+        ("blocked teleporter cmd", guard_teleporter_command),
+        ("blocked invalid cmd", guard_invalid_command),
+        ("blocked invalid move", guard_invalid_move),
+        ("blocked unneeded consumption", guard_unneeded_consumption),
+    )
+    for label, guard_fn in guards:
+        if (blocked := guard_fn(session, cmd, hint_cmd)) is not None:
+            return blocked, f"({label}: {cmd}; {thought})", ""
+    return cmd, thought, note

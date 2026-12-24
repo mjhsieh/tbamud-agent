@@ -498,16 +498,8 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             else:
                 hint_line = self._current_hint()
                 hint_cmd = self._extract_hint_command(hint_line)
-                guardrail = (
-                    hint_cmd in ("flee", "wake", "stand", "recall", "recover")
-                    or (hint_cmd or "").lower().startswith(("consider ", "open ", "unlock ", "goto "))
-                    or (hint_line or "").startswith("Follow path ->")
-                    or (self.position == "sleeping" and hint_cmd in ("wait", "score"))
-                )
-                if guardrail or (hint_only and hint_cmd is not None):
-                    cmd = hint_cmd
-                    tag_prefix = "guardrail" if guardrail and not hint_only else "hint-only"
-                    thought = f"{tag_prefix}: {hint_line}"
+                if (resolved := _policy_mod.resolve_guardrail_command(self, hint_line, hint_cmd, hint_only=hint_only)) is not None:
+                    cmd, thought = resolved
                     note = ""
                 else:
                     if apfel_bin is None:
@@ -519,22 +511,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
                         self.log_live(f"[APFEL #{step}] hint={hint_line!r} | error={exc}")
                         stop_reason = f"apfel error: {exc}"
                         break
-                    translated_cmd = _policy_mod.translate_llm_command(cmd)
-                    if translated_cmd is not None:
-                        thought = f"(translated natural cmd: {cmd}; {thought})"
-                        cmd, note = translated_cmd, ""
-                    elif (blocked_cmd := _policy_mod.guard_teleporter_command(self, cmd, hint_cmd)) is not None:
-                        thought = f"(blocked teleporter cmd: {cmd}; {thought})"
-                        cmd, note = blocked_cmd, ""
-                    elif (blocked_cmd := _policy_mod.guard_invalid_command(self, cmd, hint_cmd)) is not None:
-                        thought = f"(blocked invalid cmd: {cmd}; {thought})"
-                        cmd, note = blocked_cmd, ""
-                    elif (blocked_cmd := _policy_mod.guard_invalid_move(self, cmd, hint_cmd)) is not None:
-                        thought = f"(blocked invalid move: {cmd}; {thought})"
-                        cmd, note = blocked_cmd, ""
-                    elif (blocked_cmd := _policy_mod.guard_unneeded_consumption(self, cmd, hint_cmd)) is not None:
-                        thought = f"(blocked unneeded consumption: {cmd}; {thought})"
-                        cmd, note = blocked_cmd, ""
+                    cmd, thought, note = _policy_mod.apply_post_llm_guards(self, cmd, thought, note, hint_cmd)
             if hint_cmd is not None:
                 hint_total += 1
                 cmd_norm = cmd.strip().lower()

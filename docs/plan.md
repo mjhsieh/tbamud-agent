@@ -3,13 +3,14 @@
 Single TODO list. **Open items first**; completed work is collapsed at the bottom.
 
 ## Open
-- [ ] **Deduplicate `autopilot` / `mud_agent.py` guardrail & step loop** (`policy.py`, `session.py`, `mud_agent.py`): extract a shared `resolve_guardrail_command()` (and shared step/guard runner) so `mud_agent.py` and `MudSession.autopilot()` cannot drift (`agy-sonnet-2026-12-24.md` #3).
 - [ ] **Harden advisor POC before enabling** (`mud_lib/advisor.py`, `mud_mcp.py`): pass `satisfied_reqs` into `find_path()`, sanitize `killer_hint` in the advisor prompt, and either expose `enable_advisor` in MCP or document it as CLI-only.
 
 ---
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **Deduplicate `autopilot` / `mud_agent.py` guardrail & step loop** (`policy.py`, `session.py`, `mud_agent.py`): Extracted `resolve_guardrail_command()` and `apply_post_llm_guards()` into `policy.py` and wired both `MudSession.autopilot()` and `mud_agent.py` through them (`unlock ` guardrail included).
 
 - [x] **Add `recover` to deterministic guardrails**: Added `"recover"` to the deterministic guardrail tuple in `MudSession.autopilot()` (`session.py`) and `mud_agent.py`, with `test_recover_hint_enforced_by_guardrail` verifying `LLM` is bypassed on low-stamina/HP `recover` hints.
 - [x] **Live-validate HEAD & enforce `Follow path ->` guardrail**: Ran 60-turn `mud_agent.py` validation (`20->90 HP`, 0 `attack`/death errors, `revisit_ratio: 0.917`), traced the `Market Square <-> Main Street` loop to `apfel` ignoring `Follow path -> use 'w'`, and added `Follow path ->` to the deterministic guardrail in `session.py` and `mud_agent.py`.
