@@ -482,9 +482,10 @@ function renderScore(s) {
   const deathBox = deaths.length
     ? `\n\nRecent Deaths:\n${deaths.join('\n')}`
     : '';
-  const runs = (s.recent_runs || []).slice(-5).reverse().map(r =>
-    `${r.timestamp || '?'} | ${r.model || '?'} | ${r.steps_run ?? '?'} steps | XP ${r.xp_gain >= 0 ? '+' : ''}${r.xp_gain ?? 0} (${r.xp_per_min ?? 0}/min) | Gold +${r.gold_gain ?? 0} | Kills ${r.kills ?? 0} | Deaths ${r.deaths ?? 0}`
-  );
+  const runs = (s.recent_runs || []).slice(-5).reverse().map(r => {
+    const rev = r.revisit_ratio !== undefined ? ` | Revisit ${(Number(r.revisit_ratio) * 100).toFixed(0)}%` : '';
+    return `${r.timestamp || '?'} | ${r.model || '?'} | ${r.steps_run ?? '?'} steps | XP ${r.xp_gain >= 0 ? '+' : ''}${r.xp_gain ?? 0} (${r.xp_per_min ?? 0}/min) | Gold +${r.gold_gain ?? 0} | Kills ${r.kills ?? 0} | Deaths ${r.deaths ?? 0}${rev}`;
+  });
   const runsBox = runs.length
     ? `\n\nRecent Runs (summaries.jsonl):\n${runs.join('\n')}`
     : '';

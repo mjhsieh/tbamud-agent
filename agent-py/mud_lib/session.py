@@ -658,20 +658,32 @@ class MudSession:
             return "Not connected yet (no active MemoryStore). Call mud_connect first."
         return self.memory.format_pinned_context(self.current_room, level=self.level)
 
+    def _satisfied_edge_reqs(self) -> set[str]:
+        """Return ontology edge requirements satisfied by items currently in `bag_items`."""
+        reqs: set[str] = set()
+        for item in self.bag_items:
+            low = item.lower()
+            if any(tok in low for tok in ("boat", "raft", "canoe", "skiff", "ferry")):
+                reqs.add("boat")
+            if "key" in low:
+                reqs.add("key")
+        return reqs
+
     def _goto_target(self, target: str) -> tuple[bool, str]:
         """Navigate along shortest mapped BFS path in MemoryStore; return (arrived, formatted_text)."""
         if self.client is None or self.memory is None:
             raise RuntimeError("Not connected. Call mud_connect first.")
-        found = self.memory.find_path(self.current_room or "", target)
+        reqs = self._satisfied_edge_reqs()
+        found = self.memory.find_path(self.current_room or "", target, satisfied_reqs=reqs)
         if found is None:
             if not self.has_teleporter:
                 return False, self._format_turn_result(f"No mapped path found to {target!r}.")
             temple_rooms = [r for r in self.memory.data["rooms"] if "the temple of midgaard" in r.lower()]
-            can_reach_from_temple = any(self.memory.find_path(tr, target) is not None for tr in temple_rooms)
+            can_reach_from_temple = any(self.memory.find_path(tr, target, satisfied_reqs=reqs) is not None for tr in temple_rooms)
             if not can_reach_from_temple:
                 return False, self._format_turn_result(f"No mapped path found to {target!r}.")
             self.act("recall")
-            found = self.memory.find_path(self.current_room or "", target)
+            found = self.memory.find_path(self.current_room or "", target, satisfied_reqs=reqs)
             if found is None:
                 return False, self._format_turn_result(f"No mapped path found to {target!r}.")
         matched_room, dirs = found
@@ -847,9 +859,10 @@ class MudSession:
     def _current_hint(self) -> str | None:
         assert self.memory is not None
         room_info = self.memory.data["rooms"].get(self.current_room or "", {})
-        unexplored = self.memory.unexplored_exits(self.current_room)
+        reqs = self._satisfied_edge_reqs()
+        unexplored = self.memory.unexplored_exits(self.current_room, satisfied_reqs=reqs)
         failed = room_info.get("failed", [])
-        path_hint = self.memory.next_step_to_unexplored(self.current_room or "")
+        path_hint = self.memory.next_step_to_unexplored(self.current_room or "", satisfied_reqs=reqs)
         stats = parse_score_stats(self.last_output)
         return self._prioritized_hint(unexplored, path_hint, stats, failed)
 

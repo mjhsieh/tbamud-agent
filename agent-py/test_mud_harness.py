@@ -2243,6 +2243,34 @@ class TestMudMcp(unittest.TestCase):
                 "Continue west toward Haon-Dor -> use 'w'",
             )
 
+    def test_satisfied_edge_reqs_and_lock_ttl_expiration(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            s.current_room = "Dock [e,n]"
+            s.memory.ensure_room("Dock [e,n]", ["e", "n"])
+            s.memory.ensure_room("Island [w]", ["w"])
+            s.memory.ensure_room("Castle [s]", ["s"])
+            s.memory.record_move("Dock [e,n]", "e", "Island [w]")
+            s.memory.record_move("Dock [e,n]", "n", "Castle [s]")
+            s.memory.record_edge_meta("Dock [e,n]", "e", requires="boat")
+            s.memory.record_edge_meta("Dock [e,n]", "n", locked=True)
+
+            # Without boat: Island blocked; with boat: Island reachable
+            s.bag_items = ["a lantern"]
+            self.assertEqual(s._satisfied_edge_reqs(), set())
+            self.assertIsNone(s.memory.find_path("Dock [e,n]", "Island", satisfied_reqs=s._satisfied_edge_reqs()))
+            s.bag_items = ["a small boat"]
+            self.assertIn("boat", s._satisfied_edge_reqs())
+            self.assertEqual(
+                s.memory.find_path("Dock [e,n]", "Island", satisfied_reqs=s._satisfied_edge_reqs()),
+                ("Island [w]", ["e"]),
+            )
+
+            # Fresh lock blocks Castle; expired lock (>300s) unblocks Castle
+            self.assertIsNone(s.memory.find_path("Dock [e,n]", "Castle"))
+            s.memory.data["rooms"]["Dock [e,n]"]["edge_meta"]["n"]["last_verified"] = 1.0
+            self.assertEqual(s.memory.find_path("Dock [e,n]", "Castle"), ("Castle [s]", ["n"]))
+
 
 if __name__ == "__main__":
     unittest.main()

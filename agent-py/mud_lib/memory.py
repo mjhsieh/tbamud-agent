@@ -385,14 +385,25 @@ class MemoryStore:
     def zero_xp_mobs(self) -> list[str]:
         return sorted(m for m, xp in self.data.get("mob_xp", {}).items() if xp <= 1)
 
-    def _blocked_directions(self, info: dict, satisfied_reqs: set[str] | None = None) -> set[str]:
-        """Return failed directions plus edges blocked by lock or unmet `requires`."""
+    def _blocked_directions(
+        self,
+        info: dict,
+        satisfied_reqs: set[str] | None = None,
+        lock_ttl_seconds: int = 300,
+    ) -> set[str]:
+        """Return failed directions plus edges blocked by active locks or unmet `requires`."""
         blocked = self._failed_directions(info)
         reqs = satisfied_reqs or set()
+        now = time.time()
         for d, meta in info.get("edge_meta", {}).items():
             if not isinstance(meta, dict):
                 continue
-            if meta.get("locked") or (meta.get("requires") and meta["requires"] not in reqs):
+            if meta.get("locked"):
+                verified = meta.get("last_verified")
+                if not (lock_ttl_seconds > 0 and isinstance(verified, (int, float)) and (now - verified) >= lock_ttl_seconds):
+                    blocked.add(d)
+                    continue
+            if meta.get("requires") and meta["requires"] not in reqs:
                 blocked.add(d)
         return blocked
 

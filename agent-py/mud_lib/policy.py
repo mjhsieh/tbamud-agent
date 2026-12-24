@@ -331,11 +331,12 @@ def prioritized_hint(
         zcard = session.memory.find_zone_card(session.current_room)
         if zcard and str(zcard.get("name", "")).lower() == "midgaard":
             hunt_targets = ("The Edge Of The Forest", "The Plains", "The Grand Sewer")
+            reqs = session._satisfied_edge_reqs() if hasattr(session, "_satisfied_edge_reqs") else set()
             for target in hunt_targets:
                 cmd = f"goto {target}"
                 if cmd in failed or session.last_command.lower() == cmd.lower():
                     continue
-                if session.memory.find_path(session.current_room or "", target) is not None:
+                if session.memory.find_path(session.current_room or "", target, satisfied_reqs=reqs) is not None:
                     return f"Town mapped, leave to hunt -> use '{cmd}'"
         elif (session.current_room or "").startswith("A Road Through The Plains"):
             exits = session.memory.data["rooms"].get(session.current_room or "", {}).get("exits", [])
