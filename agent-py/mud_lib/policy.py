@@ -350,7 +350,12 @@ def prioritized_hint(
         return "Stunned (0 HP) -> use 'wait'"
     if session.position != "standing":
         mv_val = stats.get("mv")
-        if (session.hungry or session.thirsty) and not session._recovery_blocked() and (mv_val is None or mv_val > 10):
+        if (
+            (session.hungry or session.thirsty)
+            and not session._recovery_blocked()
+            and not session._needs_rest(stats)
+            and (mv_val is None or mv_val > 10)
+        ):
             return "Needs while resting -> use 'wake'" if session.position == "sleeping" else "Needs while resting -> use 'stand'"
         if not stats:
             return "Check recovery -> use 'score'"

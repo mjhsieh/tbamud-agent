@@ -765,6 +765,8 @@ class TestMudMcp(HarnessTestCase):
             s.memory.ensure_room("The Bakery [s]", ["s"])
             s.memory.record_move("Outside Gate [w]", "w", "The Bakery [s]")
             self.assertEqual(s._prioritized_hint([], None, {"hp": 90, "max_hp": 90, "mv": 9, "max_mv": 95}, []), "Resting -> use 'wait'")
+            # Low HP keeps sleeping even when thirsty/hungry so recover() doesn't wake->stand->sleep loop
+            self.assertEqual(s._prioritized_hint([], None, {"hp": 25, "max_hp": 90, "mv": 60, "max_mv": 95}, []), "Resting -> use 'wait'")
             # Once mv >= 24 (max(20, 25% of 95)=23) and hp >= 70%, wakes up
             self.assertEqual(s._prioritized_hint([], None, {"hp": 90, "max_hp": 90, "mv": 25, "max_mv": 95}, []), "Needs while resting -> use 'wake'")
 
