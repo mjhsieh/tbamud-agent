@@ -61,7 +61,7 @@ def guard_teleporter_command(session, command: str, fallback_hint_cmd: str | Non
 
 
 _BARE_ARG_REQUIRED_COMMANDS = frozenset({"eat", "drink", "fill", "taste"})
-_UNSUPPORTED_COMMAND_PREFIXES = frozenset({"search"})
+_UNSUPPORTED_COMMAND_PREFIXES = frozenset({"search", "attack"})
 _PLACEHOLDER_TARGETS = frozenset({"thing", "something", "nothing", "someone", "anyone"})
 
 

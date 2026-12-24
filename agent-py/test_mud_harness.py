@@ -310,6 +310,7 @@ class TestMudMcp(unittest.TestCase):
             self.assertIsNone(guard_invalid_command(s, "eat danish", "recover"))
             self.assertEqual(guard_invalid_command(s, "search", None), "look")
             self.assertEqual(guard_invalid_command(s, "search water", "w"), "w")
+            self.assertEqual(guard_invalid_command(s, "attack squirrel", "consider squirrel"), "consider squirrel")
             self.assertEqual(guard_invalid_command(s, "drink", None), "look")
             s.last_output = "A Nexus\n[ Exits: n e s w ]\n100H 100M 90V >"
             with mock.patch.object(llm_mod, "find_apfel_bin", return_value="/bin/true"), \
