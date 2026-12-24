@@ -504,12 +504,25 @@ def prioritized_hint(
             DIR_ALIASES.get(str(f).strip().lower(), str(f).strip().lower())
             for f in failed
         }
-        candidates = [e for e in exits if e in neighbors and e not in failed_dirs]
+        reqs = session._satisfied_edge_reqs() if hasattr(session, "_satisfied_edge_reqs") else set()
+        blocked = (
+            session.memory._blocked_directions(room_info, reqs)
+            if hasattr(session.memory, "_blocked_directions")
+            else failed_dirs
+        )
+        candidates = [e for e in exits if e in neighbors and e not in failed_dirs and e not in blocked]
         if candidates:
             last_dir = getattr(session, "last_move_dir", "")
             rev = REVERSE_DIR.get(last_dir)
-            preferred = [e for e in candidates if e != rev] or candidates
-            return f"Leave room -> use '{preferred[0]}'"
+            recent = getattr(session, "recent_rooms", []) or []
+            last_seen = {r: idx for idx, r in enumerate(recent)}
+
+            def _exit_rank(d: str) -> tuple[int, int]:
+                dst = neighbors.get(d, "")
+                return (last_seen.get(dst, -1), 1 if d == rev else 0)
+
+            best = min(candidates, key=_exit_rank)
+            return f"Leave room -> use '{best}'"
     return None
 
 

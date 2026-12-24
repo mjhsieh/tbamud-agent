@@ -88,6 +88,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         self._dark_backouts: int = 0
         self.room_items: list[str] = []
         self.room_clues: list[str] = []
+        self.recent_rooms: list[str] = []
         self.unlooted_corpses: int = 0
         self.empty_corpses: int = 0
         self.corpse_loot_done: bool = False

@@ -871,6 +871,20 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 "n",
             )
 
+            # Leave room -> prefers least-recently-visited neighbor to break 3-room cycles
+            s6.memory.ensure_room("Alley", ["e", "w"])
+            s6.memory.ensure_room("EastEnd", ["w"])
+            s6.memory.ensure_room("WestPlaza", ["e"])
+            s6.memory.record_move("Alley", "e", "EastEnd")
+            s6.memory.record_move("Alley", "w", "WestPlaza")
+            s6.current_room = "Alley"
+            s6.last_move_dir = "w"  # came from WestPlaza? No, suppose rev is 'e' vs recent 'EastEnd'
+            s6.last_move_dir = "n"
+            s6.recent_rooms = ["WestPlaza", "Alley", "EastEnd", "Alley"]
+            self.assertEqual(s6._prioritized_hint([], None, {}, []), "Leave room -> use 'w'")
+            s6.recent_rooms = ["EastEnd", "Alley", "WestPlaza", "Alley"]
+            self.assertEqual(s6._prioritized_hint([], None, {}, []), "Leave room -> use 'e'")
+
     def test_skill_registry_priority_and_skills(self) -> None:
         from mud_lib.skills import (
             BankingAndUpgradeSkill,

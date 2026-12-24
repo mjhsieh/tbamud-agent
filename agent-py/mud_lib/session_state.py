@@ -186,4 +186,10 @@ class SessionStateMixin:
                     rev = REVERSE_DIR.get(move_dir)
                     if rev and rev in exits:
                         self.memory.record_move(new_room, rev, self.current_room)
+            if new_room != self.current_room:
+                recent = getattr(self, "recent_rooms", None)
+                if isinstance(recent, list):
+                    recent.append(new_room)
+                    if len(recent) > 8:
+                        del recent[:-8]
             self.current_room = new_room
