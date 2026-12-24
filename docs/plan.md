@@ -3,7 +3,6 @@
 Single TODO list. **Open items first**; completed work is collapsed at the bottom.
 
 ## Open
-- [ ] **Fix remaining doc drift** (`docs/plan.md`, `docs/handoff.md`): correct the `18`-case Done bullet to `13`, regenerate/date snapshot numbers from `memory_agy.json`/`summaries.jsonl`, resolve the `mud_autopilot` `enable_advisor` claim, and restore the duplicate room-key watchout if still open.
 - [ ] **Harden advisor POC before enabling** (`mud_lib/advisor.py`, `mud_mcp.py`): pass `satisfied_reqs` into `find_path()`, sanitize `killer_hint` in the advisor prompt, and either expose `enable_advisor` in MCP or document it as CLI-only.
 - [ ] **Ontology: Obstacle/Key `blocks` & `unlocks` mapping** (`memory.py`, `session.py`): Record the obstacle noun (e.g. `gate`, `door`) in `edge_meta` on `"It seems to be locked"` and match carried keys (`unlock <dir>` / `open <door>`) when `bag_items` contains a matching key.
 - [ ] **Ontology: Structured `contains` tracking for room & corpse items** (`parser.py`, `session.py`): Track current-room ground items and unlooted corpses as structured state rather than re-scanning prose, preventing stale `get` / `sac` hints.
@@ -17,6 +16,7 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 
 - [x] **Add `recover` to deterministic guardrails**: Added `"recover"` to the deterministic guardrail tuple in `MudSession.autopilot()` (`session.py`) and `mud_agent.py`, with `test_recover_hint_enforced_by_guardrail` verifying `LLM` is bypassed on low-stamina/HP `recover` hints.
 - [x] **Live-validate HEAD & enforce `Follow path ->` guardrail**: Ran 60-turn `mud_agent.py` validation (`20->90 HP`, 0 `attack`/death errors, `revisit_ratio: 0.917`), traced the `Market Square <-> Main Street` loop to `apfel` ignoring `Follow path -> use 'w'`, and added `Follow path ->` to the deterministic guardrail in `session.py` and `mud_agent.py`.
+- [x] **Fix remaining doc drift** (`docs/plan.md`, `docs/handoff.md`): Corrected `eval_apfel.py` Done bullet to `13` cases (`5` hint + `8` judgment), refreshed `Agy` snapshot numbers from `memory_agy.json`/`summaries.jsonl`, clarified `enable_advisor` is not exposed as an MCP parameter on `mud_autopilot`, and retained the `_key_has_exits_suffix()` collision watchout.
 
 - [x] **Reconcile `failed` edges with `edge_meta` lock/key state** (`e2ea50c`): Added `effective_failed_commands()`/`_edge_meta_reopens` so expired lock TTLs and satisfied `requires` reopen failed movement edges while non-movement failures remain; `_mark_blocked_step()` keeps the mapped neighbor; wired satisfied requirements through hints/prompts/guards; regression tests cover real blocked-step paths and requirement release.
 - [x] **Room-key collision / fingerprint disambiguation** (`81a95c7`): `parse_room_details()` hashes the full normalized description and `MemoryStore.resolve_room_key()` assigns stable `... [exits] #<8hex>` keys to colliding rooms while legacy entries adopt the first fingerprint; reload filter preserves collision keys (`_key_has_exits_suffix`); regression tests cover parser fingerprints, key stability, Midgaard↔forest route traversal both ways, and save/reload. Live-verified `Inside The West Gate` ↔ `The Edge Of The Forest` via `goto` after MCP restart.
@@ -35,7 +35,7 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 
 - [x] **Skill-layer isolation & LLM skill synthesis** (`opencode-deepseek-2026-12-23.md`): Defined `Skill`/`SkillRegistry`, extracted all 5 core skills, added declarative `agent-py/skills/*.json` recipes + hot-reload, tightened `apfel` `thought` budget, and added offline skill synthesis + schema/replay/unittest gating in `agent-py/propose_skills.py`.
 
-- [x] **Expand `eval_apfel.py` beyond hint-following** (`opencode-deepseek-2026-12-23.md` #4): Added 6 no-`HINT` tactical judgment cases (`18` total) with separate hint/judgment subtotals so `apfel` is scored against the scripted baseline beyond 12/12 hint-copying.
+- [x] **Expand `eval_apfel.py` beyond hint-following** (`opencode-deepseek-2026-12-23.md` #4): Reorganized `EVAL_CASES` into `13` cases (`5` hint + `8` no-`HINT` tactical judgment cases) with separate hint/judgment subtotals (`Apfel: 10/13` vs `Baseline: 5/13`).
 
 - [x] **Document `tbaMUD`/Midgaard scope & tidy `.gitignore`** (`opencode-deepseek-2026-12-23.md` #3/#7): Added explicit Midgaard/world-specific scope section to `README.md` and `.bak` ignore rules to `.gitignore`.
 
