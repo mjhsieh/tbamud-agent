@@ -10,7 +10,8 @@ Individual reviews are preserved verbatim as historical snapshots.
 | [opencode-deepseek-2026-12-17.md](opencode-deepseek-2026-12-17.md) | Follow-up edge-case review | **All key items fixed** (replay tests added for `login_tbamud`, `read_turn` debounce loop, and multi-step `goto`/door failure). |
 | [agy-opus-2026-12-19.md](agy-opus-2026-12-19.md) | Durability, live adherence & hygiene | **All fixed** (`server/Dockerfile` pinned to `ebb89782c772ea76e580524e13e1f71ba1dc5917`). |
 | [opencode-deepseek-2026-12-23.md](opencode-deepseek-2026-12-23.md) | Post-Level-7 directional review: policy special-case creep, `mud_mcp.py` size, saturated eval, outcome metrics, doc drift | **All addressed** (`session.py`, `skills/*.json` + `propose_skills.py`, JSONL rotation + `dashboard.py` `Recent Runs`, `eval_apfel.py` `15/18`, `README.md`/`.gitignore`). |
-| [opencode-deepseek-2026-12-24.md](opencode-deepseek-2026-12-24.md) | Follow-up after `62c0b1c`: recovery/oscillation fixes, ontology groundwork, plan/handoff refresh | **Open**: `recover` guardrail, lock TTL vs `failed` blacklist, live validation on HEAD, minor doc drift, advisor POC gaps. |
+| [opencode-deepseek-2026-12-24.md](opencode-deepseek-2026-12-24.md) | Follow-up after `62c0b1c`: recovery/oscillation fixes, ontology groundwork, plan/handoff refresh | **Most fixed** (`recover` guardrail, lock TTL vs `failed`, 60-turn live validation, doc drift); **Open**: advisor POC hardening. |
+| [agy-sonnet-2026-12-24.md](agy-sonnet-2026-12-24.md) | Shallow first-pass review at `4be49ef`: hygiene, file size, loop duplication, world coupling | **False alarms**: `#4` (`memory.py` != runtime JSON, no `.swp`), `#5` (fixed in `e2ea50c`). **Open**: `#3` `mud_agent`/`autopilot` deduplication, `#1` split `session.py`/`test_mud_harness.py`, `#2`/`#6` externalize world constants & archive old reviews. |
 
 ## Finding Status (`agy-opus-2026-12-19.md`)
 

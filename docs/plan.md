@@ -3,6 +3,9 @@
 Single TODO list. **Open items first**; completed work is collapsed at the bottom.
 
 ## Open
+- [ ] **Deduplicate `autopilot` / `mud_agent.py` guardrail & step loop** (`policy.py`, `session.py`, `mud_agent.py`): extract a shared `resolve_guardrail_command()` (and shared step/guard runner) so `mud_agent.py` and `MudSession.autopilot()` cannot drift (`agy-sonnet-2026-12-24.md` #3).
+- [ ] **Split oversized modules & test file** (`session.py`, `test_mud_harness.py`): break `test_mud_harness.py` (`~2.6k` lines) into per-module test files and split `MudSession` helpers out of `session.py` (`~1.1k` lines) (`agy-sonnet-2026-12-24.md` #1).
+- [ ] **Move world-specific constants to `agent-py/skills/` & archive old reviews** (`skills.py`, `policy.py`, `docs/reviews/`): externalize Midgaard-specific item/zone/NPC tables into data files and archive older review snapshots (`agy-sonnet-2026-12-24.md` #2/#6).
 - [ ] **Harden advisor POC before enabling** (`mud_lib/advisor.py`, `mud_mcp.py`): pass `satisfied_reqs` into `find_path()`, sanitize `killer_hint` in the advisor prompt, and either expose `enable_advisor` in MCP or document it as CLI-only.
 - [ ] **Ontology: Obstacle/Key `blocks` & `unlocks` mapping** (`memory.py`, `session.py`): Record the obstacle noun (e.g. `gate`, `door`) in `edge_meta` on `"It seems to be locked"` and match carried keys (`unlock <dir>` / `open <door>`) when `bag_items` contains a matching key.
 - [ ] **Ontology: Structured `contains` tracking for room & corpse items** (`parser.py`, `session.py`): Track current-room ground items and unlooted corpses as structured state rather than re-scanning prose, preventing stale `get` / `sac` hints.
