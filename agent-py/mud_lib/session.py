@@ -2,13 +2,8 @@
 
 from __future__ import annotations
 
-import hashlib
-import importlib
-import json
-import os
 import pathlib
 import re
-import subprocess
 import time
 from typing import Any
 
@@ -23,128 +18,30 @@ from mud_lib.parser import (
     is_in_combat,
     parse_inventory_items,
     parse_room,
-    parse_room_details,
-    parse_room_items,
     parse_score_stats,
     parse_zones,
     truncate,
 )
+from mud_lib.session_logging import (  # noqa: F401
+    AGENT_DIR,
+    DEFAULT_JSONL_BACKUPS,
+    DEFAULT_LOG_BACKUPS,
+    DEFAULT_MAX_JSONL_BYTES,
+    DEFAULT_MAX_LOG_BYTES,
+    REPO_ROOT,
+    SessionLoggingMixin,
+    _MODULE_MTIMES,
+    _get_code_version,
+    _reload_if_changed,
+    rotate_file_if_needed,
+)
+from mud_lib.session_nav import SessionNavMixin
+from mud_lib.session_state import FAILURE_MARKERS, SessionStateMixin
 from mud_lib.skills import _EDIBLE_KEYWORDS, _find_edible_keyword  # noqa: F401
 from mud_lib.telnet import TelnetClient, login_tbamud
 
-AGENT_DIR = pathlib.Path(__file__).resolve().parent.parent
-REPO_ROOT = AGENT_DIR.parent.resolve()
 
-DEFAULT_MAX_LOG_BYTES = 256 * 1024
-DEFAULT_LOG_BACKUPS = 5
-DEFAULT_MAX_JSONL_BYTES = 1024 * 1024
-DEFAULT_JSONL_BACKUPS = 3
-
-
-def rotate_file_if_needed(path: pathlib.Path, max_bytes: int, backups: int = 3) -> None:
-    """Rotate `path` to `.1`..`.backups` when its size reaches `max_bytes`."""
-    if max_bytes <= 0 or not path.exists() or path.stat().st_size < max_bytes:
-        return
-    if backups <= 0:
-        path.unlink()
-        return
-    for idx in range(backups - 1, 0, -1):
-        src = path.parent / f"{path.name}.{idx}"
-        dst = path.parent / f"{path.name}.{idx + 1}"
-        if src.exists():
-            src.replace(dst)
-    path.replace(path.parent / f"{path.name}.1")
-
-_MODULE_MTIMES: dict[str, float] = {}
-
-
-def _reload_if_changed() -> list[str]:
-    """Hot-reload mud_lib.llm / mud_lib.skills / mud_lib.policy when their source files change on disk."""
-    reloaded: list[str] = []
-    dep_reloaded = False
-    for mod in (_llm_mod, _advisor_mod, _skills_mod, _policy_mod):
-        path = getattr(mod, "__file__", None)
-        if not path:
-            continue
-        try:
-            mtime = os.path.getmtime(path)
-        except OSError:
-            continue
-        prev = _MODULE_MTIMES.get(path)
-        if prev is None:
-            _MODULE_MTIMES[path] = mtime
-        elif mtime != prev or (mod is _policy_mod and dep_reloaded):
-            importlib.reload(mod)
-            _MODULE_MTIMES[path] = mtime
-            reloaded.append(mod.__name__)
-            if mod in (_llm_mod, _skills_mod):
-                dep_reloaded = True
-    if _skills_mod.SKILLS_DIR.is_dir():
-        skills_changed = False
-        for json_path in sorted(_skills_mod.SKILLS_DIR.glob("*.json")):
-            key = str(json_path)
-            try:
-                mtime = os.path.getmtime(json_path)
-            except OSError:
-                continue
-            prev = _MODULE_MTIMES.get(key)
-            if prev is None:
-                _MODULE_MTIMES[key] = mtime
-            elif mtime != prev:
-                _MODULE_MTIMES[key] = mtime
-                skills_changed = True
-        if skills_changed:
-            _skills_mod.DEFAULT_SKILLS = _skills_mod.load_skills_from_dir()
-            importlib.reload(_policy_mod)
-            reloaded.append("skills/*.json")
-    return reloaded
-
-
-def _get_code_version(repo_root: pathlib.Path = REPO_ROOT) -> str:
-    """Return short git HEAD sha, plus a diff digest if agent-py has local edits."""
-    try:
-        head = subprocess.run(
-            ["git", "-C", str(repo_root), "rev-parse", "--short", "HEAD"],
-            capture_output=True,
-            text=True,
-            timeout=2,
-            check=False,
-        )
-        sha = head.stdout.strip() if head.returncode == 0 else ""
-        if not sha:
-            return "unknown"
-        diff = subprocess.run(
-            ["git", "-C", str(repo_root), "diff", "HEAD", "--", "agent-py"],
-            capture_output=True,
-            timeout=2,
-            check=False,
-        )
-        if diff.returncode == 0 and diff.stdout:
-            digest = hashlib.sha256(diff.stdout).hexdigest()[:8]
-            return f"{sha}-dirty-{digest}"
-        return sha
-    except (OSError, subprocess.SubprocessError):
-        return "unknown"
-
-
-FAILURE_MARKERS = (
-    "Alas, you cannot go that way",
-    "You do not see that here",
-    "You see nothing special.",
-    "They aren't here",
-    "Consider killing who?",
-    "You don't seem to have",
-    "It seems to be locked",
-    "It is locked",
-    "The grate seems to be closed",
-    "You need a boat to go there",
-    "Entrance is Prohibited",
-    "blocks your way",
-    "Huh?!",
-)
-
-
-class MudSession:
+class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
     """Holds the active Telnet connection, MemoryStore, and live.log writer."""
 
     def __init__(
@@ -214,214 +111,6 @@ class MudSession:
         self._bank_checked_empty: bool = False
         self.has_long_sword: bool = False
         self._upgrade_withdraw_active: bool = False
-
-    def _sync_contains_from_text(self, text: str, cmd_lower: str, room_changed: bool) -> None:
-        """Maintain structured `contains` state for current-room ground items and corpses."""
-        low = text.lower()
-        if room_changed:
-            self.room_items = parse_room_items(text)
-            self.unlooted_corpses = 0
-            self.empty_corpses = 0
-            self.corpse_loot_done = False
-            self.corpse_sac_done = False
-        elif parse_room(text)[0]:
-            self.room_items = parse_room_items(text)
-
-        if "is dead! r.i.p." in low:
-            self.unlooted_corpses += 1
-            self.corpse_loot_done = False
-            self.corpse_sac_done = False
-        if cmd_lower == "get all corpse":
-            self.unlooted_corpses = 0
-            self.corpse_loot_done = True
-            if "seems to be empty" in low:
-                self.empty_corpses = max(self.empty_corpses, 1)
-                self.corpse_sac_done = False
-        elif cmd_lower == "sac corpse":
-            self.empty_corpses = 0
-            self.unlooted_corpses = 0
-            self.corpse_sac_done = True
-        elif "the corpse of" in low and "seems to be empty" in low:
-            self.empty_corpses = max(self.empty_corpses, 1)
-            self.unlooted_corpses = 0
-            self.corpse_sac_done = False
-
-        for gm in re.finditer(r"you get ([^.\n]+)\.", text, re.IGNORECASE):
-            got = gm.group(1).strip().lower()
-            if " from " not in got:
-                got_core = re.sub(r"^(?:a|an|the|some)\s+", "", got).strip()
-                if got_core:
-                    self.room_items = [item for item in self.room_items if got_core not in item.lower()]
-        for dm in re.finditer(r"you drop ([^.\n]+)\.", text, re.IGNORECASE):
-            dropped = dm.group(1).strip()
-            if dropped and all(dropped.lower() not in item.lower() for item in self.room_items):
-                self.room_items.append(f"{dropped} has been dropped here.")
-
-    def _sync_light_from_text(self, text: str) -> None:
-        lower = text.lower()
-        if "flickers and goes out" in lower:
-            self.light_out = True
-            self.need_light_swap = True
-        elif "it is pitch black" in lower:
-            self.light_out = True
-            self._dark_backouts += 1
-        elif any(
-            m in lower
-            for m in ("you light ", "you hold a torch", "you hold a lantern", "used as light", "already using a light")
-        ):
-            self.light_out = False
-            self.need_light_swap = False
-            self.need_light_buy = False
-            self._dark_backouts = 0
-        elif "don't seem to have a torch" in lower or "do not have a torch" in lower:
-            self.need_light_swap = False
-            self.need_light_buy = True
-        elif re.search(r"\[\s*exits:[^\]]*\]", lower):
-            self.light_out = False
-            self._dark_backouts = 0
-
-    def _sync_position_from_text(self, text: str) -> None:
-        lower = text.lower()
-        if any(m in lower for m in ("you wake, and stand up", "you stand up", "you are standing", "already standing")):
-            self.position = "standing"
-        elif any(m in lower for m in ("you awaken, and sit up", "you are already awake", "you sit down and rest", "you are resting", "you are sitting")):
-            self.position = "resting"
-        elif any(m in lower for m in ("you go to sleep", "you are sleeping", "already sleeping", "in your dreams, or what?")):
-            self.position = "sleeping"
-
-    def _needs_rest(self, stats: dict | None = None) -> bool:
-        s = stats if stats is not None else parse_score_stats(self.last_output)
-        hp = s.get("hp")
-        max_hp = s.get("max_hp") or self.max_hp
-        mv = s.get("mv")
-        low_hp = hp is not None and (hp <= int(max_hp * 0.55) if max_hp else hp <= 14)
-        low_mv = mv is not None and mv <= 4
-        return low_hp or low_mv
-
-    def _sync_needs_from_text(self, text: str) -> None:
-        lower = text.lower()
-        if "you eat " in lower or "you are full." in lower or "you are no longer hungry." in lower:
-            self.hungry = False
-        if "you are hungry." in lower:
-            self.hungry = True
-        if "you don't feel thirsty any more." in lower or "you drink " in lower:
-            self.thirsty = False
-        if "you are thirsty." in lower:
-            self.thirsty = True
-        if (
-            any(m in lower for m in ("you don't seem to have", "you do not seem to have", "you don't have", "you do not have"))
-            and _find_edible_keyword(lower) is not None
-        ):
-            self.food_status = "none"
-        elif ("you buy " in lower or "you get " in lower) and _find_edible_keyword(lower) is not None:
-            self.food_status = "yes"
-        if "it is empty." in lower or "you don't seem to have a canteen" in lower:
-            self.water_status = "none"
-        elif "you gently fill a canteen" in lower or "you fill a canteen" in lower:
-            self.water_status = "yes"
-        if "you are carrying:" in lower:
-            self.food_status = "yes" if _find_edible_keyword(lower) is not None else "none"
-            if any(w in lower for w in ("canteen", "waterskin")):
-                if self.water_status == "unknown":
-                    self.water_status = "yes"
-            else:
-                self.water_status = "none"
-
-    def _needs_label(self) -> str:
-        needs = [n for n, active in (("hungry", self.hungry), ("thirsty", self.thirsty)) if active]
-        return ",".join(needs) if needs else "none"
-
-    def _live_log_version(self) -> str | None:
-        if not self.live_log.exists():
-            return None
-        try:
-            with self.live_log.open("r", encoding="utf-8", errors="replace") as fh:
-                first_line = fh.readline().strip()
-        except OSError:
-            return None
-        prefix = "# version: "
-        return first_line[len(prefix) :] if first_line.startswith(prefix) else ""
-
-    def _rotate_live_log(self) -> None:
-        if not self.live_log.exists():
-            return
-        if self.log_backups <= 0:
-            self.live_log.unlink()
-            return
-        for idx in range(self.log_backups - 1, 0, -1):
-            src = self.runs_dir / f"{self.live_log.name}.{idx}"
-            dst = self.runs_dir / f"{self.live_log.name}.{idx + 1}"
-            if src.exists():
-                src.replace(dst)
-        self.live_log.replace(self.runs_dir / f"{self.live_log.name}.1")
-
-    def _rotate_live_log_if_needed(self) -> None:
-        if not self.live_log.exists() or self.live_log.stat().st_size == 0:
-            return
-        log_version = self._live_log_version()
-        version_changed = bool(self.code_version) and log_version != self.code_version
-        size_exceeded = self.max_log_bytes > 0 and self.live_log.stat().st_size >= self.max_log_bytes
-        if version_changed or size_exceeded:
-            self._rotate_live_log()
-
-    def log_live(self, text: str) -> None:
-        self.runs_dir.mkdir(parents=True, exist_ok=True)
-        self._rotate_live_log_if_needed()
-        needs_header = not self.live_log.exists() or self.live_log.stat().st_size == 0
-        ts = time.strftime("%H:%M:%S")
-        with self.live_log.open("a", encoding="utf-8") as fh:
-            if needs_header and self.code_version:
-                fh.write(f"# version: {self.code_version}\n")
-            for line in text.rstrip("\n").splitlines():
-                fh.write(f"[{ts}] {line}\n")
-            fh.write("\n")
-
-    def log_gameplay_step(self, record: dict[str, Any]) -> None:
-        self.runs_dir.mkdir(parents=True, exist_ok=True)
-        rotate_file_if_needed(self.gameplay_log, self.max_jsonl_bytes, self.jsonl_backups)
-        with self.gameplay_log.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
-
-    def _pop_override_command(self) -> str | None:
-        if not self.override_queue.exists():
-            return None
-        try:
-            lines = [ln.strip() for ln in self.override_queue.read_text(encoding="utf-8").splitlines() if ln.strip()]
-            if not lines:
-                self.override_queue.unlink(missing_ok=True)
-                return None
-            cmd, rest = lines[0], lines[1:]
-            if rest:
-                tmp = self.override_queue.with_name(self.override_queue.name + ".tmp")
-                tmp.write_text("\n".join(rest) + "\n", encoding="utf-8")
-                os.replace(tmp, self.override_queue)
-            else:
-                self.override_queue.unlink(missing_ok=True)
-            return cmd
-        except OSError:
-            return None
-
-    def _sync_room_from_text(self, text: str, move_dir: str | None = None) -> None:
-        assert self.memory is not None
-        raw_room, exits, fingerprint = parse_room_details(text)
-        if raw_room:
-            if hasattr(self.memory, "resolve_room_key"):
-                new_room = self.memory.resolve_room_key(raw_room, fingerprint, exits)
-            else:
-                new_room = raw_room
-                self.memory.ensure_room(new_room, exits)
-            if (
-                move_dir
-                and self.current_room
-                and not any(err in text for err in FAILURE_MARKERS)
-                and (new_room != self.current_room or move_dir in exits)
-            ):
-                self.memory.record_move(self.current_room, move_dir, new_room)
-                if new_room != self.current_room:
-                    rev = REVERSE_DIR.get(move_dir)
-                    if rev and rev in exits:
-                        self.memory.record_move(new_room, rev, self.current_room)
-            self.current_room = new_room
 
     def connect(
         self,
@@ -728,173 +417,6 @@ class MudSession:
             return "Not connected yet (no active MemoryStore). Call mud_connect first."
         return self.memory.format_pinned_context(self.current_room, level=self.level)
 
-    def _satisfied_edge_reqs(self) -> set[str]:
-        """Return ontology edge requirements satisfied by items currently in `bag_items`."""
-        reqs: set[str] = set()
-        if self.has_teleporter:
-            reqs.add("teleporter")
-        for item in self.bag_items:
-            low = item.lower()
-            if any(tok in low for tok in ("boat", "raft", "canoe", "skiff", "ferry")):
-                reqs.add("boat")
-            if "key" in low:
-                reqs.add("key")
-        return reqs
-
-    def _goto_target(self, target: str) -> tuple[bool, str]:
-        """Navigate along shortest mapped BFS path in MemoryStore; return (arrived, formatted_text)."""
-        if self.client is None or self.memory is None:
-            raise RuntimeError("Not connected. Call mud_connect first.")
-        reqs = self._satisfied_edge_reqs()
-        found = self.memory.find_path(self.current_room or "", target, satisfied_reqs=reqs)
-        if found is None:
-            if not self.has_teleporter:
-                return False, self._format_turn_result(f"No mapped path found to {target!r}.")
-            if not self._can_reach_from_temple(target, reqs):
-                return False, self._format_turn_result(f"No mapped path found to {target!r}.")
-            self.act("recall")
-            found = self.memory.find_path(self.current_room or "", target, satisfied_reqs=reqs)
-            if found is None:
-                return False, self._format_turn_result(f"No mapped path found to {target!r}.")
-        matched_room, dirs = found
-        if not dirs:
-            return True, self._format_turn_result(f"Already at {matched_room}.")
-
-        self.log_live(f"=== GOTO {target!r} -> {matched_room} ({','.join(dirs)}) ===")
-        prev_macro = self._in_macro
-        self._in_macro = True
-        try:
-            for step_dir in dirs:
-                cur_mv = parse_score_stats(self.last_output).get("mv")
-                if (cur_mv is not None and cur_mv <= 4) or "you are too exhausted" in self.last_output.lower():
-                    return False, self._format_turn_result(
-                        f"Stopped goto {target!r}: low movement ({cur_mv if cur_mv is not None else '?'}V).\n\n{self.last_output}"
-                    )
-                self.act(step_dir)
-                if "you are too exhausted" in self.last_output.lower():
-                    return False, self._format_turn_result(
-                        f"Stopped goto {target!r}: exhausted at {step_dir!r}.\n\n{self.last_output}"
-                    )
-                self.auto_open_door_if_closed(step_dir)
-                if re.search(r"the ([a-z-]+) seems to be closed\.", self.last_output, re.IGNORECASE):
-                    self._mark_blocked_step(step_dir)
-                    return False, self._format_turn_result(f"Stopped goto {target!r} at closed door {step_dir!r}.\n\n{self.last_output}")
-                if is_in_combat(self.last_output):
-                    return False, self._format_turn_result(f"Stopped goto {target!r} due to combat!\n\n{self.last_output}")
-                if any(err in self.last_output for err in FAILURE_MARKERS):
-                    self._mark_blocked_step(step_dir)
-                    return False, self._format_turn_result(f"Stopped goto {target!r} at blocked step {step_dir!r}.\n\n{self.last_output}")
-            arrived = target.lower() in (self.current_room or "").lower()
-            return arrived, self._format_turn_result(f"Arrived at {self.current_room} via {','.join(dirs)}.\n\n{self.last_output}")
-        finally:
-            self._in_macro = prev_macro
-
-    def _mark_blocked_step(self, step_dir: str, obstacle: str | None = None) -> None:
-        assert self.memory is not None
-        # Keep the mapped neighbor; failed/edge_meta blocks the route while the
-        # lock/requirement is active, and retry/reopen works after TTL expiry.
-        self.memory.record_failure(self.current_room, step_dir)
-        lower_out = self.last_output.lower()
-        if "need a boat" in lower_out:
-            self.memory.record_edge_meta(self.current_room, step_dir, requires="boat")
-        elif "locked" in lower_out:
-            self.memory.record_edge_meta(self.current_room, step_dir, locked=True, requires="key", obstacle=obstacle)
-        self.memory.save()
-
-    def goto(self, target: str) -> str:
-        """Navigate along shortest mapped BFS path in MemoryStore to a room matching target."""
-        _, text = self._goto_target(target)
-        return text
-
-    def recover(self) -> str:
-        """Solve thirst > hunger, then rest/sleep if HP or stamina is low."""
-        if self.client is None or self.memory is None:
-            raise RuntimeError("Not connected. Call mud_connect first.")
-        prev_macro = self._in_macro
-        self._in_macro = True
-        try:
-            actions_taken = _skills_mod.NeedsRecoverySkill().execute(self)
-        finally:
-            self._in_macro = prev_macro
-        if not actions_taken:
-            if self.thirsty or self.hungry:
-                return self._format_turn_result("Recovery skipped: target location unmapped or unreachable.")
-            return self._format_turn_result("Neither thirsty, hungry, nor low on HP/stamina.")
-        return self._format_turn_result(f"Recovered ({', '.join(actions_taken)}).\n\n{self.last_output}")
-
-    def _has_mapped_room(self, fragment: str) -> bool:
-        if self.memory is None:
-            return False
-        frag = fragment.lower()
-        return any(frag in room.lower() for room in self.memory.data.get("rooms", {}))
-
-    def _can_reach_from_temple(self, target: str, reqs: set[str] | None = None) -> bool:
-        """Return True if `target` is reachable from any mapped Temple Of Midgaard room."""
-        if self.memory is None:
-            return False
-        if reqs is None:
-            reqs = self._satisfied_edge_reqs()
-        temple_rooms = [r for r in self.memory.data["rooms"] if "the temple of midgaard" in r.lower()]
-        return any(
-            self.memory.find_path(tr, target, satisfied_reqs=reqs) is not None
-            for tr in temple_rooms
-        )
-
-    def _can_reach_room(self, fragment: str) -> bool:
-        if self.memory is None:
-            return False
-        reqs = self._satisfied_edge_reqs()
-        if self.memory.find_path(self.current_room or "", fragment, satisfied_reqs=reqs) is not None:
-            return True
-        return bool(self.has_teleporter and self._can_reach_from_temple(fragment, reqs))
-
-    def _thirst_blocked(self) -> bool:
-        if not self.thirsty:
-            return False
-        if self._recover_thirst_failed and self._recover_thirst_cooldown > 0:
-            return True
-        if self.water_status == "none" and not ("Temple Square" in (self.current_room or "")):
-            if not self._has_mapped_room("temple square") or not self._can_reach_room("temple square"):
-                return True
-        return False
-
-    def _hunger_blocked(self) -> bool:
-        if not self.hungry or self.food_status != "none":
-            return False
-        if self._recover_hunger_failed and self._recover_hunger_cooldown > 0:
-            return True
-        if not ("The Bakery" in (self.current_room or "")):
-            if not self._has_mapped_room("bakery") or not self._can_reach_room("bakery"):
-                return True
-        return False
-
-    def _recovery_blocked(self) -> bool:
-        if self.thirsty:
-            return self._thirst_blocked()
-        if self.hungry:
-            return self._hunger_blocked()
-        return False
-
-    def _recovery_hint(self) -> str | None:
-        room = self.current_room or ""
-        if self.thirsty:
-            if self._thirst_blocked():
-                return None
-            if "Temple Square" in room:
-                return "Solve thirst -> use 'drink fountain'"
-            if self._can_reach_room("temple square"):
-                return "Solve thirst -> use 'recover'"
-            return None
-        if self.hungry:
-            if self._hunger_blocked():
-                return None
-            if "The Bakery" in room:
-                return "Solve hunger -> use 'buy 2 danish'"
-            if self._can_reach_room("bakery"):
-                return "Solve hunger -> use 'recover'"
-            return None
-        return None
-
     def _unknown_npc_keyword(self) -> str | None:
         return _policy_mod.unknown_npc_keyword(self)
 
@@ -915,44 +437,6 @@ class MudSession:
         sanitize: bool = True,
     ) -> str:
         return _policy_mod.build_apfel_prompt(self, goal, recent, personality=personality, sanitize=sanitize)
-
-    def auto_open_door_if_closed(self, cmd: str) -> None:
-        """If a movement command hit a closed door/gate/grate, open it and retry once."""
-        assert self.memory is not None
-        move_dir = DIR_ALIASES.get(cmd.strip().lower())
-        if not move_dir:
-            return
-        m = re.search(r"the ([a-z-]+) seems to be closed\.", self.last_output, re.IGNORECASE)
-        if not m:
-            return
-        door_noun = m.group(1).lower()
-        open_cmd = f"open {door_noun} {move_dir}"
-        failed_here = self.memory.effective_failed_commands(
-            self.current_room or "", satisfied_reqs=self._satisfied_edge_reqs()
-        )
-        edge_meta = self.memory.get_edge_meta(self.current_room, move_dir)
-        key_retry = "key" in self._satisfied_edge_reqs() and bool(edge_meta.get("locked"))
-        if open_cmd in failed_here and not key_retry:
-            self._mark_blocked_step(move_dir, obstacle=door_noun)
-            return
-        self.act(open_cmd)
-        if "Okay." in self.last_output:
-            self.act(move_dir)
-        elif "locked" in self.last_output.lower() and "key" in self._satisfied_edge_reqs():
-            unlock_cmd = f"unlock {door_noun} {move_dir}"
-            if unlock_cmd not in failed_here:
-                self.act(unlock_cmd)
-                if any(tok in self.last_output.lower() for tok in ("*click*", "okay.", "unlock")):
-                    self.act(open_cmd)
-                    if "Okay." in self.last_output:
-                        self.act(move_dir)
-                        return
-                self.memory.record_failure(self.current_room, unlock_cmd)
-            self.memory.record_failure(self.current_room, open_cmd)
-            self._mark_blocked_step(move_dir, obstacle=door_noun)
-        else:
-            self.memory.record_failure(self.current_room, open_cmd)
-            self._mark_blocked_step(move_dir, obstacle=door_noun)
 
     @staticmethod
     def _extract_hint_command(hint: str | None) -> str | None:
