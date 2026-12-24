@@ -3,8 +3,10 @@
 Single TODO list. **Open items first**; completed work is collapsed at the bottom.
 
 ## Open
-- [ ] **Ontology-backed world model (competency-driven extensions)** (`memory.py`, `skills.py`):
-  - Add typed `blocks` / `unlocks` / `contains` relations only when a concrete competency question fails (e.g., *"Which key/item unlocks the exit blocking my active goal?"*).
+- [ ] **Ontology: Obstacle/Key `blocks` & `unlocks` mapping** (`memory.py`, `session.py`): Record the obstacle noun (e.g. `gate`, `door`) in `edge_meta` on `"It seems to be locked"` and match carried keys (`unlock <dir>` / `open <door>`) when `bag_items` contains a matching key.
+- [ ] **Ontology: Structured `contains` tracking for room & corpse items** (`parser.py`, `session.py`): Track current-room ground items and unlooted corpses as structured state rather than re-scanning prose, preventing stale `get` / `sac` hints.
+- [ ] **Ontology: Ghost-exit & edge-fidelity telemetry** (`session.py`, `mud_agent.py`, `dashboard.py`): Count `"Alas, you cannot go that way"` / invalid-edge moves (`ghost_exits`) in `summaries.jsonl` and surface alongside `Revisit %` in `dashboard.py`.
+- [ ] **Ontology: Virtual `teleport <zone>` edges in `find_path()`** (`memory.py`, `skills.py`): Model `teleport <zone>` jumps as `leads_to` edges gated on `requires="teleporter"` so BFS can route across zones when `has_teleporter` is `True`.
 
 ---
 
