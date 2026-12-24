@@ -632,12 +632,18 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(s.client.sent, ["e", "open gate e"])
             entry = s.memory.data["rooms"][outside]
             self.assertIn("e", entry["failed"])
-            self.assertNotIn("e", entry["neighbors"])
+            # The mapped neighbor stays known, but the active lock blocks BFS.
+            self.assertEqual(entry["neighbors"]["e"], inside)
             # Subsequent goto does not plan through the blocked edge
             s.client.sent.clear()
             out2 = s.goto("Inside The West Gate")
             self.assertIn("No mapped path found", out2)
             self.assertEqual(s.client.sent, [])
+
+            # After the lock TTL expires, the edge reopens without manual cleanup.
+            entry["edge_meta"]["e"]["last_verified"] = 1.0
+            self.assertEqual(s.memory.find_path(outside, "Inside The West Gate"), (inside, ["e"]))
+            self.assertNotIn("e", s.memory.effective_failed_commands(outside))
 
     def test_goto_closed_gate_records_blocked_edge_without_retrying_open(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -654,7 +660,7 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(s.client.sent, ["e"])
             entry = s.memory.data["rooms"][outside]
             self.assertIn("e", entry["failed"])
-            self.assertNotIn("e", entry["neighbors"])
+            self.assertEqual(entry["neighbors"]["e"], inside)
 
     def test_light_out_does_not_clear_on_unrelated_hold(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -2423,6 +2429,22 @@ class TestMudMcp(unittest.TestCase):
             self.assertIsNone(s.memory.find_path("Dock [e,n]", "Castle"))
             s.memory.data["rooms"]["Dock [e,n]"]["edge_meta"]["n"]["last_verified"] = 1.0
             self.assertEqual(s.memory.find_path("Dock [e,n]", "Castle"), ("Castle [s]", ["n"]))
+
+            # Real blocked-step path: failed + typed lock metadata. TTL expiry reopens it.
+            s.memory.data["rooms"]["Dock [e,n]"]["edge_meta"]["n"]["last_verified"] = int(time.time())
+            s.memory.record_failure("Dock [e,n]", "n")
+            self.assertIsNone(s.memory.find_path("Dock [e,n]", "Castle"))
+            s.memory.data["rooms"]["Dock [e,n]"]["edge_meta"]["n"]["last_verified"] = 1.0
+            self.assertEqual(s.memory.find_path("Dock [e,n]", "Castle"), ("Castle [s]", ["n"]))
+            self.assertNotIn("n", s.memory.effective_failed_commands("Dock [e,n]"))
+
+            # Acquiring a required key/boat reopens a previously failed requirement edge.
+            s.memory.record_failure("Dock [e,n]", "e")
+            self.assertIsNone(s.memory.find_path("Dock [e,n]", "Island"))
+            self.assertEqual(
+                s.memory.find_path("Dock [e,n]", "Island", satisfied_reqs={"boat"}),
+                ("Island [w]", ["e"]),
+            )
 
 
 if __name__ == "__main__":

@@ -393,6 +393,79 @@ class MemoryStore:
     def zero_xp_mobs(self) -> list[str]:
         return sorted(m for m, xp in self.data.get("mob_xp", {}).items() if xp <= 1)
 
+    @staticmethod
+    def _edge_meta_blocks(
+        meta: dict,
+        satisfied_reqs: set[str],
+        now: float,
+        lock_ttl_seconds: int,
+    ) -> bool:
+        """Return True if typed edge metadata currently blocks traversal."""
+        if meta.get("locked"):
+            verified = meta.get("last_verified")
+            expired = (
+                isinstance(verified, (int, float))
+                and lock_ttl_seconds > 0
+                and (now - verified) >= lock_ttl_seconds
+            )
+            if not expired:
+                return True
+        requires = meta.get("requires")
+        return bool(requires and requires not in satisfied_reqs)
+
+    @staticmethod
+    def _edge_meta_reopens(
+        meta: dict,
+        satisfied_reqs: set[str],
+        now: float,
+        lock_ttl_seconds: int,
+    ) -> bool:
+        """Return True if a previously failed edge is now stale/reopenable."""
+        if not isinstance(meta, dict):
+            return False
+        verified = meta.get("last_verified")
+        expired = (
+            isinstance(verified, (int, float))
+            and lock_ttl_seconds > 0
+            and (now - verified) >= lock_ttl_seconds
+        )
+        if meta.get("locked") and not expired:
+            return False
+        requires = meta.get("requires")
+        if requires and requires not in satisfied_reqs:
+            return False
+        if meta.get("locked") and expired:
+            return True
+        if requires and requires in satisfied_reqs:
+            return True
+        # Legacy/plain movement failures (e.g. closed gate recorded before typed
+        # lock metadata) expire with the same TTL once their edge is old.
+        return expired
+
+    def effective_failed_commands(
+        self,
+        room: str | None,
+        satisfied_reqs: set[str] | None = None,
+        lock_ttl_seconds: int = 300,
+    ) -> list[str]:
+        """Return room failures excluding movement edges that can be retried again."""
+        if not room or room not in self.data["rooms"]:
+            return []
+        info = self.data["rooms"][room]
+        reqs = satisfied_reqs or set()
+        now = time.time()
+        edge_meta = info.get("edge_meta", {})
+        result: list[str] = []
+        for item in info.get("failed", []):
+            cmd = str(item).strip().lower()
+            direction = DIR_ALIASES.get(cmd)
+            if direction:
+                meta = edge_meta.get(direction)
+                if isinstance(meta, dict) and self._edge_meta_reopens(meta, reqs, now, lock_ttl_seconds):
+                    continue
+            result.append(item)
+        return result
+
     def _blocked_directions(
         self,
         info: dict,
@@ -400,19 +473,17 @@ class MemoryStore:
         lock_ttl_seconds: int = 300,
     ) -> set[str]:
         """Return failed directions plus edges blocked by active locks or unmet `requires`."""
-        blocked = self._failed_directions(info)
         reqs = satisfied_reqs or set()
         now = time.time()
-        for d, meta in info.get("edge_meta", {}).items():
+        edge_meta = info.get("edge_meta", {})
+        blocked = self._failed_directions(info)
+        for d, meta in edge_meta.items():
             if not isinstance(meta, dict):
                 continue
-            if meta.get("locked"):
-                verified = meta.get("last_verified")
-                if not (lock_ttl_seconds > 0 and isinstance(verified, (int, float)) and (now - verified) >= lock_ttl_seconds):
-                    blocked.add(d)
-                    continue
-            if meta.get("requires") and meta["requires"] not in reqs:
+            if self._edge_meta_blocks(meta, reqs, now, lock_ttl_seconds):
                 blocked.add(d)
+            elif d in blocked and self._edge_meta_reopens(meta, reqs, now, lock_ttl_seconds):
+                blocked.discard(d)
         return blocked
 
     def unexplored_exits(self, room: str | None, satisfied_reqs: set[str] | None = None) -> list[str]:

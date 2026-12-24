@@ -200,9 +200,15 @@ def guard_invalid_move(session, command: str, fallback_hint_cmd: str | None = No
         fb_dir = DIR_ALIASES.get(fallback_words[0])
         if fb_dir in exits:
             return fallback_hint_cmd
+    reqs = session._satisfied_edge_reqs() if hasattr(session, "_satisfied_edge_reqs") else set()
+    failed_items = (
+        memory.effective_failed_commands(room, satisfied_reqs=reqs)
+        if hasattr(memory, "effective_failed_commands")
+        else info.get("failed", [])
+    )
     failed_dirs = {
         DIR_ALIASES.get(str(f).strip().lower(), str(f).strip().lower())
-        for f in info.get("failed", [])
+        for f in failed_items
     }
     candidates = [e for e in exits if e not in failed_dirs] or exits
     last_dir = getattr(session, "last_move_dir", "")
@@ -505,9 +511,14 @@ def build_apfel_prompt(
     room_info = session.memory.data["rooms"].get(session.current_room or "", {})
     exits = room_info.get("exits", [])
     neighbors = room_info.get("neighbors", {})
-    unexplored = session.memory.unexplored_exits(session.current_room)
-    failed = room_info.get("failed", [])
-    hint = session.memory.next_step_to_unexplored(session.current_room or "")
+    reqs = session._satisfied_edge_reqs() if hasattr(session, "_satisfied_edge_reqs") else set()
+    unexplored = session.memory.unexplored_exits(session.current_room, satisfied_reqs=reqs)
+    failed = (
+        session.memory.effective_failed_commands(session.current_room or "", satisfied_reqs=reqs)
+        if hasattr(session.memory, "effective_failed_commands")
+        else room_info.get("failed", [])
+    )
+    hint = session.memory.next_step_to_unexplored(session.current_room or "", satisfied_reqs=reqs)
     stats = parse_score_stats(session.last_output)
     hp_str = f"{stats['hp']}H" if "hp" in stats else "unknown"
     in_combat = "yes" if is_in_combat(session.last_output) else "no"

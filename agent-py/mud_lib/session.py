@@ -725,8 +725,8 @@ class MudSession:
 
     def _mark_blocked_step(self, step_dir: str) -> None:
         assert self.memory is not None
-        room_entry = self.memory.data["rooms"].get(self.current_room or "", {})
-        room_entry.get("neighbors", {}).pop(step_dir, None)
+        # Keep the mapped neighbor; failed/edge_meta blocks the route while the
+        # lock/requirement is active, and retry/reopen works after TTL expiry.
         self.memory.record_failure(self.current_room, step_dir)
         lower_out = self.last_output.lower()
         if "need a boat" in lower_out:
@@ -880,7 +880,7 @@ class MudSession:
         room_info = self.memory.data["rooms"].get(self.current_room or "", {})
         reqs = self._satisfied_edge_reqs()
         unexplored = self.memory.unexplored_exits(self.current_room, satisfied_reqs=reqs)
-        failed = room_info.get("failed", [])
+        failed = self.memory.effective_failed_commands(self.current_room or "", satisfied_reqs=reqs)
         path_hint = self.memory.next_step_to_unexplored(self.current_room or "", satisfied_reqs=reqs)
         stats = parse_score_stats(self.last_output)
         return self._prioritized_hint(unexplored, path_hint, stats, failed)
