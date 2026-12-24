@@ -368,6 +368,73 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(s.client.sent, ["n"])
             self.assertIn("blocked invalid cmd: search", out)
 
+    def test_invalid_move_guard_and_known_exit_fallback(self) -> None:
+        from unittest import mock
+        from mud_lib import llm as llm_mod
+        from mud_lib.policy import guard_invalid_move
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "The Entrance Hall Of The Grunting Boar Inn\n   Hall.\n[ Exits: e w ]\n90H 100M 78V >",
+            ])
+            boar = "The Grunting Boar | You are standing in the bar. [w]"
+            hall = "The Entrance Hall Of The Grunting Boar Inn | Hall. [e,w]"
+            s.memory.ensure_room(hall, ["e", "w"])
+            s.memory.ensure_room(boar, ["w"])
+            s.current_room = boar
+            s.memory.record_move(boar, "w", hall)
+            self.assertEqual(guard_invalid_move(s, "e", None), "w")
+            self.assertEqual(guard_invalid_move(s, "e", "w"), "w")
+            self.assertIsNone(guard_invalid_move(s, "w", None))
+            self.assertIsNone(guard_invalid_move(s, "west", None))
+            self.assertIsNone(guard_invalid_move(s, "look", None))
+
+            s.last_output = "Alas, you cannot go that way...\n90H 100M 79V >"
+            self.assertEqual(
+                s._prioritized_hint([], None, {"hp": 90, "mv": 79}, ["e", "s"]),
+                "Leave room -> use 'w'",
+            )
+
+            with mock.patch.object(llm_mod, "find_apfel_bin", return_value="/bin/true"), \
+                 mock.patch.object(llm_mod, "ask_apfel_cli", return_value=("try east", "e", "")):
+                out = s.autopilot("explore", turns=1, stop_hp=1, hint_only=False)
+            self.assertEqual(s.client.sent, ["w"])
+            self.assertIn("blocked invalid move: e", out)
+
+            s2 = self._make_session(tmp, [
+                "The Grunting Boar\n   You are standing in the bar.\n[ Exits: w ]\n90H 100M 78V >",
+                "Alas, you cannot go that way...\n90H 100M 77V >",
+            ])
+            s2.act("w")
+            self.assertIn("The Grunting Boar", s2.last_room_output)
+            s2.act("e")
+            self.assertEqual(s2.last_output.splitlines()[0], "Alas, you cannot go that way...")
+            self.assertIn("The Grunting Boar", s2.last_room_output)
+            prompt = s2._build_apfel_prompt("explore", [])
+            self.assertIn("ROOM_CONTEXT (unchanged):", prompt)
+            self.assertIn("[ Exits: w ]", prompt)
+
+    def test_natural_talk_command_translates_to_look(self) -> None:
+        from unittest import mock
+        from mud_lib import llm as llm_mod
+        from mud_lib.policy import translate_llm_command
+        self.assertEqual(translate_llm_command("talk head postmaster"), "look head postmaster")
+        self.assertEqual(translate_llm_command("talk to baker"), "look baker")
+        self.assertEqual(translate_llm_command("TALK WITH Bob"), "look bob")
+        self.assertEqual(translate_llm_command("talk"), "look")
+        self.assertIsNone(translate_llm_command("look head postmaster"))
+        self.assertIsNone(translate_llm_command("say hello"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "You see the head postmaster sorting letters.\n90H 100M 90V >",
+            ])
+            s.last_output = "A Nexus\n[ Exits: n e s w ]\n100H 100M 90V >"
+            with mock.patch.object(llm_mod, "find_apfel_bin", return_value="/bin/true"), \
+                 mock.patch.object(llm_mod, "ask_apfel_cli", return_value=("check vendor", "talk head postmaster", "")):
+                out = s.autopilot("explore", turns=1, stop_hp=1, hint_only=False)
+            self.assertEqual(s.client.sent, ["look head postmaster"])
+            self.assertIn("translated natural cmd: talk head postmaster", out)
+
     def test_prompt_overrides_stale_or_empty_default_personality(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp)

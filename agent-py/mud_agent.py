@@ -22,7 +22,7 @@ if str(HERE) not in sys.path:
 from mud_lib import MudSession, parse_score_stats, truncate  # noqa: E402
 from mud_lib import advisor as advisor_mod  # noqa: E402
 from mud_lib.llm import ask_apfel_cli, ask_openai  # noqa: E402
-from mud_lib.policy import guard_invalid_command, guard_teleporter_command, guard_unneeded_consumption  # noqa: E402
+from mud_lib.policy import guard_invalid_command, guard_invalid_move, guard_teleporter_command, guard_unneeded_consumption, translate_llm_command  # noqa: E402
 from mud_lib.session import DEFAULT_JSONL_BACKUPS, DEFAULT_MAX_JSONL_BYTES, rotate_file_if_needed  # noqa: E402
 
 DEFAULT_GOAL = "explore and battle safe monsters for XP, collect gold coins"
@@ -168,11 +168,18 @@ def main() -> None:
                     except (urllib.error.URLError, socket.timeout, TimeoutError, OSError, json.JSONDecodeError, KeyError, RuntimeError) as exc:
                         print(f"[AI ERROR turn {turn}] {exc}. Falling back to 'look'.", flush=True)
                         thought, command, note = "API fallback", "look", ""
-                    if (blocked_cmd := guard_teleporter_command(session, command, hint_cmd)) is not None:
+                    translated_cmd = translate_llm_command(command)
+                    if translated_cmd is not None:
+                        thought = f"(translated natural cmd: {command}; {thought})"
+                        command, note = translated_cmd, ""
+                    elif (blocked_cmd := guard_teleporter_command(session, command, hint_cmd)) is not None:
                         thought = f"(blocked teleporter cmd: {command}; {thought})"
                         command, note = blocked_cmd, ""
                     elif (blocked_cmd := guard_invalid_command(session, command, hint_cmd)) is not None:
                         thought = f"(blocked invalid cmd: {command}; {thought})"
+                        command, note = blocked_cmd, ""
+                    elif (blocked_cmd := guard_invalid_move(session, command, hint_cmd)) is not None:
+                        thought = f"(blocked invalid move: {command}; {thought})"
                         command, note = blocked_cmd, ""
                     elif (blocked_cmd := guard_unneeded_consumption(session, command, hint_cmd)) is not None:
                         thought = f"(blocked unneeded consumption: {command}; {thought})"

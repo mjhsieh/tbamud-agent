@@ -1,0 +1,100 @@
+# Harness Design
+
+High-level map of how the Python agent turns a small local model (`apfel`) into
+a reliable tbaMUD player. Operational state lives in
+[`handoff.md`](handoff.md); decisions are recorded in
+[`decisions/`](decisions/).
+
+## Goals & boundaries
+
+- **Deterministic shell, model intent**: the harness owns parsing, memory,
+  navigation, safety, and command validity; the LLM proposes one action per
+  turn from a compact prompt.
+- **Small-context friendly**: one prioritized `HINT`, short `EXITS:`/`ZONE:`
+  lines, and the latest room/error output instead of a long transcript.
+- **Persistent world model**: room graph, exits/neighbors, failures, edge
+  metadata, NPC roles, zone cards, snippets, and runs survive reconnects in
+  `memory_<name>.json`.
+- **Single engine, two entry points**: both the MCP autopilot
+  (`agent-py/mud_mcp.py` → `MudSession.autopilot()`) and the CLI
+  (`agent-py/mud_agent.py`) share the same guard pipeline and `MudSession`
+  behavior.
+
+## Turn loop
+
+1. **Observe**: read the server turn from `TelnetClient`, strip Telnet `IAC`
+   and ANSI, and update `MudSession.last_output` / `last_raw_output`.
+   When the output contains a parsed room block, update `last_room_output`.
+2. **Update state**: sync HP/MV/XP/gold/level from `score`/combat text, needs
+   (hunger/thirst), light, position, inventory (`bag_items`), and room graph
+   (`MemoryStore.ensure_room`, `record_move`, `record_failure`,
+   `record_edge_meta`).
+3. **Compute deterministic hint**: `prioritized_hint()` picks the single next
+   action in priority order — survival/recovery, combat, NPC inspection,
+   unexplored exits, mapped path (`find_path`), zone travel, then a local
+   known-exit fallback. Outputs a `HINT:` line and, for certain verbs
+   (`flee`, `recover`, doors, `goto`, `consider`, sleep/wait), the harness
+   can execute the hint directly.
+4. **Ask the model (when needed)**: `build_apfel_prompt()` sends goal,
+   compact `STATE:`, `EXITS:`, `ZONE:`, `HINT:`, `AVOID:`, optional
+   `ROOM_CONTEXT (unchanged):`, `LAST_ERROR:`, `RECENT:`, and `SERVER:`.
+   `apfel` returns `{thought, command, note}` via schema-constrained CLI.
+5. **Deterministic command boundary** (in order):
+   - `translate_llm_command()` — natural-language aliases → tbaMUD commands
+     (currently `talk <npc>` → `look <npc>`).
+   - `guard_teleporter_command()` — block `recall`/`teleport` unless carrying
+     `the teleporter`.
+   - `guard_invalid_command()` — block malformed/unsupported actions and
+     protected-NPC attacks (with zone-aware protection).
+   - `guard_invalid_move()` — replace bare movement directions absent from the
+     current room's mapped exits with a valid exit/hint.
+   - `guard_unneeded_consumption()` — block eating/drinking when not hungry or
+     thirsty.
+6. **Act & record**: send the final command, log `live.log` and a per-step
+   `gameplay.jsonl` record (hint, command, thought, stats, output), and update
+   memory on the response.
+
+## World model
+
+- **Rooms**: keyed by `title | first description [exits]`; store `exits`,
+  asymmetric `neighbors`, `failed` actions, `edge_meta`
+  (`requires`, `locked`, `last_verified`), and snippets.
+- **Pathing**: BFS in `MemoryStore.find_path()` skips failed/blocked edges and
+  can honor edge requirements (teleporter/keys). `goto <room>` executes the
+  path mechanically with door/lock handling and stamina checks.
+- **Zones**: `zone_cards` describe level bands and hazards, drive
+  safe-zone/recommendation hints, and scope NPC protection
+  (e.g. mercenaries are protected inside Midgaard).
+- **NPC roles**: `look <npc>` + the role classifier (`monster` / `peaceful` /
+  `vendor` / `guard`, plus alignment) are cached in memory;
+  `mob_consider` tracks safe/unsafe combatants.
+- **Skills**: `mud_lib/skills.py` + declarative `skills/*.json` recipes cover
+  scripted behaviors (e.g. teleporter pickup, shop transactions) with
+  preconditions such as `forbids_attr`.
+
+## Context preservation
+
+Failed moves return only `"Alas, you cannot go that way..."`, not a room
+block. `MudSession.last_room_output` retains the most recent output containing
+a room description; when `last_output` lacks `[ Exits: ... ]`, the prompt
+includes `ROOM_CONTEXT (unchanged):` next to the error and current hint. This
+keeps the model grounded on the real exits without spending an extra `look`
+turn.
+
+## Runtime & reload boundary
+
+- The MCP server is a thin stdio JSON-RPC transport over `MudSession`.
+- Hot reload on file mtime covers `mud_lib/llm.py`, `mud_lib/policy.py`,
+  `mud_lib/advisor.py`, `mud_lib/skills.py`, and `agent-py/skills/*.json`.
+- Edits to `session.py`, `memory.py`, or `mud_mcp.py` require restarting the
+  MCP server process (kill the `mud_mcp.py` child; it respawns on the next
+  tool call).
+
+## Known follow-ups
+
+- Route the local fallback hint toward a goal (town exit / hunting zone)
+  instead of only a valid neighbor, which can still oscillate.
+- Reconcile stale `failed` directions with `edge_meta` lock TTL / key
+  acquisition so gates and doors can reopen.
+- Add the remaining deterministic guardrails and ontology work tracked in
+  [`plan.md`](plan.md).

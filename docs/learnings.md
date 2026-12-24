@@ -40,5 +40,8 @@
 - **Live spectator view & versioned contract**: Inspired `agent-py/dashboard.py` (1.5s polling over `memory_agy.json` + `runs/live.log`); `skill_version` parallels our `# version: <sha>` log header.
 - **What doesn't carry over**: Don't stuff a 500-line skill doc into `apfel`'s small prompt, and because `tbaMUD` is legacy Telnet (not REST JSON), deterministic Python parsing/macros remain the core reliability layer.
 
-
-
+## 8. Command Boundary & Room Context
+- **Failed moves drop room text**: tbaMUD replies to an invalid exit with only `Alas, you cannot go that way...`; if that becomes `SERVER:`, the small model loses the room description even though memory still knows `EXITS:`. Keep `MudSession.last_room_output` and emit `ROOM_CONTEXT (unchanged):` when `last_output` has no `[ Exits: ... ]` block.
+- **Bare movement must be validated**: after repeated invalid directions the model can loop on exits that do not exist; `guard_invalid_move()` rewrites unsupported bare directions to a known exit/hint.
+- **Natural verbs translate, room verbs stay open**: `talk <npc>` is a natural-language alias (not a tbaMUD verb) and translates to `look <npc>`; do not globally block room/shop verbs such as `list`, `buy`, `sell`, or `practice` because they are valid in specific rooms.
+- **Zone-scoped NPC roles**: stored `peaceful`/`vendor`/`guard` roles are contextual for zone-protected keywords (e.g. `mercenary` in Midgaard); outside that zone the role is ignored and reclassification is allowed.

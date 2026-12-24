@@ -112,6 +112,21 @@ def guard_teleporter_command(session, command: str, fallback_hint_cmd: str | Non
     return "look"
 
 
+def translate_llm_command(command: str) -> str | None:
+    """Translate natural-language verbs from the LLM into real tbaMUD commands."""
+    c = command.strip()
+    if not c:
+        return None
+    words = c.lower().split()
+    if words[0] != "talk":
+        return None
+    rest = words[1:]
+    while rest and rest[0] in ("to", "with", "at"):
+        rest = rest[1:]
+    translated = "look" if not rest else f"look {' '.join(rest)}"
+    return translated if translated != c.lower() else None
+
+
 _BARE_ARG_REQUIRED_COMMANDS = frozenset({"eat", "drink", "fill", "taste"})
 _UNSUPPORTED_COMMAND_PREFIXES = frozenset({"search", "attack"})
 _PLACEHOLDER_TARGETS = frozenset({"thing", "something", "nothing", "someone", "anyone"})
@@ -156,6 +171,44 @@ def _is_unneeded_consumption(session, command: str) -> bool:
     if verb in _CONSUMPTION_VERBS["hunger"]:
         return not getattr(session, "hungry", False)
     return False
+
+
+def guard_invalid_move(session, command: str, fallback_hint_cmd: str | None = None) -> str | None:
+    """Replace a bare move that is not a known exit of the current room."""
+    words = command.strip().lower().split()
+    if len(words) != 1:
+        return None
+    direction = DIR_ALIASES.get(words[0])
+    if not direction:
+        return None
+    memory = getattr(session, "memory", None)
+    room = getattr(session, "current_room", None)
+    if not memory or not room:
+        return None
+    info = memory.data.get("rooms", {}).get(room)
+    if not info:
+        return None
+    exits = [
+        DIR_ALIASES.get(str(e).strip().lower(), str(e).strip().lower())
+        for e in info.get("exits", [])
+    ]
+    exits = [e for e in exits if e in DIR_ALIASES.values()]
+    if not exits or direction in exits:
+        return None
+    fallback_words = (fallback_hint_cmd or "").strip().lower().split()
+    if len(fallback_words) == 1:
+        fb_dir = DIR_ALIASES.get(fallback_words[0])
+        if fb_dir in exits:
+            return fallback_hint_cmd
+    failed_dirs = {
+        DIR_ALIASES.get(str(f).strip().lower(), str(f).strip().lower())
+        for f in info.get("failed", [])
+    }
+    candidates = [e for e in exits if e not in failed_dirs] or exits
+    last_dir = getattr(session, "last_move_dir", "")
+    rev = REVERSE_DIR.get(last_dir)
+    preferred = [e for e in candidates if e != rev] or candidates
+    return preferred[0]
 
 
 def guard_unneeded_consumption(session, command: str, fallback_hint_cmd: str | None = None) -> str | None:
@@ -397,6 +450,23 @@ def prioritized_hint(
             exits = session.memory.data["rooms"].get(session.current_room or "", {}).get("exits", [])
             if "w" in exits and "w" not in failed:
                 return "Continue west toward Haon-Dor -> use 'w'"
+    if session.memory:
+        room_info = session.memory.data.get("rooms", {}).get(session.current_room or "", {})
+        neighbors = room_info.get("neighbors", {})
+        exits = [
+            DIR_ALIASES.get(str(e).strip().lower(), str(e).strip().lower())
+            for e in room_info.get("exits", [])
+        ]
+        failed_dirs = {
+            DIR_ALIASES.get(str(f).strip().lower(), str(f).strip().lower())
+            for f in failed
+        }
+        candidates = [e for e in exits if e in neighbors and e not in failed_dirs]
+        if candidates:
+            last_dir = getattr(session, "last_move_dir", "")
+            rev = REVERSE_DIR.get(last_dir)
+            preferred = [e for e in candidates if e != rev] or candidates
+            return f"Leave room -> use '{preferred[0]}'"
     return None
 
 
@@ -484,9 +554,13 @@ def build_apfel_prompt(
         lines.append(f"SKIP_MOBS (0 XP): {', '.join(skip)}")
     if failed:
         lines.append(f"AVOID: {', '.join(failed)}")
+    clean = sanitize_for_apfel if sanitize else (lambda s: s)
+    if not re.search(r"\[\s*Exits:[^\]]*\]", session.last_output, re.IGNORECASE):
+        last_room = getattr(session, "last_room_output", "") or ""
+        if last_room.strip() and last_room.strip() != session.last_output.strip():
+            lines.append(f"ROOM_CONTEXT (unchanged):\n{clean(truncate(last_room, 350))}")
     if (last_err := _extract_last_error(session.last_output)) is not None:
         lines.append(f"LAST_ERROR: {last_err} (do not retry blindly)")
-    clean = sanitize_for_apfel if sanitize else (lambda s: s)
     if recent:
         lines.append("RECENT: " + " ; ".join(clean(r) for r in recent[-2:]))
     lines.append(f"SERVER:\n{clean(truncate(session.last_output, 450))}")
