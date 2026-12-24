@@ -288,6 +288,9 @@ class MemoryStore:
             failed.append(command)
             if len(failed) > 8:
                 del failed[0]
+        canon = DIR_ALIASES.get(command.strip().lower())
+        if canon and canon in self.data["rooms"][room].get("edge_meta", {}):
+            self.data["rooms"][room]["edge_meta"][canon]["last_verified"] = int(time.time())
 
     def clear_failed_moves(self, room: str | None):
         """Forget failed movement directions in `room` (e.g. a gate opened again)."""

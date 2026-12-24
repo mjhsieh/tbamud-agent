@@ -436,9 +436,14 @@ def prioritized_hint(
         if not any(npc_kw in s or s in npc_kw for s in skip):
             return f"Unknown NPC -> use 'consider {npc_kw}'"
     room_snips = session.memory.data.get("snippets", {}).get(session.current_room or "", []) if session.memory else []
-    already_read_sign = any(str(s).lower().startswith("read sign") for s in room_snips)
-    if not already_read_sign and re.search(r"\bsign\b", lower) and re.search(r"\bread\b", lower):
-        return "Unread sign -> use 'read sign'"
+    clues = list(getattr(session, "room_clues", []) or [])
+    if re.search(r"\bsign\b", lower) and re.search(r"\bread\b", lower) and "sign" not in clues:
+        clues.append("sign")
+    for clue_kw in clues:
+        read_cmd = f"read {clue_kw}"
+        already_read = any(str(s).lower().startswith(read_cmd) for s in room_snips)
+        if not already_read and read_cmd not in failed:
+            return f"Unread {clue_kw} -> use '{read_cmd}'"
     if unexplored:
         return f"Explore exit -> use '{unexplored[0]}'"
     if session.memory and hasattr(session, "_satisfied_edge_reqs") and "key" in session._satisfied_edge_reqs():

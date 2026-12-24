@@ -7,6 +7,7 @@ import re
 from mud_lib.parser import (
     REVERSE_DIR,
     parse_room,
+    parse_room_clues,
     parse_room_details,
     parse_room_items,
     parse_score_stats,
@@ -38,12 +39,16 @@ class SessionStateMixin:
         low = text.lower()
         if room_changed:
             self.room_items = parse_room_items(text)
+            self.room_clues = parse_room_clues(text)
             self.unlooted_corpses = 0
             self.empty_corpses = 0
             self.corpse_loot_done = False
             self.corpse_sac_done = False
         elif parse_room(text)[0]:
             self.room_items = parse_room_items(text)
+            for clue in parse_room_clues(text):
+                if clue not in self.room_clues:
+                    self.room_clues.append(clue)
 
         if "is dead! r.i.p." in low:
             self.unlooted_corpses += 1
@@ -68,6 +73,9 @@ class SessionStateMixin:
             sell_kw = cmd_lower.split(None, 1)[1].strip()
             if sell_kw and sell_kw not in self.worthless_items:
                 self.worthless_items.append(sell_kw)
+        elif cmd_lower.startswith("read "):
+            read_kw = cmd_lower.split(None, 1)[1].strip()
+            self.room_clues = [c for c in self.room_clues if c != read_kw]
         elif "the corpse of" in low and "seems to be empty" in low:
             self.empty_corpses = max(self.empty_corpses, 1)
             self.unlooted_corpses = 0

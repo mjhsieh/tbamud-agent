@@ -806,6 +806,55 @@ class TestSkillsAndPolicy(HarnessTestCase):
             s4.memory.record_snippet(s4.current_room, "read sign: Welcome.")
             self.assertIsNone(s4._prioritized_hint([], None, {}, []))
 
+            # Clue seen before combat persists after combat/looting ends and is only read once per room
+            from mud_lib.parser import parse_room_clues
+            self.assertEqual(
+                parse_room_clues("Gate\n[ Exits: n ]\nA bronze plaque is here.\nA notice is tacked to the post.\n"),
+                ["plaque", "notice"],
+            )
+            self.assertEqual(
+                parse_room_clues("Inn\n[ Exits: s ]\nA guard watches for the first sign of trouble.\n"),
+                [],
+            )
+            s5 = self._make_session(tmp, [
+                "Forest Path\n   Trees surround you.\n[ Exits: n s ]\nA wooden sign nailed to a tree is here, You'd better read it...\nA squirrel is here.",
+                "The squirrel is dead! R.I.P.\nYou receive 15 experience points.\n30H 10M 50V >",
+                "The corpse of the squirrel seems to be empty.\n30H 10M 50V >",
+                "You sacrifice the corpse.\n30H 10M 50V >",
+                "Beware of the dragon to the north!\n30H 10M 50V >",
+                "Forest Path\n   Trees surround you.\n[ Exits: n s ]\nA wooden sign nailed to a tree is here, You'd better read it...",
+            ])
+            s5.act("n")
+            self.assertEqual(s5.room_clues, ["sign"])
+            s5.act("kill squirrel")
+            s5.act("get all corpse")
+            s5.act("sac corpse")
+            self.assertEqual(s5.room_clues, ["sign"])
+            self.assertEqual(s5._prioritized_hint(["n"], None, {}, []), "Unread sign -> use 'read sign'")
+            s5.act("read sign")
+            self.assertEqual(s5.room_clues, [])
+            self.assertEqual(s5._prioritized_hint(["n"], None, {}, []), "Explore exit -> use 'n'")
+            # Revisiting the same room does not re-read the sign
+            s5.act("n")
+            self.assertEqual(s5._prioritized_hint(["n"], None, {}, []), "Explore exit -> use 'n'")
+
+            # Boat-gated exit with stale edge_meta stops looping after 'You need a boat to go there.'
+            s6 = self._make_session(tmp, [
+                "You need a boat to go there.\n90H 100M 95V >",
+            ])
+            s6.memory.ensure_room("The Levee", ["n", "s"])
+            s6.memory.ensure_room("On The River", ["e", "n", "w"])
+            s6.memory.record_move("The Levee", "s", "On The River")
+            s6.memory.data["rooms"]["The Levee"]["edge_meta"]["s"]["last_verified"] = 1
+            s6.current_room = "The Levee"
+            s6.act("s")
+            meta_s = s6.memory.get_edge_meta("The Levee", "s")
+            self.assertEqual(meta_s.get("requires"), "boat")
+            self.assertGreater(meta_s.get("last_verified", 0), 1)
+            self.assertIsNone(s6.memory.next_step_to_unexplored("The Levee", satisfied_reqs=s6._satisfied_edge_reqs()))
+            s6.bag_items = ["a wooden boat"]
+            self.assertIsNotNone(s6.memory.find_path("The Levee", "On The River", satisfied_reqs=s6._satisfied_edge_reqs()))
+
     def test_skill_registry_priority_and_skills(self) -> None:
         from mud_lib.skills import (
             BankingAndUpgradeSkill,

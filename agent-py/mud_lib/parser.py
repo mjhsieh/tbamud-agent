@@ -216,6 +216,32 @@ def parse_room_items(text: str) -> list[str]:
     return items
 
 
+_ROOM_CLUE_RE = re.compile(
+    r"\b(signpost|sign(?!\s+of\b)|plaque|notice(?!\s+(?:that|you|him|her|it|the|a|an)\b)|poster|inscription)\b"
+    r"|(?:^|\b(?:a|an|the|small|crumpled|parchment|paper|written)\s+)(note)\b",
+    re.IGNORECASE,
+)
+
+
+def parse_room_clues(text: str) -> list[str]:
+    """Extract readable static clue keywords (sign, plaque, notice, etc.) from room output."""
+    if not EXITS_RE.search(text):
+        return []
+    clues: list[str] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or re.match(r"^\d+H\s+\d+M\s+\d+V\b", line):
+            continue
+        low = line.lower()
+        if "corpse" in low:
+            continue
+        for m in _ROOM_CLUE_RE.finditer(low):
+            kw = m.group(1) or m.group(2)
+            if kw and kw not in clues:
+                clues.append(kw)
+    return clues
+
+
 def truncate(text: str, max_chars: int = 450) -> str:
     if len(text) <= max_chars:
         return text

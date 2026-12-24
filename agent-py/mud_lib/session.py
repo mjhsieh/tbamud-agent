@@ -87,6 +87,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         self.need_light_buy: bool = False
         self._dark_backouts: int = 0
         self.room_items: list[str] = []
+        self.room_clues: list[str] = []
         self.unlooted_corpses: int = 0
         self.empty_corpses: int = 0
         self.corpse_loot_done: bool = False
@@ -268,8 +269,13 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             cmd_lower.startswith("buy ") and any(m in low_out for m in ("no money", "cannot afford", "don't have enough"))
         ):
             self.memory.record_failure(self.current_room, cmd)
-            if move_dir and "alas, you cannot go that way" in low_out:
-                self.ghost_exits += 1
+            if move_dir:
+                if "alas, you cannot go that way" in low_out:
+                    self.ghost_exits += 1
+                elif "need a boat" in low_out:
+                    self.memory.record_edge_meta(self.current_room, move_dir, requires="boat")
+                elif "locked" in low_out:
+                    self.memory.record_edge_meta(self.current_room, move_dir, locked=True, requires="key")
             if cmd_lower.startswith("buy ") and any(m in low_out for m in ("no money", "cannot afford", "don't have enough")):
                 self._recover_hunger_failed = True
                 self._recover_hunger_cooldown = 12
