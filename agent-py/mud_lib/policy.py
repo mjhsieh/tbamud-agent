@@ -6,7 +6,7 @@ import re
 
 from mud_lib.llm import sanitize_for_apfel
 from mud_lib.parser import DIR_ALIASES, REVERSE_DIR, is_in_combat, parse_score_stats, truncate
-from mud_lib.skills import DEFAULT_SKILLS, PROTECTED_ITEMS, SkillContext, is_protected_item
+from mud_lib.skills import DEFAULT_SKILLS, PROTECTED_ITEMS, SkillContext, is_protected_item, load_world_config
 
 DEFAULT_PERSONALITY = "Follow HINT; otherwise explore safe rooms, consider/fight safe mobs for XP, and collect coins."
 LEGACY_DEFAULT_PERSONALITIES = frozenset({
@@ -27,9 +27,12 @@ _PROTECTED_NPCS = (
 )
 # NPCs that are friendly only inside a specific zone (e.g. mercenaries in
 # Midgaard's thieves' alley) but may be valid kill targets elsewhere.
+_WORLD_CFG = load_world_config()
 _ZONE_PROTECTED_NPCS = {
-    "midgaard": ("mercenary",),
+    str(k).lower(): tuple(str(v).lower() for v in vals)
+    for k, vals in _WORLD_CFG.get("zone_protected_npcs", {"midgaard": ["mercenary"]}).items()
 }
+_HUNT_TARGETS = tuple(_WORLD_CFG.get("hunt_targets", ("The Edge Of The Forest", "The Plains", "The Grand Sewer")))
 
 
 def _current_zone_name(session) -> str:
@@ -451,7 +454,7 @@ def prioritized_hint(
     ):
         zcard = session.memory.find_zone_card(session.current_room)
         if zcard and str(zcard.get("name", "")).lower() == "midgaard":
-            hunt_targets = ("The Edge Of The Forest", "The Plains", "The Grand Sewer")
+            hunt_targets = _HUNT_TARGETS
             reqs = session._satisfied_edge_reqs() if hasattr(session, "_satisfied_edge_reqs") else set()
             for target in hunt_targets:
                 cmd = f"goto {target}"

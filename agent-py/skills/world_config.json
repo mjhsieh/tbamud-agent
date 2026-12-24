@@ -1,0 +1,74 @@
+{
+  "kind": "world_config",
+  "protected_items": [
+    "teleporter",
+    "canteen",
+    "danish",
+    "potato",
+    "meat",
+    "bread",
+    "ration",
+    "torch",
+    "lantern"
+  ],
+  "shop_vendors": [
+    "weaponsmith",
+    "armorer",
+    "shopkeeper"
+  ],
+  "sellable_weapon_keywords": [
+    "warhammer",
+    "hammer",
+    "sword",
+    "dagger",
+    "mace",
+    "club",
+    "axe",
+    "spear",
+    "staff",
+    "bow"
+  ],
+  "edible_keywords": [
+    "danish",
+    "potato",
+    "bread",
+    "meat",
+    "venison",
+    "ration",
+    "pie",
+    "mushroom",
+    "apple",
+    "berry",
+    "steak",
+    "cake",
+    "cheese"
+  ],
+  "protected_npc_keywords": [
+    "cityguard",
+    "peacekeeper",
+    "royal guard",
+    "guard",
+    "janitor",
+    "postmaster",
+    "weaponsmith",
+    "armorer",
+    "baker",
+    "shopkeeper",
+    "waiter",
+    "maid",
+    "guildmaster",
+    "receptionist",
+    "bartender",
+    "soul"
+  ],
+  "zone_protected_npcs": {
+    "midgaard": [
+      "mercenary"
+    ]
+  },
+  "hunt_targets": [
+    "The Edge Of The Forest",
+    "The Plains",
+    "The Grand Sewer"
+  ]
+}

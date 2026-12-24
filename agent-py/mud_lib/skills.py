@@ -13,10 +13,10 @@ from mud_lib.parser import DIR_ALIASES, REVERSE_DIR, is_in_combat
 AGENT_DIR = pathlib.Path(__file__).resolve().parent.parent
 SKILLS_DIR = AGENT_DIR / "skills"
 
-PROTECTED_ITEMS = ("teleporter", "canteen", "danish", "potato", "meat", "bread", "ration", "torch", "lantern")
-_SHOP_VENDORS = ("weaponsmith", "armorer", "shopkeeper")
-_SELLABLE_WEAPON_KEYWORDS = ("warhammer", "hammer", "sword", "dagger", "mace", "club", "axe", "spear", "staff", "bow")
-_EDIBLE_KEYWORDS = (
+_DEFAULT_PROTECTED_ITEMS = ("teleporter", "canteen", "danish", "potato", "meat", "bread", "ration", "torch", "lantern")
+_DEFAULT_SHOP_VENDORS = ("weaponsmith", "armorer", "shopkeeper")
+_DEFAULT_SELLABLE_WEAPON_KEYWORDS = ("warhammer", "hammer", "sword", "dagger", "mace", "club", "axe", "spear", "staff", "bow")
+_DEFAULT_EDIBLE_KEYWORDS = (
     "danish",
     "potato",
     "bread",
@@ -31,6 +31,25 @@ _EDIBLE_KEYWORDS = (
     "cake",
     "cheese",
 )
+
+
+def load_world_config(skills_dir: pathlib.Path = SKILLS_DIR) -> dict[str, Any]:
+    """Load world-specific item/NPC/zone tables from `skills/world_config.json`."""
+    path = skills_dir / "world_config.json"
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+_WORLD_CFG = load_world_config()
+PROTECTED_ITEMS = tuple(_WORLD_CFG.get("protected_items", _DEFAULT_PROTECTED_ITEMS))
+_SHOP_VENDORS = tuple(_WORLD_CFG.get("shop_vendors", _DEFAULT_SHOP_VENDORS))
+_SELLABLE_WEAPON_KEYWORDS = tuple(_WORLD_CFG.get("sellable_weapon_keywords", _DEFAULT_SELLABLE_WEAPON_KEYWORDS))
+_EDIBLE_KEYWORDS = tuple(_WORLD_CFG.get("edible_keywords", _DEFAULT_EDIBLE_KEYWORDS))
 
 
 def _find_edible_keyword(inv_text: str) -> str | None:
