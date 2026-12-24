@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import collections
+import hashlib
 import json
 import os
 import pathlib
@@ -91,7 +92,8 @@ class MemoryStore:
                     self.data.update({k: loaded[k] for k in self.data if k in loaded})
                     self.data["rooms"] = {
                         k: info for k, info in self.data["rooms"].items()
-                        if isinstance(info, dict) and (not info.get("exits") or k.endswith("]"))
+                        if isinstance(info, dict)
+                        and (not info.get("exits") or self._key_has_exits_suffix(k))
                     }
                     self._normalize_and_prune()
                     break
@@ -111,6 +113,15 @@ class MemoryStore:
                 for kw in card.get("keywords", []):
                     if kw not in kws:
                         kws.append(kw)
+
+    @staticmethod
+    def _key_has_exits_suffix(key: str) -> bool:
+        """Return True for normal `... [e,w]` keys or collision-disambiguated `... [e,w] #hash` keys."""
+        if key.endswith("]"):
+            return True
+        if " #" in key:
+            return key.rsplit(" #", 1)[0].endswith("]")
+        return False
 
     def _normalize_and_prune(self):
         now = time.time()
@@ -168,6 +179,40 @@ class MemoryStore:
             for ex in exits:
                 if ex not in entry["exits"]:
                     entry["exits"].append(ex)
+
+    def resolve_room_key(
+        self,
+        base_key: str,
+        fingerprint: str = "",
+        exits: list[str] | None = None,
+    ) -> str:
+        """Return a stable room key, disambiguating same-label rooms by description."""
+        rooms = self.data["rooms"]
+        if base_key not in rooms:
+            self.ensure_room(base_key, exits)
+            if fingerprint:
+                rooms[base_key]["fingerprint"] = fingerprint
+            return base_key
+        entry = rooms[base_key]
+        stored = entry.get("fingerprint")
+        if not fingerprint or not stored:
+            if fingerprint and not stored:
+                entry["fingerprint"] = fingerprint
+            self.ensure_room(base_key, exits)
+            return base_key
+        if stored == fingerprint:
+            self.ensure_room(base_key, exits)
+            return base_key
+        prefix = f"{base_key} #"
+        for key, info in rooms.items():
+            if key.startswith(prefix) and info.get("fingerprint") == fingerprint:
+                self.ensure_room(key, exits)
+                return key
+        suffix = hashlib.sha1(fingerprint.encode("utf-8")).hexdigest()[:8]
+        new_key = f"{base_key} #{suffix}"
+        self.ensure_room(new_key, exits)
+        rooms[new_key]["fingerprint"] = fingerprint
+        return new_key
 
     @staticmethod
     def _failed_directions(info: dict) -> set[str]:

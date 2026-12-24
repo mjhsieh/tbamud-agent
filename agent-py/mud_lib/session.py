@@ -23,6 +23,7 @@ from mud_lib.parser import (
     is_in_combat,
     parse_inventory_items,
     parse_room,
+    parse_room_details,
     parse_score_stats,
     parse_zones,
     truncate,
@@ -353,9 +354,13 @@ class MudSession:
 
     def _sync_room_from_text(self, text: str, move_dir: str | None = None) -> None:
         assert self.memory is not None
-        new_room, exits = parse_room(text)
-        if new_room:
-            self.memory.ensure_room(new_room, exits)
+        raw_room, exits, fingerprint = parse_room_details(text)
+        if raw_room:
+            if hasattr(self.memory, "resolve_room_key"):
+                new_room = self.memory.resolve_room_key(raw_room, fingerprint, exits)
+            else:
+                new_room = raw_room
+                self.memory.ensure_room(new_room, exits)
             if (
                 move_dir
                 and self.current_room

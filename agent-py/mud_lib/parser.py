@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 
 EXITS_RE = re.compile(r"\[\s*Exits:\s*([^\]]*)\]")
@@ -65,11 +66,11 @@ COMBAT_MARKERS = (
 )
 
 
-def parse_room(text: str) -> tuple[str | None, list[str]]:
-    """Extract (room_key, exits) from a tbaMUD room block if present."""
+def parse_room_details(text: str) -> tuple[str | None, list[str], str]:
+    """Extract (room_key, exits, description_fingerprint) from a room block."""
     match = EXITS_RE.search(text)
     if not match:
-        return None, []
+        return None, [], ""
 
     exits = [
         e.strip("() \t").lower()
@@ -95,7 +96,7 @@ def parse_room(text: str) -> tuple[str | None, list[str]]:
         block.append(line)
 
     if not block:
-        return None, exits
+        return None, exits, ""
 
     block.reverse()
     title = block[0].strip()
@@ -107,8 +108,16 @@ def parse_room(text: str) -> tuple[str | None, list[str]]:
             break
 
     desc_line = " ".join(block[desc_idx].split())[:36] if desc_idx < len(block) else ""
+    desc_full = " ".join(" ".join(line.split()) for line in block[desc_idx:]).strip().lower()
+    fingerprint = hashlib.sha1(desc_full.encode("utf-8")).hexdigest()[:16] if desc_full else ""
     label = f"{title} | {desc_line}" if desc_line else title
     key = f"{label} [{','.join(sorted(exits))}]" if exits else label
+    return key, exits, fingerprint
+
+
+def parse_room(text: str) -> tuple[str | None, list[str]]:
+    """Extract (room_key, exits) from a tbaMUD room block if present."""
+    key, exits, _ = parse_room_details(text)
     return key, exits
 
 

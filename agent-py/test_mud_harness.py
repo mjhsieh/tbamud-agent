@@ -15,7 +15,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from mud_lib import MemoryStore, TelnetClient, is_in_combat, login_tbamud, parse_room, parse_score_stats, parse_zones, strip_telnet_iac  # noqa: E402
+from mud_lib import MemoryStore, TelnetClient, is_in_combat, login_tbamud, parse_room, parse_room_details, parse_score_stats, parse_zones, strip_telnet_iac  # noqa: E402
 from mud_mcp import MudSession, SUPPORTED_PROTOCOL_VERSION, handle_request  # noqa: E402
 
 
@@ -43,6 +43,39 @@ class TestMudAgent(unittest.TestCase):
         self.assertEqual(ex1, ["n", "e", "s", "w"])
         self.assertEqual(ex2, ["n", "e", "s", "w"])
         self.assertNotEqual(r1, r2)
+
+    def test_parse_room_details_fingerprints_full_description(self) -> None:
+        road1 = (
+            "A Road Through The Plains\n"
+            "   You are on a dust covered east-west road crossing the grassy plains between\n"
+            "Midgaard the forest of Haon-Dor.\n"
+            "[ Exits: e w ]"
+        )
+        road2 = (
+            "A Road Through The Plains\n"
+            "   You are on a dust covered east-west road through the western plains.  An\n"
+            "occasional hunter or adventurer can be seen.\n"
+            "[ Exits: e w ]"
+        )
+        road3 = (
+            "A Road Through The Plains\n"
+            "   You are on a dust covered east-west road through the western plains.  An\n"
+            "occasional hunter or adventurer can be seen, heading home.\n"
+            "[ Exits: e w ]"
+        )
+        k1, ex1, fp1 = parse_room_details(road1)
+        k2, ex2, fp2 = parse_room_details(road2)
+        k3, ex3, fp3 = parse_room_details(road3)
+        # Same title/prefix/exits => same base key, but distinct description fingerprints.
+        self.assertEqual(k1, k2)
+        self.assertEqual(k2, k3)
+        self.assertEqual(ex1, ["e", "w"])
+        self.assertEqual(ex2, ["e", "w"])
+        self.assertEqual(ex3, ["e", "w"])
+        self.assertEqual(len({fp1, fp2, fp3}), 3)
+        # Identical room text (even from a different visit) has a stable fingerprint.
+        k_again, _, fp_again = parse_room_details(road1)
+        self.assertEqual((k_again, fp_again), (k1, fp1))
 
     def test_is_in_combat_avoids_false_positives(self) -> None:
         self.assertTrue(is_in_combat("You pierce the creepy crawler hard."))
@@ -2276,6 +2309,112 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(s._prioritized_hint([], None, {"hp": 90, "max_hp": 90, "mv": 9, "max_mv": 95}, []), "Resting -> use 'wait'")
             # Once mv >= 24 (max(20, 25% of 95)=23) and hp >= 70%, wakes up
             self.assertEqual(s._prioritized_hint([], None, {"hp": 90, "max_hp": 90, "mv": 25, "max_mv": 95}, []), "Needs while resting -> use 'wake'")
+
+    def test_resolve_room_key_disambiguates_same_base_key(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            m = MemoryStore(pathlib.Path(tmp) / "mem.json")
+            base = "A Road Through The Plains | You are on a dust covered east-west  [e,w]"
+            fp1, fp2, fp3 = "fp-one", "fp-two", "fp-three"
+            k1 = m.resolve_room_key(base, fp1, ["e", "w"])
+            k2 = m.resolve_room_key(base, fp2, ["e", "w"])
+            k3 = m.resolve_room_key(base, fp3, ["e", "w"])
+            self.assertEqual(k1, base)
+            self.assertNotEqual(k2, base)
+            self.assertTrue(k2.startswith(base + " #"))
+            self.assertEqual(len({k1, k2, k3}), 3)
+            self.assertEqual(m.data["rooms"][k1]["fingerprint"], fp1)
+            self.assertEqual(m.data["rooms"][k2]["fingerprint"], fp2)
+            # Revisiting any description resolves to the same stable key.
+            self.assertEqual(m.resolve_room_key(base, fp1, ["e", "w"]), k1)
+            self.assertEqual(m.resolve_room_key(base, fp2, ["e", "w"]), k2)
+            self.assertEqual(m.resolve_room_key(base, fp3, ["e", "w"]), k3)
+            self.assertEqual(len(m.data["rooms"]), 3)
+
+            # A legacy room entry without a fingerprint adopts the first visit's fingerprint.
+            legacy = MemoryStore(pathlib.Path(tmp) / "legacy.json")
+            legacy.ensure_room(base, ["e", "w"])
+            self.assertEqual(legacy.resolve_room_key(base, fp2, ["e", "w"]), base)
+            self.assertEqual(legacy.data["rooms"][base]["fingerprint"], fp2)
+            other = legacy.resolve_room_key(base, fp1, ["e", "w"])
+            self.assertTrue(other.startswith(base + " #"))
+            self.assertEqual(legacy.resolve_room_key(base, fp1, ["e", "w"]), other)
+
+    def test_route_across_colliding_plains_rooms_resolves(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            outside_text = (
+                "Outside The West Gate Of Midgaard\n"
+                "   You are by two small towers that have been built into the city wall and\n"
+                "connected with a footbridge across the heavy wooden gate.  To the west you\n"
+                "can see the edge of a big forest.\n"
+                "[ Exits: e w ]"
+            )
+            road_texts = [
+                (
+                    "A Road Through The Plains\n"
+                    "   You are on a dust covered east-west road crossing the grassy plains between\n"
+                    "Midgaard the forest of Haon-Dor.  An occasional hunter or adventurer can be\n"
+                    "seen, heading to or from the forest.  To the east is the walled city, Midgaard,\n"
+                    "and to the west the road continues towards a large forest.\n"
+                    "[ Exits: e w ]"
+                ),
+                (
+                    "A Road Through The Plains\n"
+                    "   You are on a dust covered east-west road through the western plains.  An\n"
+                    "occasional hunter or adventurer can be seen, heading to or from the forest.\n"
+                    "To the east is the walled city, Midgaard, and to the west the road continues\n"
+                    "towards a large forest.\n"
+                    "[ Exits: e w ]"
+                ),
+                (
+                    "A Road Through The Plains\n"
+                    "   You are on a dust covered east-west road through the western plains.  An\n"
+                    "occasional hunter or adventurer can be seen, heading to or from the forest.\n"
+                    "To the east is the walled city, Midgaard, and to the west the road ends at\n"
+                    "the head of a narrow trail into a large forest.\n"
+                    "[ Exits: e w ]"
+                ),
+            ]
+            edge_text = (
+                "The Edge Of The Forest\n"
+                "   You are standing at the end of a dusty road, near the eastern edge of the\n"
+                "large forest of Haon-Dor.  To the east you see the road heading back to the\n"
+                "walled city, Midgaard, and to the west is a narrow trail leading through the\n"
+                "forest.\n"
+                "[ Exits: e w ]"
+            )
+            s._sync_room_from_text(outside_text)
+            outside = s.current_room
+            roads = []
+            for text in road_texts:
+                s._sync_room_from_text(text, move_dir="w")
+                roads.append(s.current_room)
+            self.assertEqual(len(set(roads)), 3)
+            self.assertNotIn(outside, roads)
+            s._sync_room_from_text(edge_text, move_dir="w")
+            edge = s.current_room
+            self.assertNotEqual(edge, roads[-1])
+
+            found = s.memory.find_path(outside, "The Edge Of The Forest")
+            self.assertEqual(found, (edge, ["w", "w", "w", "w"]))
+
+            # Reverse walking maps the same distinct room keys and path back east.
+            for text in (road_texts[2], road_texts[1], road_texts[0], outside_text):
+                s._sync_room_from_text(text, move_dir="e")
+            self.assertEqual(s.current_room, outside)
+            self.assertEqual(
+                s.memory.find_path(edge, "Outside The West Gate Of Midgaard"),
+                (outside, ["e", "e", "e", "e"]),
+            )
+
+            # Collision-disambiguated keys must survive save/reload (loader filter).
+            s.memory.save()
+            reloaded = MemoryStore(pathlib.Path(tmp) / "mem.json")
+            self.assertEqual(len(reloaded.data["rooms"]), len(s.memory.data["rooms"]))
+            self.assertEqual(reloaded.find_path(outside, "The Edge Of The Forest"), (edge, ["w", "w", "w", "w"]))
+            self.assertEqual(len({roads[0], roads[1], roads[2]}), 3)
+            self.assertIn(roads[1], reloaded.data["rooms"])
+            self.assertIn(roads[2], reloaded.data["rooms"])
 
     def test_duplicate_room_key_records_exit_and_stops_explore_loop(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
