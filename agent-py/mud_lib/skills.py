@@ -291,6 +291,9 @@ class InventoryCleanupSkill(Skill):
     def hint(self, session: Any, ctx: SkillContext) -> str | None:
         if ctx.in_combat:
             return None
+        for kw in getattr(session, "worthless_items", []):
+            if not is_protected_item(kw) and f"sac {kw}" not in ctx.failed:
+                return f"Worthless spare gear -> use 'sac {kw}'"
         at_shop = any(v in ctx.lower for v in _SHOP_VENDORS)
         bag_items = getattr(session, "bag_items", [])
         bag_full = bool(getattr(session, "bag_full", False))

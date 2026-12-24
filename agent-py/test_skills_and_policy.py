@@ -674,6 +674,17 @@ class TestSkillsAndPolicy(HarnessTestCase):
             s.act("junk club")
             self.assertFalse(s.bag_full)
 
+            # 0-gold item rejected by shopkeeper ('that thing is worthless!') triggers sac <kw>
+            s_sac = self._make_session(tmp, [
+                "Agy You've got to be kidding, that thing is worthless!",
+                "You sacrifice a wooden club to the Gods.\nYour sacrifice to the Gods is rewarded with 2 gold coins.",
+            ])
+            s_sac.act("sell club")
+            self.assertIn("club", s_sac.worthless_items)
+            self.assertEqual(s_sac._prioritized_hint([], None, {}, []), "Worthless spare gear -> use 'sac club'")
+            s_sac.act("sac club")
+            self.assertEqual(s_sac.worthless_items, [])
+
             # At a shop, picks sell <item>
             s.act("get mushroom")
             s.act("inventory")

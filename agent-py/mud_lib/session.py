@@ -103,6 +103,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         self.water_status: str = "unknown"
         self.bag_full: bool = False
         self.bag_items: list[str] = []
+        self.worthless_items: list[str] = []
         self.has_teleporter: bool = False
         self.practice_pending: bool = False
         self.has_kick: bool = True

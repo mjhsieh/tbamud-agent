@@ -59,6 +59,15 @@ class SessionStateMixin:
             self.empty_corpses = 0
             self.unlooted_corpses = 0
             self.corpse_sac_done = True
+        elif cmd_lower.startswith("sac ") and any(
+            tok in low for tok in ("sacrifice", "gods ignore", "rewarded with", "it doesn't seem to be here")
+        ):
+            sac_kw = cmd_lower.split(None, 1)[1].strip()
+            self.worthless_items = [w for w in self.worthless_items if w != sac_kw]
+        elif cmd_lower.startswith("sell ") and "that thing is worthless!" in low:
+            sell_kw = cmd_lower.split(None, 1)[1].strip()
+            if sell_kw and sell_kw not in self.worthless_items:
+                self.worthless_items.append(sell_kw)
         elif "the corpse of" in low and "seems to be empty" in low:
             self.empty_corpses = max(self.empty_corpses, 1)
             self.unlooted_corpses = 0
