@@ -744,6 +744,38 @@ class TestSkillsAndPolicy(HarnessTestCase):
             self.assertFalse(s3.need_light_buy)
             self.assertEqual(s3.client.sent[-3:], ["hold torch", "remove torch", "hold torch"])
 
+            # Unknown dark room (current_room=None) recalls first before restocking at General Store
+            s3_dark = self._make_session(tmp, [
+                "You don't seem to have a torch.",
+                "The Temple Of Midgaard\n   Temple.\n[ Exits: e ]\n95H 100M 90V >",
+                "The General Store\n   Store.\n[ Exits: s ]\n95H 100M 90V >",
+                "The grocer tells you, 'That'll be 15 coins, please.'\nYou now have a torch.",
+                "You light a torch and hold it.",
+            ])
+            s3_dark.gold = 50
+            s3_dark.light_out = True
+            s3_dark.need_light_buy = True
+            s3_dark.current_room = None
+            s3_dark.memory.ensure_room("The Temple Of Midgaard | Temple. [e]", ["e"])
+            s3_dark.memory.ensure_room("The General Store [s]", ["s"])
+            s3_dark.memory.record_move("The Temple Of Midgaard | Temple. [e]", "e", "The General Store [s]")
+            s3_dark.recover()
+            self.assertFalse(s3_dark.need_light_buy)
+            self.assertIn("recall", s3_dark.client.sent)
+            self.assertIn("buy torch", s3_dark.client.sent)
+
+            # If recall fails from unknown room, need_light_buy clears so recover doesn't loop
+            s3_stuck = self._make_session(tmp, [
+                "You don't seem to have a torch.",
+                "You can't recall!",
+            ])
+            s3_stuck.gold = 50
+            s3_stuck.light_out = True
+            s3_stuck.need_light_buy = True
+            s3_stuck.current_room = None
+            s3_stuck.recover()
+            self.assertFalse(s3_stuck.need_light_buy)
+
             # One-way dark drop records failed exit on parent room so BFS never re-enters it
             s4 = self._make_session(tmp, [
                 "It is pitch black...",

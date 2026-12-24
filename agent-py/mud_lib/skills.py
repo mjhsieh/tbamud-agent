@@ -191,7 +191,12 @@ class LightManagementSkill(Skill):
         if not need_store:
             return "hold torch"
         arrived, _ = session._goto_target("General Store")
+        if not arrived and session.current_room is None:
+            session.act("recall")
+            if session.current_room is not None:
+                arrived, _ = session._goto_target("General Store")
         if not arrived:
+            session.need_light_buy = False
             return None
         light_item = "lantern" if session.gold >= 106 else "torch"
         session.act(f"buy {light_item}")
