@@ -2623,6 +2623,46 @@ class TestMudMcp(unittest.TestCase):
             self.assertIn("guardrail: Follow path -> use 'w'", out)
             self.assertEqual(s.client.sent, ["w"])
 
+    def test_obstacle_key_blocks_and_unlocks_door(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "The gate seems to be closed.\n90H 100M 80V >",
+                "It seems to be locked.\n90H 100M 80V >",
+                "It seems to be locked.\n90H 100M 80V >",
+                "*Click*\n90H 100M 80V >",
+                "Okay.\n90H 100M 80V >",
+                "Vault\n   Inside.\n[ Exits: w ]\n90H 100M 79V >",
+            ])
+            s.current_room = "Hall [e]"
+            s.memory.ensure_room("Hall [e]", ["e"])
+            s.memory.ensure_room("Vault [w]", ["w"])
+            s.memory.record_move("Hall [e]", "e", "Vault [w]")
+
+            # Without a key: closed+locked gate records obstacle='gate', requires='key', locked=True
+            s.act("e")
+            s.auto_open_door_if_closed("e")
+            meta = s.memory.get_edge_meta("Hall [e]", "e")
+            self.assertTrue(meta.get("locked"))
+            self.assertEqual(meta.get("requires"), "key")
+            self.assertEqual(meta.get("obstacle"), "gate")
+            self.assertIsNone(s.memory.find_path("Hall [e]", "Vault", satisfied_reqs=s._satisfied_edge_reqs()))
+
+            # Picking up a key reopens BFS path and suggests unlock hint
+            s.bag_items = ["a brass key"]
+            self.assertEqual(
+                s.memory.find_path("Hall [e]", "Vault", satisfied_reqs=s._satisfied_edge_reqs()),
+                ("Vault [w]", ["e"]),
+            )
+            self.assertEqual(
+                s._prioritized_hint([], None, {"hp": 90}, []),
+                "Key unlocks gate -> use 'unlock gate e'",
+            )
+
+            # auto_open_door_if_closed retries unlock -> open -> move when carrying a key
+            s.last_output = "The gate seems to be closed.\n90H 100M 80V >"
+            s.auto_open_door_if_closed("e")
+            self.assertEqual(s.client.sent[-3:], ["unlock gate e", "open gate e", "e"])
+
 
 if __name__ == "__main__":
     unittest.main()

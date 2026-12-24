@@ -248,8 +248,9 @@ class MemoryStore:
         *,
         locked: bool | None = None,
         requires: str | None = None,
+        obstacle: str | None = None,
     ) -> None:
-        """Store typed ontology metadata (locked, requires, last_verified) for a directed exit."""
+        """Store typed ontology metadata (locked, requires, obstacle, last_verified) for a directed exit."""
         if not room:
             return
         canon = DIR_ALIASES.get(direction.strip().lower())
@@ -264,6 +265,8 @@ class MemoryStore:
                 meta.pop("locked", None)
         if requires:
             meta["requires"] = requires
+        if obstacle:
+            meta["obstacle"] = obstacle
         meta["last_verified"] = int(time.time())
 
     def get_edge_meta(self, room: str | None, direction: str) -> dict:
@@ -446,6 +449,7 @@ class MemoryStore:
         lock_ttl_seconds: int,
     ) -> bool:
         """Return True if typed edge metadata currently blocks traversal."""
+        requires = meta.get("requires")
         if meta.get("locked"):
             verified = meta.get("last_verified")
             expired = (
@@ -453,9 +457,7 @@ class MemoryStore:
                 and lock_ttl_seconds > 0
                 and (now - verified) >= lock_ttl_seconds
             )
-            if not expired:
-                return True
-        requires = meta.get("requires")
+            return not (expired or (requires and requires in satisfied_reqs))
         return bool(requires and requires not in satisfied_reqs)
 
     @staticmethod
@@ -474,15 +476,11 @@ class MemoryStore:
             and lock_ttl_seconds > 0
             and (now - verified) >= lock_ttl_seconds
         )
-        if meta.get("locked") and not expired:
-            return False
         requires = meta.get("requires")
-        if requires and requires not in satisfied_reqs:
-            return False
-        if meta.get("locked") and expired:
-            return True
-        if requires and requires in satisfied_reqs:
-            return True
+        if meta.get("locked"):
+            return expired or bool(requires and requires in satisfied_reqs)
+        if requires:
+            return requires in satisfied_reqs
         # Legacy/plain movement failures (e.g. closed gate recorded before typed
         # lock metadata) expire with the same TTL once their edge is old.
         return expired

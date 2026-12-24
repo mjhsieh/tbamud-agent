@@ -728,7 +728,7 @@ class MudSession:
         finally:
             self._in_macro = prev_macro
 
-    def _mark_blocked_step(self, step_dir: str) -> None:
+    def _mark_blocked_step(self, step_dir: str, obstacle: str | None = None) -> None:
         assert self.memory is not None
         # Keep the mapped neighbor; failed/edge_meta blocks the route while the
         # lock/requirement is active, and retry/reopen works after TTL expiry.
@@ -737,7 +737,7 @@ class MudSession:
         if "need a boat" in lower_out:
             self.memory.record_edge_meta(self.current_room, step_dir, requires="boat")
         elif "locked" in lower_out:
-            self.memory.record_edge_meta(self.current_room, step_dir, locked=True)
+            self.memory.record_edge_meta(self.current_room, step_dir, locked=True, requires="key", obstacle=obstacle)
         self.memory.save()
 
     def goto(self, target: str) -> str:
@@ -866,15 +866,31 @@ class MudSession:
             return
         door_noun = m.group(1).lower()
         open_cmd = f"open {door_noun} {move_dir}"
-        failed_here = self.memory.data["rooms"].get(self.current_room or "", {}).get("failed", [])
-        if open_cmd in failed_here:
+        failed_here = self.memory.effective_failed_commands(
+            self.current_room or "", satisfied_reqs=self._satisfied_edge_reqs()
+        )
+        edge_meta = self.memory.get_edge_meta(self.current_room, move_dir)
+        key_retry = "key" in self._satisfied_edge_reqs() and bool(edge_meta.get("locked"))
+        if open_cmd in failed_here and not key_retry:
             return
         self.act(open_cmd)
         if "Okay." in self.last_output:
             self.act(move_dir)
+        elif "locked" in self.last_output.lower() and "key" in self._satisfied_edge_reqs():
+            unlock_cmd = f"unlock {door_noun} {move_dir}"
+            if unlock_cmd not in failed_here:
+                self.act(unlock_cmd)
+                if any(tok in self.last_output.lower() for tok in ("*click*", "okay.", "unlock")):
+                    self.act(open_cmd)
+                    if "Okay." in self.last_output:
+                        self.act(move_dir)
+                        return
+                self.memory.record_failure(self.current_room, unlock_cmd)
+            self.memory.record_failure(self.current_room, open_cmd)
+            self._mark_blocked_step(move_dir, obstacle=door_noun)
         else:
             self.memory.record_failure(self.current_room, open_cmd)
-            self._mark_blocked_step(move_dir)
+            self._mark_blocked_step(move_dir, obstacle=door_noun)
 
     @staticmethod
     def _extract_hint_command(hint: str | None) -> str | None:
@@ -938,7 +954,7 @@ class MudSession:
                 hint_cmd = self._extract_hint_command(hint_line)
                 guardrail = (
                     hint_cmd in ("flee", "wake", "stand", "recall", "recover")
-                    or (hint_cmd or "").lower().startswith(("consider ", "open ", "goto "))
+                    or (hint_cmd or "").lower().startswith(("consider ", "open ", "unlock ", "goto "))
                     or (hint_line or "").startswith("Follow path ->")
                     or (self.position == "sleeping" and hint_cmd in ("wait", "score"))
                 )

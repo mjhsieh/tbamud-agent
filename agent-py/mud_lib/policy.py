@@ -433,6 +433,13 @@ def prioritized_hint(
         return "Unread sign -> use 'read sign'"
     if unexplored:
         return f"Explore exit -> use '{unexplored[0]}'"
+    if session.memory and hasattr(session, "_satisfied_edge_reqs") and "key" in session._satisfied_edge_reqs():
+        edge_meta = session.memory.data["rooms"].get(session.current_room or "", {}).get("edge_meta", {})
+        for d, meta in sorted(edge_meta.items()):
+            if isinstance(meta, dict) and meta.get("locked") and meta.get("obstacle"):
+                unlock_cmd = f"unlock {meta['obstacle']} {d}"
+                if unlock_cmd not in failed:
+                    return f"Key unlocks {meta['obstacle']} -> use '{unlock_cmd}'"
     if path_hint:
         return f"Follow path -> use '{path_hint[0]}'"
     if (
