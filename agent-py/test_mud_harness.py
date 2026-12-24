@@ -2585,6 +2585,21 @@ class TestMudMcp(unittest.TestCase):
                 ("Island [w]", ["e"]),
             )
 
+    def test_recover_hint_enforced_by_guardrail(self) -> None:
+        from unittest import mock
+        from mud_lib import llm as llm_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "You go to sleep.\n90H 100M 3V >",
+            ])
+            s.current_room = "A Road Through The Plains [e,w]"
+            s.memory.ensure_room(s.current_room, ["e", "w"])
+            s.last_output = "A Road Through The Plains\n[ Exits: e w ]\n90H 100M 3V >"
+            with mock.patch.object(llm_mod, "ask_apfel_cli", side_effect=AssertionError("LLM should not be called")):
+                out = s.autopilot("explore", turns=1, stop_hp=1, hint_only=False)
+            self.assertIn("guardrail: Low stamina -> use 'recover'", out)
+            self.assertEqual(s.client.sent, ["sleep"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,7 +3,6 @@
 Single TODO list. **Open items first**; completed work is collapsed at the bottom.
 
 ## Open
-- [ ] **Add `recover` to deterministic guardrails** (`mud_lib/session.py`, `mud_agent.py`, `test_mud_harness.py`): force deterministic `recover` when `HINT` says low stamina/HP, instead of letting the LLM walk to `0V`/exhaustion; wire into both autopilot and CLI paths with tests.
 - [ ] **Live-validate HEAD after guard/lock fixes** (`runs/live.log`, `runs/gameplay.jsonl`, `runs/summaries.jsonl`): restart the MCP server, run a fresh 60-turn pass, and verify `attack`/`recover` guards plus `revisit_ratio`.
 - [ ] **Fix remaining doc drift** (`docs/plan.md`, `docs/handoff.md`): correct the `18`-case Done bullet to `13`, regenerate/date snapshot numbers from `memory_agy.json`/`summaries.jsonl`, resolve the `mud_autopilot` `enable_advisor` claim, and restore the duplicate room-key watchout if still open.
 - [ ] **Harden advisor POC before enabling** (`mud_lib/advisor.py`, `mud_mcp.py`): pass `satisfied_reqs` into `find_path()`, sanitize `killer_hint` in the advisor prompt, and either expose `enable_advisor` in MCP or document it as CLI-only.
@@ -16,6 +15,8 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **Add `recover` to deterministic guardrails**: Added `"recover"` to the deterministic guardrail tuple in `MudSession.autopilot()` (`session.py`) and `mud_agent.py`, with `test_recover_hint_enforced_by_guardrail` verifying `LLM` is bypassed on low-stamina/HP `recover` hints.
 
 - [x] **Reconcile `failed` edges with `edge_meta` lock/key state** (`e2ea50c`): Added `effective_failed_commands()`/`_edge_meta_reopens` so expired lock TTLs and satisfied `requires` reopen failed movement edges while non-movement failures remain; `_mark_blocked_step()` keeps the mapped neighbor; wired satisfied requirements through hints/prompts/guards; regression tests cover real blocked-step paths and requirement release.
 - [x] **Room-key collision / fingerprint disambiguation** (`81a95c7`): `parse_room_details()` hashes the full normalized description and `MemoryStore.resolve_room_key()` assigns stable `... [exits] #<8hex>` keys to colliding rooms while legacy entries adopt the first fingerprint; reload filter preserves collision keys (`_key_has_exits_suffix`); regression tests cover parser fingerprints, key stability, Midgaard↔forest route traversal both ways, and save/reload. Live-verified `Inside The West Gate` ↔ `The Edge Of The Forest` via `goto` after MCP restart.

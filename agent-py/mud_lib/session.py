@@ -937,7 +937,7 @@ class MudSession:
                 hint_line = self._current_hint()
                 hint_cmd = self._extract_hint_command(hint_line)
                 guardrail = (
-                    hint_cmd in ("flee", "wake", "stand", "recall")
+                    hint_cmd in ("flee", "wake", "stand", "recall", "recover")
                     or (hint_cmd or "").lower().startswith(("consider ", "open ", "goto "))
                     or (self.position == "sleeping" and hint_cmd in ("wait", "score"))
                 )

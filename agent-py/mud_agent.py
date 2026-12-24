@@ -139,7 +139,7 @@ def main() -> None:
                 hint_line = session._current_hint()
                 hint_cmd = session._extract_hint_command(hint_line)
                 if (
-                    hint_cmd in ("flee", "wake", "stand", "recall")
+                    hint_cmd in ("flee", "wake", "stand", "recall", "recover")
                     or (hint_cmd or "").lower().startswith(("consider ", "open ", "goto "))
                     or (session.position == "sleeping" and hint_cmd in ("wait", "score"))
                 ):
