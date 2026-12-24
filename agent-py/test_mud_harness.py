@@ -2718,6 +2718,34 @@ class TestMudMcp(unittest.TestCase):
             s.act("w")
             self.assertEqual(s.ghost_exits, 1)
 
+    def test_virtual_teleport_edges_in_find_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "The Graveyard Entrance\n   Spooky.\n[ Exits: n s ]\n90H 100M 79V >",
+                "Crypt\n   Dark.\n[ Exits: s ]\n90H 100M 78V >",
+            ])
+            s.current_room = "Temple [s]"
+            s.memory.ensure_room("Temple [s]", ["s"])
+            s.memory.ensure_room("The Graveyard Entrance [n,s]", ["n", "s"])
+            s.memory.ensure_room("Crypt [s]", ["s"])
+            s.memory.record_move("The Graveyard Entrance [n,s]", "n", "Crypt [s]")
+            s.memory.record_teleport("grave", "The Graveyard Entrance [n,s]")
+
+            # Without teleporter: disconnected Graveyard/Crypt are unreachable
+            s.has_teleporter = False
+            self.assertIsNone(s.memory.find_path("Temple [s]", "Crypt", satisfied_reqs=s._satisfied_edge_reqs()))
+
+            # With teleporter: virtual 'teleport grave' edge bridges to Crypt
+            s.has_teleporter = True
+            self.assertEqual(
+                s.memory.find_path("Temple [s]", "Crypt", satisfied_reqs=s._satisfied_edge_reqs()),
+                ("Crypt [s]", ["teleport grave", "n"]),
+            )
+            ok, text = s._goto_target("Crypt")
+            self.assertTrue(ok)
+            self.assertEqual(s.client.sent, ["teleport grave", "n"])
+            self.assertIn("Arrived at Crypt", text)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -81,6 +81,7 @@ class MemoryStore:
             "zones": [],
             "zone_cards": {},
             "snippets": {},
+            "teleport_targets": {},
         }
         bak_path = path.with_name(path.name + ".bak")
         for candidate in (path, bak_path):
@@ -571,18 +572,28 @@ class MemoryStore:
     def _room_title(room: str) -> str:
         return room.split(" | ", 1)[0].split(" [", 1)[0].strip().lower()
 
-    def find_path(
+    def record_teleport(self, keyword: str, dest_room: str | None) -> None:
+        """Record a virtual `teleport <keyword>` (or `recall` for midgaard) destination room."""
+        kw = keyword.strip().lower()
+        if not kw or not dest_room:
+            return
+        self.ensure_room(dest_room)
+        self.data.setdefault("teleport_targets", {})[kw] = dest_room
+
+    def get_teleport_targets(self) -> dict[str, str]:
+        """Return mapping of teleport keyword -> destination room key."""
+        return dict(self.data.get("teleport_targets", {}))
+
+    def _bfs_path(
         self,
         start_room: str,
-        target_query: str,
+        needle: str,
         satisfied_reqs: set[str] | None = None,
+        *,
+        allow_teleport: bool = False,
     ) -> tuple[str, list[str]] | None:
-        """BFS over mapped neighbors to find (matched_room, [dirs]) for a room-name query."""
         rooms = self.data["rooms"]
-        needle = target_query.strip().lower()
-        if not needle or start_room not in rooms:
-            return None
-
+        teleport_targets = self.data.get("teleport_targets", {}) if allow_teleport else {}
         for exact in (True, False):
             def _match(r: str) -> bool:
                 title = self._room_title(r)
@@ -594,6 +605,15 @@ class MemoryStore:
                 return start_room, []
             visited = {start_room}
             queue: collections.deque[tuple[str, list[str]]] = collections.deque([(start_room, [])])
+            if allow_teleport and teleport_targets:
+                for kw, dst in sorted(teleport_targets.items()):
+                    if dst in visited or dst not in rooms:
+                        continue
+                    cmd = "recall" if kw == "midgaard" else f"teleport {kw}"
+                    if _match(dst):
+                        return dst, [cmd]
+                    visited.add(dst)
+                    queue.append((dst, [cmd]))
             while queue:
                 room, path = queue.popleft()
                 info = rooms.get(room)
@@ -609,6 +629,31 @@ class MemoryStore:
                     visited.add(dst)
                     queue.append((dst, next_path))
         return None
+
+    def find_path(
+        self,
+        start_room: str,
+        target_query: str,
+        satisfied_reqs: set[str] | None = None,
+    ) -> tuple[str, list[str]] | None:
+        """BFS over mapped neighbors (plus virtual `teleport` edges when `teleporter` is carried)."""
+        rooms = self.data["rooms"]
+        needle = target_query.strip().lower()
+        if not needle or start_room not in rooms:
+            return None
+
+        walk_res = self._bfs_path(start_room, needle, satisfied_reqs=satisfied_reqs, allow_teleport=False)
+        reqs = satisfied_reqs or set()
+        if "teleporter" not in reqs or not self.data.get("teleport_targets"):
+            return walk_res
+        if walk_res is not None and len(walk_res[1]) <= 3:
+            return walk_res
+        tele_res = self._bfs_path(start_room, needle, satisfied_reqs=satisfied_reqs, allow_teleport=True)
+        if tele_res is None:
+            return walk_res
+        if walk_res is None or len(tele_res[1]) < len(walk_res[1]):
+            return tele_res
+        return walk_res
 
     def format_pinned_context(self, current_room: str | None, level: int = 1) -> str:
         lines = [

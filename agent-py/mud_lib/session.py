@@ -565,6 +565,12 @@ class MudSession:
             self._dark_entry = None
         self._sync_room_from_text(out, move_dir=move_dir)
         self._sync_contains_from_text(out, cmd_lower, self.current_room != prev_room)
+        if self.current_room and not any(err in out for err in FAILURE_MARKERS) and "huh!?" not in low_out:
+            if cmd_lower.startswith("teleport "):
+                kw = cmd_lower.split(None, 1)[1].strip()
+                self.memory.record_teleport(kw, self.current_room)
+            elif cmd_lower == "recall":
+                self.memory.record_teleport("midgaard", self.current_room)
         if re.search(r"the (?:gate|door) (?:is opened|opens) from the other side", low_out):
             self.memory.clear_failed_moves(self.current_room)
 
@@ -725,6 +731,8 @@ class MudSession:
     def _satisfied_edge_reqs(self) -> set[str]:
         """Return ontology edge requirements satisfied by items currently in `bag_items`."""
         reqs: set[str] = set()
+        if self.has_teleporter:
+            reqs.add("teleporter")
         for item in self.bag_items:
             low = item.lower()
             if any(tok in low for tok in ("boat", "raft", "canoe", "skiff", "ferry")):
