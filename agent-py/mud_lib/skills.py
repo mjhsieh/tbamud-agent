@@ -13,7 +13,7 @@ from mud_lib.parser import DIR_ALIASES, REVERSE_DIR, is_in_combat
 AGENT_DIR = pathlib.Path(__file__).resolve().parent.parent
 SKILLS_DIR = AGENT_DIR / "skills"
 
-PROTECTED_ITEMS = ("teleporter", "canteen", "danish", "potato", "torch", "lantern")
+PROTECTED_ITEMS = ("teleporter", "canteen", "danish", "potato", "meat", "bread", "ration", "torch", "lantern")
 _SHOP_VENDORS = ("weaponsmith", "armorer", "shopkeeper")
 _SELLABLE_WEAPON_KEYWORDS = ("warhammer", "hammer", "sword", "dagger", "mace", "club", "axe", "spear", "staff", "bow")
 _EDIBLE_KEYWORDS = (

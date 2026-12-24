@@ -264,7 +264,7 @@ class MudSession:
             and _find_edible_keyword(lower) is not None
         ):
             self.food_status = "none"
-        elif any(m in lower for m in ("you buy ", "you get a potato", "you get a danish", "you get some bread")):
+        elif ("you buy " in lower or "you get " in lower) and _find_edible_keyword(lower) is not None:
             self.food_status = "yes"
         if "it is empty." in lower or "you don't seem to have a canteen" in lower:
             self.water_status = "none"
