@@ -415,6 +415,8 @@ class TestMudMcp(unittest.TestCase):
             s.memory.ensure_room(boar, ["w"])
             s.current_room = boar
             s.memory.record_move(boar, "w", hall)
+            s.memory.record_move(hall, "e", boar)
+            s.memory.record_move(hall, "w", hall)
             self.assertEqual(guard_invalid_move(s, "e", None), "w")
             self.assertEqual(guard_invalid_move(s, "e", "w"), "w")
             self.assertIsNone(guard_invalid_move(s, "w", None))
@@ -2599,6 +2601,27 @@ class TestMudMcp(unittest.TestCase):
                 out = s.autopilot("explore", turns=1, stop_hp=1, hint_only=False)
             self.assertIn("guardrail: Low stamina -> use 'recover'", out)
             self.assertEqual(s.client.sent, ["sleep"])
+
+    def test_follow_path_hint_enforced_by_guardrail(self) -> None:
+        from unittest import mock
+        from mud_lib import llm as llm_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "Main Street\n[ Exits: e w ]\n90H 100M 80V >",
+            ])
+            s.current_room = "Market Square [e,n,s,w]"
+            s.memory.ensure_room("Market Square [e,n,s,w]", ["e", "n", "s", "w"])
+            s.memory.ensure_room("Main Street [e,w]", ["e", "w"])
+            s.memory.ensure_room("Forest Trail [e,w]", ["e", "w"])
+            s.memory.record_move("Market Square [e,n,s,w]", "w", "Main Street [e,w]")
+            s.memory.record_move("Main Street [e,w]", "w", "Forest Trail [e,w]")
+            s.memory.data["rooms"]["Market Square [e,n,s,w]"]["neighbors"].update({"e": "Market Square [e,n,s,w]", "n": "Market Square [e,n,s,w]", "s": "Market Square [e,n,s,w]"})
+            s.memory.data["rooms"]["Main Street [e,w]"]["neighbors"]["e"] = "Market Square [e,n,s,w]"
+            s.last_output = "Market Square\n[ Exits: e n s w ]\n90H 100M 80V >"
+            with mock.patch.object(llm_mod, "ask_apfel_cli", side_effect=AssertionError("LLM should not be called")):
+                out = s.autopilot("explore", turns=1, stop_hp=1, hint_only=False)
+            self.assertIn("guardrail: Follow path -> use 'w'", out)
+            self.assertEqual(s.client.sent, ["w"])
 
 
 if __name__ == "__main__":

@@ -141,6 +141,7 @@ def main() -> None:
                 if (
                     hint_cmd in ("flee", "wake", "stand", "recall", "recover")
                     or (hint_cmd or "").lower().startswith(("consider ", "open ", "goto "))
+                    or (hint_line or "").startswith("Follow path ->")
                     or (session.position == "sleeping" and hint_cmd in ("wait", "score"))
                 ):
                     command, thought = hint_cmd, f"(guardrail: {hint_line})"
