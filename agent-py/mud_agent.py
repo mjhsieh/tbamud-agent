@@ -290,6 +290,7 @@ def main() -> None:
             "unique_rooms": len(visited_rooms),
             "revisit_steps": revisit_steps,
             "revisit_ratio": round(revisit_steps / max(1, steps_run), 3),
+            "ghost_exits": session.ghost_exits,
             "wall_seconds": wall_seconds,
             "xp_per_min": round((xp_gain / wall_seconds) * 60.0, 2) if wall_seconds > 0 else 0.0,
         }

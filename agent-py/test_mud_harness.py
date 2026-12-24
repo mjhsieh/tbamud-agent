@@ -2706,6 +2706,18 @@ class TestMudMcp(unittest.TestCase):
                 "Clean up empty corpse -> use 'sac corpse'",
             )
 
+    def test_ghost_exit_telemetry_counts_invalid_exits(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "Alas, you cannot go that way...\n90H 100M 80V >",
+                "Room\n   Desc.\n[ Exits: w ]\n90H 100M 79V >",
+            ])
+            self.assertEqual(s.ghost_exits, 0)
+            s.act("e")
+            self.assertEqual(s.ghost_exits, 1)
+            s.act("w")
+            self.assertEqual(s.ghost_exits, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

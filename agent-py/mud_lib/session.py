@@ -194,6 +194,7 @@ class MudSession:
         self.empty_corpses: int = 0
         self.corpse_loot_done: bool = False
         self.corpse_sac_done: bool = False
+        self.ghost_exits: int = 0
         self._dark_entry: tuple[str, str] | None = None
         self.personality: str = ""
         self._recover_thirst_failed: bool = False
@@ -571,6 +572,8 @@ class MudSession:
             cmd_lower.startswith("buy ") and any(m in low_out for m in ("no money", "cannot afford", "don't have enough"))
         ):
             self.memory.record_failure(self.current_room, cmd)
+            if move_dir and "alas, you cannot go that way" in low_out:
+                self.ghost_exits += 1
             if cmd_lower.startswith("buy ") and any(m in low_out for m in ("no money", "cannot afford", "don't have enough")):
                 self._recover_hunger_failed = True
                 self._recover_hunger_cooldown = 12
