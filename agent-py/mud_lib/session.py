@@ -257,7 +257,10 @@ class MudSession:
             self.thirsty = False
         if "you are thirsty." in lower:
             self.thirsty = True
-        if "you don't seem to have a danish" in lower:
+        if (
+            any(m in lower for m in ("you don't seem to have", "you do not seem to have", "you don't have", "you do not have"))
+            and _find_edible_keyword(lower) is not None
+        ):
             self.food_status = "none"
         elif any(m in lower for m in ("you buy ", "you get a potato", "you get a danish", "you get some bread")):
             self.food_status = "yes"
@@ -266,10 +269,7 @@ class MudSession:
         elif "you gently fill a canteen" in lower or "you fill a canteen" in lower:
             self.water_status = "yes"
         if "you are carrying:" in lower:
-            if any(f in lower for f in ("danish", "potato", "bread", "meat", "ration", "pie")):
-                self.food_status = "yes"
-            else:
-                self.food_status = "none"
+            self.food_status = "yes" if _find_edible_keyword(lower) is not None else "none"
             if any(w in lower for w in ("canteen", "waterskin")):
                 if self.water_status == "unknown":
                     self.water_status = "yes"
@@ -620,7 +620,9 @@ class MudSession:
                 norm_target = self.memory._normalize_mob_key(look_target)
                 self._looked_npcs.add(look_target)
                 self._looked_npcs.add(norm_target)
-                if self.memory.get_mob_role(look_target) is None:
+                if _policy_mod.is_protected_npc(norm_target, self):
+                    self.memory.record_mob_role(norm_target, "peaceful", "neutral", summary=truncate(out, 120))
+                elif _policy_mod.effective_mob_role(self, look_target) is None:
                     role, alignment = _llm_mod.classify_npc_role_apfel(norm_target, out)
                     if role != "unknown":
                         self.memory.record_mob_role(norm_target, role, alignment, summary=truncate(out, 120))
@@ -678,9 +680,7 @@ class MudSession:
         if found is None:
             if not self.has_teleporter:
                 return False, self._format_turn_result(f"No mapped path found to {target!r}.")
-            temple_rooms = [r for r in self.memory.data["rooms"] if "the temple of midgaard" in r.lower()]
-            can_reach_from_temple = any(self.memory.find_path(tr, target, satisfied_reqs=reqs) is not None for tr in temple_rooms)
-            if not can_reach_from_temple:
+            if not self._can_reach_from_temple(target, reqs):
                 return False, self._format_turn_result(f"No mapped path found to {target!r}.")
             self.act("recall")
             found = self.memory.find_path(self.current_room or "", target, satisfied_reqs=reqs)
@@ -758,10 +758,25 @@ class MudSession:
         frag = fragment.lower()
         return any(frag in room.lower() for room in self.memory.data.get("rooms", {}))
 
+    def _can_reach_from_temple(self, target: str, reqs: set[str] | None = None) -> bool:
+        """Return True if `target` is reachable from any mapped Temple Of Midgaard room."""
+        if self.memory is None:
+            return False
+        if reqs is None:
+            reqs = self._satisfied_edge_reqs()
+        temple_rooms = [r for r in self.memory.data["rooms"] if "the temple of midgaard" in r.lower()]
+        return any(
+            self.memory.find_path(tr, target, satisfied_reqs=reqs) is not None
+            for tr in temple_rooms
+        )
+
     def _can_reach_room(self, fragment: str) -> bool:
         if self.memory is None:
             return False
-        return self.memory.find_path(self.current_room or "", fragment) is not None
+        reqs = self._satisfied_edge_reqs()
+        if self.memory.find_path(self.current_room or "", fragment, satisfied_reqs=reqs) is not None:
+            return True
+        return bool(self.has_teleporter and self._can_reach_from_temple(fragment, reqs))
 
     def _thirst_blocked(self) -> bool:
         if not self.thirsty:

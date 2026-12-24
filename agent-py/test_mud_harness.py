@@ -137,6 +137,21 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(s.client.sent, ["inventory", "eat potato"])
             self.assertFalse(s.hungry)
 
+    def test_recover_detects_and_eats_carried_mushroom(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            inventory = "You are carrying:\nthe teleporter\na hollow log\n( 2) a mushroom\n\n90H 100M 24V >"
+            s = self._make_session(tmp, [
+                inventory,
+                inventory,
+                "You eat a mushroom.\nYou are no longer hungry.\n90H 100M 24V >",
+            ])
+            s.act("inventory")
+            self.assertEqual(s.food_status, "yes")
+            s.hungry = True
+            s.recover()
+            self.assertEqual(s.client.sent, ["inventory", "inventory", "eat mushroom"])
+            self.assertFalse(s.hungry)
+
     def test_parse_score_stats_extracts_movement(self) -> None:
         score = "You have 34(45) hit, 100(100) mana and 81(87) movement points."
         self.assertEqual(parse_score_stats(score)["mv"], 81)
@@ -253,6 +268,34 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(s.client.sent, ["recall", "s"])
             self.assertIn("The Bakery", out)
 
+    def test_recovery_treats_bakery_reachable_via_recall_with_teleporter(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            temple_key = "The Temple Of Midgaard | Marble. [n,s]"
+            s = self._make_session(tmp, [
+                "You recall to safety.\nThe Temple Of Midgaard\n   Marble.\n[ Exits: n s ]\n90H 100M 80V >",
+                "The Bakery\n   Bread.\n[ Exits: s ]\n90H 100M 70V >",
+                "You buy 2 danish.\n90H 100M 70V >",
+                "You eat a danish.\nYou are no longer hungry.\n90H 100M 70V >",
+            ])
+            s.memory.ensure_room(temple_key, ["n", "s"])
+            s.memory.ensure_room("The Bakery [s]", ["s"])
+            s.memory.record_move(temple_key, "s", "The Bakery [s]")
+            s.hungry = True
+            s.food_status = "none"
+            s.gold = 100
+
+            self.assertFalse(s._can_reach_room("bakery"))
+            self.assertIsNone(s._recovery_hint())
+
+            s.has_teleporter = True
+            self.assertTrue(s._can_reach_room("bakery"))
+            self.assertEqual(s._recovery_hint(), "Solve hunger -> use 'recover'")
+
+            out = s.recover()
+            self.assertEqual(s.client.sent, ["recall", "s", "buy 2 danish", "eat danish"])
+            self.assertFalse(s.hungry)
+            self.assertIn("Recovered", out)
+
     def test_teleporter_tracking_and_failed_recall(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp, [
@@ -311,6 +354,12 @@ class TestMudMcp(unittest.TestCase):
             self.assertEqual(guard_invalid_command(s, "search", None), "look")
             self.assertEqual(guard_invalid_command(s, "search water", "w"), "w")
             self.assertEqual(guard_invalid_command(s, "attack squirrel", "consider squirrel"), "consider squirrel")
+            s.current_room = "The Dark Alley | The alley continues east. [e,s,w]"
+            self.assertEqual(guard_invalid_command(s, "kill mercenary", "w"), "w")
+            self.assertEqual(guard_invalid_command(s, "kill mercenary", None), "look")
+            s.current_room = "A Trail In The Forest | Trees. [e,w]"
+            self.assertIsNone(guard_invalid_command(s, "kill mercenary", "w"))
+            s.current_room = "A Nexus [e,n,s,w]"
             self.assertEqual(guard_invalid_command(s, "drink", None), "look")
             s.last_output = "A Nexus\n[ Exits: n e s w ]\n100H 100M 90V >"
             with mock.patch.object(llm_mod, "find_apfel_bin", return_value="/bin/true"), \
@@ -871,6 +920,25 @@ class TestMudMcp(unittest.TestCase):
             s.last_output = "The Weapon Shop\n   Metal.\n[ Exits: s ]\nA weaponsmith is standing here."
             self.assertEqual(s._prioritized_hint(["s"], None, {"hp": 68, "mv": 80}, []), "Explore exit -> use 's'")
 
+            # Mercenary in the thieves' alley (Midgaard) is friendly, even if rated Easy/monster
+            s.memory.record_consider("mercenary", "Easy.", level=7)
+            s.memory.record_mob_role("mercenary", "monster", "neutral")
+            s.current_room = "The Dark Alley | The alley continues east. [e,s,w]"
+            s.last_output = (
+                "The Dark Alley\n   The alley continues east.\n[ Exits: e s w ]\n"
+                "A mercenary is waiting for a job here."
+            )
+            self.assertEqual(s._prioritized_hint(["e"], None, {"hp": 89, "mv": 42}, []), "Explore exit -> use 'e'")
+
+            # Mercenary outside Midgaard can still be fought when consider rates it safe
+            s.current_room = "A Trail In The Forest | Trees. [e,w]"
+            s._looked_npcs.add("mercenary")
+            s.last_output = (
+                "A Trail In The Forest\n   Trees.\n[ Exits: e w ]\n"
+                "A mercenary is waiting for a job here."
+            )
+            self.assertEqual(s._prioritized_hint(["e"], None, {"hp": 89, "mv": 42}, []), "Safe XP target -> use 'kill mercenary'")
+
             s.last_output = "The corpse of the sewer rat seems to be empty.\n68H 100M 55V >"
             self.assertEqual(s._prioritized_hint([], None, {"hp": 68, "mv": 55}, []), "Clean up empty corpse -> use 'sac corpse'")
 
@@ -1406,6 +1474,8 @@ class TestMudMcp(unittest.TestCase):
                 "His features are worn with hard work and his expression is one of a peaceful man leading a simple life.",
                 "The perfect match!",
                 "A mangy, rabid forest wolf bares its fangs.",
+                "He looks pretty mean, and you imagine he'd do anything for money.",
+                "He looks pretty mean, and you imagine he'd do anything for money.",
             ])
             s.last_output = "A Small Path\n   Forest.\n[ Exits: s w ]\nJohn the Lumberjack is here."
             self.assertEqual(s._prioritized_hint([], None, {}, []), "Unknown NPC -> use 'consider lumberjack'")
@@ -1430,6 +1500,22 @@ class TestMudMcp(unittest.TestCase):
             # Role-only entry without 'safe' key does not raise KeyError in is_mob_safe()
             s.memory.record_mob_role("mushroom", "peaceful", "neutral")
             self.assertIsNone(s.memory.is_mob_safe("mushroom", level=6))
+
+            # Mercenary in Midgaard bypasses LLM role classification and is stored friendly
+            s.memory.record_mob_role("mercenary", "monster", "neutral")
+            s.current_room = "The Dark Alley | The alley continues east. [e,s,w]"
+            with mock.patch.object(
+                llm_mod, "classify_npc_role_apfel", side_effect=AssertionError("LLM must not classify protected NPC")
+            ):
+                s.act("look mercenary")
+            self.assertEqual(s.memory.get_mob_role("mercenary"), "peaceful")
+
+            # Outside Midgaard, stored friendly role is ignored and mercenary is reclassified
+            s.current_room = "A Trail In The Forest | Trees. [e,w]"
+            with mock.patch.object(llm_mod, "classify_npc_role_apfel", return_value=("monster", "neutral")) as m_cls:
+                s.act("look mercenary")
+                m_cls.assert_called_once()
+            self.assertEqual(s.memory.get_mob_role("mercenary"), "monster")
 
     def test_unlearned_kick_switches_to_wait_until_practiced(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

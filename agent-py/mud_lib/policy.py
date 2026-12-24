@@ -25,6 +25,58 @@ _PROTECTED_NPCS = (
     "weaponsmith", "armorer", "baker", "shopkeeper", "waiter",
     "maid", "guildmaster", "receptionist", "bartender", "soul",
 )
+# NPCs that are friendly only inside a specific zone (e.g. mercenaries in
+# Midgaard's thieves' alley) but may be valid kill targets elsewhere.
+_ZONE_PROTECTED_NPCS = {
+    "midgaard": ("mercenary",),
+}
+
+
+def _current_zone_name(session) -> str:
+    memory = getattr(session, "memory", None)
+    room = getattr(session, "current_room", None)
+    if not memory or not room or not hasattr(memory, "find_zone_card"):
+        return ""
+    card = memory.find_zone_card(room)
+    if not card:
+        return ""
+    return str(card.get("name", "")).strip().lower()
+
+
+def is_zone_scoped_protected(name: str) -> bool:
+    """Return True for NPC keywords protected only in certain zones."""
+    low = name.strip().lower()
+    return any(
+        any(tok in low for tok in tokens)
+        for tokens in _ZONE_PROTECTED_NPCS.values()
+    )
+
+
+def is_protected_npc(name: str, session=None) -> bool:
+    """Return True if a target is protected/friendly in the current context."""
+    low = name.strip().lower()
+    if any(tok in low for tok in _PROTECTED_NPCS):
+        return True
+    if not is_zone_scoped_protected(low):
+        return False
+    if session is None:
+        return True
+    zone = _current_zone_name(session)
+    if not zone:
+        return False
+    return any(tok in low for tok in _ZONE_PROTECTED_NPCS.get(zone, ()))
+
+
+def effective_mob_role(session, target: str) -> str | None:
+    """Return stored role, ignoring zone-scoped friendly roles outside their zone."""
+    role = session.memory.get_mob_role(target) if getattr(session, "memory", None) else None
+    if (
+        role in ("peaceful", "vendor", "guard")
+        and is_zone_scoped_protected(target)
+        and not is_protected_npc(target, session)
+    ):
+        return None
+    return role
 
 
 def can_afford_purchase(gold: int, price: int, reserve: int = 30) -> tuple[bool, str]:
@@ -65,7 +117,7 @@ _UNSUPPORTED_COMMAND_PREFIXES = frozenset({"search", "attack"})
 _PLACEHOLDER_TARGETS = frozenset({"thing", "something", "nothing", "someone", "anyone"})
 
 
-def _is_invalid_command(command: str) -> bool:
+def _is_invalid_command(command: str, session=None) -> bool:
     c = command.strip().lower()
     if not c:
         return True
@@ -74,15 +126,16 @@ def _is_invalid_command(command: str) -> bool:
         (len(words) == 1 and words[0] in _BARE_ARG_REQUIRED_COMMANDS)
         or words[0] in _UNSUPPORTED_COMMAND_PREFIXES
         or (len(words) >= 2 and words[0] in ("kill", "consider") and words[1] in _PLACEHOLDER_TARGETS)
+        or (len(words) >= 2 and words[0] == "kill" and is_protected_npc(" ".join(words[1:]), session))
     )
 
 
 def guard_invalid_command(session, command: str, fallback_hint_cmd: str | None = None) -> str | None:
     """Return a replacement for malformed/unsupported LLM commands (bare eat/drink, search)."""
-    if not _is_invalid_command(command):
+    if not _is_invalid_command(command, session):
         return None
     fallback = (fallback_hint_cmd or "").strip()
-    if fallback and not _is_invalid_command(fallback):
+    if fallback and not _is_invalid_command(fallback, session):
         return fallback
     return "look"
 
@@ -282,10 +335,12 @@ def prioritized_hint(
     search_text = lower[exits_m.end():] if exits_m else lower
     live_lower = "\n".join(l for l in search_text.splitlines() if "corpse of" not in l)
     guard_present = any(g in live_lower for g in _GUARD_KEYWORDS)
-    protected_present = guard_present or any(p in live_lower for p in _PROTECTED_NPCS)
+    active_protected = list(_PROTECTED_NPCS)
+    active_protected.extend(_ZONE_PROTECTED_NPCS.get(_current_zone_name(session), ()))
+    protected_present = guard_present or any(p in live_lower for p in active_protected)
     if getattr(session, "_just_considered_safe", None) and not protected_present:
         safe_kw = re.sub(r"^(?:a|an|the)\s+", "", session._just_considered_safe).strip().split()[-1]
-        role = session.memory.get_mob_role(session._just_considered_safe) if session.memory else None
+        role = effective_mob_role(session, session._just_considered_safe)
         if role not in ("peaceful", "vendor", "guard"):
             if role is None and safe_kw not in getattr(session, "_looked_npcs", ()) and f"look {safe_kw}" not in failed:
                 return f"Inspect NPC -> use 'look {safe_kw}'"
@@ -294,9 +349,9 @@ def prioritized_hint(
     if session.memory and not guard_present:
         for mob_key in sorted(session.memory.data.get("mob_consider", {})):
             clean_key = re.sub(r"^(?:a|an|the)\s+", "", mob_key).strip()
-            if not clean_key or any(p in clean_key or clean_key in p for p in _PROTECTED_NPCS):
+            if not clean_key or is_protected_npc(clean_key, session):
                 continue
-            role = session.memory.get_mob_role(mob_key)
+            role = effective_mob_role(session, mob_key)
             if role in ("peaceful", "vendor", "guard"):
                 continue
             if re.search(rf"\b{re.escape(clean_key)}\b", live_lower) and not any(clean_key in s or s in clean_key for s in skip):

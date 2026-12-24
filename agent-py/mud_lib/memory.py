@@ -17,7 +17,7 @@ DEFAULT_ZONE_CARDS: dict[str, dict] = {
         "name": "Midgaard",
         "levels": "1-8",
         "entry": "recall (requires teleporter)",
-        "keywords": ["midgaard", "temple", "market square", "main street", "common square", "poor alley", "wall road", "emerald avenue", "park road", "promenade", "penny lane", "elm street", "bakery", "weapon shop", "pet shop", "armory", "general store", "magic shop", "swordsmen", "thieves", "clerics", "mages", "levee", "grunting boar", "grubby inn", "mayor", "warehouse"],
+        "keywords": ["midgaard", "temple", "market square", "main street", "common square", "poor alley", "alley", "wall road", "emerald avenue", "park road", "promenade", "penny lane", "elm street", "bakery", "weapon shop", "pet shop", "armory", "general store", "magic shop", "swordsmen", "thieves", "clerics", "mages", "levee", "grunting boar", "grubby inn", "mayor", "warehouse"],
         "services": ["Temple Square (fountain)", "Bakery (danish)", "Weapon Shop", "Armory", "General Store", "Pet Shop", "Donation Room", "Guild Of Swordsmen (practice)"],
         "hazards": ["cityguards/peacekeepers assist citizens", "East Gate locks at night", "water south of Levee needs a boat"],
     },
@@ -102,7 +102,15 @@ class MemoryStore:
         if not isinstance(self.data.get("snippets"), dict):
             self.data["snippets"] = {}
         for zid, card in DEFAULT_ZONE_CARDS.items():
-            self.data["zone_cards"].setdefault(zid, dict(card))
+            if zid not in self.data["zone_cards"] or not isinstance(self.data["zone_cards"][zid], dict):
+                self.data["zone_cards"][zid] = dict(card)
+                continue
+            existing = self.data["zone_cards"][zid]
+            kws = existing.setdefault("keywords", [])
+            if isinstance(kws, list):
+                for kw in card.get("keywords", []):
+                    if kw not in kws:
+                        kws.append(kw)
 
     def _normalize_and_prune(self):
         now = time.time()

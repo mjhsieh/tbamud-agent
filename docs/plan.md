@@ -3,6 +3,12 @@
 Single TODO list. **Open items first**; completed work is collapsed at the bottom.
 
 ## Open
+- [ ] **Add `recover` to deterministic guardrails** (`mud_lib/session.py`, `mud_agent.py`, `test_mud_harness.py`): force deterministic `recover` when `HINT` says low stamina/HP, instead of letting the LLM walk to `0V`/exhaustion; wire into both autopilot and CLI paths with tests.
+- [ ] **Reconcile `failed` edges with `edge_meta` lock/key state** (`mud_lib/memory.py`, `mud_lib/session.py`, `test_mud_harness.py`): ensure lock TTL expiry and key acquisition can actually reopen edges despite `record_failure()`; use a single authoritative usability check and extend the TTL test to exercise the real `_mark_blocked_step()` path.
+- [ ] **Live-validate HEAD after guard/lock fixes** (`runs/live.log`, `runs/gameplay.jsonl`, `runs/summaries.jsonl`): restart the MCP server, run a fresh 60-turn pass, and verify `attack`/`recover` guards plus `revisit_ratio`.
+- [ ] **Fix remaining doc drift** (`docs/plan.md`, `docs/handoff.md`): correct the `18`-case Done bullet to `13`, regenerate/date snapshot numbers from `memory_agy.json`/`summaries.jsonl`, resolve the `mud_autopilot` `enable_advisor` claim, and restore the duplicate room-key watchout if still open.
+- [ ] **Room-key collision / fingerprint disambiguation** (`mud_lib/memory.py`, `mud_lib/parser.py`): prevent distinct forest rooms sharing title + first description from collapsing and causing explore loops; add a regression test.
+- [ ] **Harden advisor POC before enabling** (`mud_lib/advisor.py`, `mud_mcp.py`): pass `satisfied_reqs` into `find_path()`, sanitize `killer_hint` in the advisor prompt, and either expose `enable_advisor` in MCP or document it as CLI-only.
 - [ ] **Ontology: Obstacle/Key `blocks` & `unlocks` mapping** (`memory.py`, `session.py`): Record the obstacle noun (e.g. `gate`, `door`) in `edge_meta` on `"It seems to be locked"` and match carried keys (`unlock <dir>` / `open <door>`) when `bag_items` contains a matching key.
 - [ ] **Ontology: Structured `contains` tracking for room & corpse items** (`parser.py`, `session.py`): Track current-room ground items and unlooted corpses as structured state rather than re-scanning prose, preventing stale `get` / `sac` hints.
 - [ ] **Ontology: Ghost-exit & edge-fidelity telemetry** (`session.py`, `mud_agent.py`, `dashboard.py`): Count `"Alas, you cannot go that way"` / invalid-edge moves (`ghost_exits`) in `summaries.jsonl` and surface alongside `Revisit %` in `dashboard.py`.
