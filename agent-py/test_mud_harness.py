@@ -2658,6 +2658,11 @@ class TestMudMcp(unittest.TestCase):
                 "Key unlocks gate -> use 'unlock gate e'",
             )
 
+            # Expired lock TTL also reopens 'open gate e' so auto_open_door_if_closed retries it
+            s.memory.record_failure("Hall [e]", "open gate e")
+            s.memory.data["rooms"]["Hall [e]"]["edge_meta"]["e"]["last_verified"] = 1.0
+            self.assertNotIn("open gate e", s.memory.effective_failed_commands("Hall [e]"))
+
             # auto_open_door_if_closed retries unlock -> open -> move when carrying a key
             s.last_output = "The gate seems to be closed.\n90H 100M 80V >"
             s.auto_open_door_if_closed("e")

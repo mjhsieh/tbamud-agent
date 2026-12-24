@@ -502,6 +502,10 @@ class MemoryStore:
         for item in info.get("failed", []):
             cmd = str(item).strip().lower()
             direction = DIR_ALIASES.get(cmd)
+            if not direction:
+                parts = cmd.split()
+                if len(parts) >= 2 and parts[0] in ("open", "unlock"):
+                    direction = DIR_ALIASES.get(parts[-1])
             if direction:
                 meta = edge_meta.get(direction)
                 if isinstance(meta, dict) and self._edge_meta_reopens(meta, reqs, now, lock_ttl_seconds):

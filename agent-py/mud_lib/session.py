@@ -872,6 +872,7 @@ class MudSession:
         edge_meta = self.memory.get_edge_meta(self.current_room, move_dir)
         key_retry = "key" in self._satisfied_edge_reqs() and bool(edge_meta.get("locked"))
         if open_cmd in failed_here and not key_retry:
+            self._mark_blocked_step(move_dir, obstacle=door_noun)
             return
         self.act(open_cmd)
         if "Okay." in self.last_output:
