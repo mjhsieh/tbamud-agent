@@ -349,6 +349,8 @@ def prioritized_hint(
     if "think about the stars" in lower or "you're stunned" in lower or "you are stunned!" in lower:
         return "Stunned (0 HP) -> use 'wait'"
     if session.position != "standing":
+        if not stats:
+            return "Check recovery -> use 'score'"
         mv_val = stats.get("mv")
         if (
             (session.hungry or session.thirsty)
@@ -357,8 +359,6 @@ def prioritized_hint(
             and (mv_val is None or mv_val > 10)
         ):
             return "Needs while resting -> use 'wake'" if session.position == "sleeping" else "Needs while resting -> use 'stand'"
-        if not stats:
-            return "Check recovery -> use 'score'"
         max_hp = stats.get("max_hp") or session.max_hp
         max_mv = stats.get("max_mv") or session.max_mv
         hp_val = stats.get("hp")
@@ -607,7 +607,7 @@ def resolve_guardrail_command(
         hint_cmd in ("flee", "wake", "stand", "recall", "recover")
         or hint_cmd.lower().startswith(("consider ", "open ", "unlock ", "goto "))
         or (hint_line or "").startswith("Follow path ->")
-        or (getattr(session, "position", None) == "sleeping" and hint_cmd in ("wait", "score"))
+        or (getattr(session, "position", "standing") != "standing" and hint_cmd in ("wait", "score"))
     )
     if not guardrail and not hint_only:
         return None
