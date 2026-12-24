@@ -3,12 +3,14 @@
 Single TODO list. **Open items first**; completed work is collapsed at the bottom.
 
 ## Open
-- [ ] **Harden advisor POC before enabling** (`mud_lib/advisor.py`, `mud_mcp.py`): pass `satisfied_reqs` into `find_path()`, sanitize `killer_hint` in the advisor prompt, and either expose `enable_advisor` in MCP or document it as CLI-only.
+- (None — active backlog is clear.)
 
 ---
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **Harden advisor POC before enabling** (`mud_lib/advisor.py`, `mud_mcp.py`): Sanitized `killer_hint` via `sanitize_for_apfel()` in `build_advisor_prompt()`, passed `satisfied_reqs=session._satisfied_edge_reqs()` into `find_path()` in `advise_goal_apfel()`, and exposed `enable_advisor` (default `False`) on `mud_autopilot` in `mud_mcp.py`.
 
 - [x] **Deduplicate `autopilot` / `mud_agent.py` guardrail & step loop** (`policy.py`, `session.py`, `mud_agent.py`): Extracted `resolve_guardrail_command()` and `apply_post_llm_guards()` into `policy.py` and wired both `MudSession.autopilot()` and `mud_agent.py` through them (`unlock ` guardrail included).
 

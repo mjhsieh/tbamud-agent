@@ -1075,10 +1075,13 @@ class TestSkillsAndPolicy(HarnessTestCase):
             s.memory.record_move("A Shaded Path [e,w]", "e", "The Plains [e,w]")
             s.memory.record_mob_xp("brown fox", 145, room="A Shaded Path [e,w]")
             s.memory.record_loot_gold("brown fox", 20)
+            s.memory.data["deaths"] = [{"room": "The Plains [e,w]", "killer_hint": "You are DEAD! R.I.P. massive minotaur"}]
 
             prompt = build_advisor_prompt(s, "explore Haon-Dor", ["1. w -> A Shaded Path"])
             self.assertIn("TOP_YIELD_MOBS: brown fox (~145xp/20g)", prompt)
             self.assertIn("Bank=362", prompt)
+            self.assertNotIn("dead!", prompt.lower())
+            self.assertNotIn("r.i.p.", prompt.lower())
 
             fake_proc = mock.Mock(
                 returncode=0,
@@ -1089,6 +1092,18 @@ class TestSkillsAndPolicy(HarnessTestCase):
             self.assertEqual(new_goal, "hunt on The Plains")
             self.assertEqual(goto_cmd, "goto The Plains")
             self.assertEqual(reason, "stalled in forest")
+
+            # Locked edge requires key -> goto is suppressed without key and allowed once key is held
+            s.memory.data["rooms"]["A Shaded Path [e,w]"]["edge_meta"] = {
+                "e": {"locked": True, "requires": "key", "obstacle": "gate"}
+            }
+            with mock.patch("mud_lib.advisor.subprocess.run", return_value=fake_proc):
+                _, locked_goto, _ = advise_goal_apfel(s, "explore Haon-Dor", ["1. w"], apfel_bin="apfel")
+            self.assertIsNone(locked_goto)
+            s.bag_items.append("a brass key")
+            with mock.patch("mud_lib.advisor.subprocess.run", return_value=fake_proc):
+                _, unlocked_goto, _ = advise_goal_apfel(s, "explore Haon-Dor", ["1. w"], apfel_bin="apfel")
+            self.assertEqual(unlocked_goto, "goto The Plains")
 
     def test_plains_continues_west_toward_forest_when_healthy(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

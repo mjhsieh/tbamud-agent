@@ -48,7 +48,7 @@ def build_advisor_prompt(session: Any, goal: str, recent_trace: list[str]) -> st
         deaths = mem.data.get("deaths", [])
         if deaths:
             d = deaths[-1]
-            lines.append(f"LAST_DEATH: {d.get('room', '?')} ({d.get('killer_hint', '')})")
+            lines.append(f"LAST_DEATH: {d.get('room', '?')} ({sanitize_for_apfel(str(d.get('killer_hint', '')))})")
     if recent_trace:
         lines.append("RECENT_STEPS:\n" + "\n".join(sanitize_for_apfel(s) for s in recent_trace[-6:]))
     return "\n".join(lines)
@@ -91,7 +91,8 @@ def advise_goal_apfel(
         reason = str(obj.get("reason") or "").strip()
         goto_cmd: str | None = None
         if goto_target and getattr(session, "memory", None) is not None:
-            if session.memory.find_path(session.current_room or "", goto_target) is not None:
+            reqs = session._satisfied_edge_reqs() if hasattr(session, "_satisfied_edge_reqs") else None
+            if session.memory.find_path(session.current_room or "", goto_target, satisfied_reqs=reqs) is not None:
                 goto_cmd = f"goto {goto_target}"
         return new_goal, goto_cmd, reason
     except (OSError, RuntimeError, subprocess.SubprocessError, json.JSONDecodeError, TypeError, AttributeError):

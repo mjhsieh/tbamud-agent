@@ -93,6 +93,7 @@ TOOLS = [
                 "stop_hp": {"type": "integer", "description": "Pause early if HP <= stop_hp (default: 8)"},
                 "personality": {"type": "string", "description": "Player personality/priorities (default: follow HINT; otherwise explore/fight safe mobs and collect coins)"},
                 "hint_only": {"type": "boolean", "description": "Execute deterministic HINT directly when present, calling apfel only when HINT is None (default: false)"},
+                "enable_advisor": {"type": "boolean", "description": "Enable strategic advisor course-correction on stalls (default: false)"},
             },
             "required": ["goal"],
         },
@@ -135,6 +136,7 @@ def handle_tool_call(session: MudSession, name: str, args: dict[str, Any]) -> tu
                 stop_hp=int(args.get("stop_hp", 8)),
                 personality=str(args.get("personality", "")),
                 hint_only=bool(args.get("hint_only", False)),
+                enable_advisor=bool(args.get("enable_advisor", False)),
             )
             return text, False
         return f"Unknown tool: {name}", True
