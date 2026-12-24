@@ -145,7 +145,24 @@ def _is_invalid_command(command: str, session=None) -> bool:
         or words[0] in _UNSUPPORTED_COMMAND_PREFIXES
         or (len(words) >= 2 and words[0] in ("kill", "consider") and words[1] in _PLACEHOLDER_TARGETS)
         or (len(words) >= 2 and words[0] == "kill" and is_protected_npc(" ".join(words[1:]), session))
+        or (len(words) >= 3 and words[0] == "look" and words[1] not in ("in", "at", "on"))
     )
+
+
+def guard_redundant_look(session, command: str, fallback_hint_cmd: str | None = None) -> str | None:
+    """Block repeated `look <npc>` when that NPC was already inspected and a hint move exists."""
+    words = command.strip().lower().split()
+    if len(words) != 2 or words[0] != "look":
+        return None
+    target = words[1]
+    looked = getattr(session, "_looked_npcs", ())
+    last_cmd = getattr(session, "last_command", "").strip().lower()
+    if target not in looked and last_cmd != f"look {target}":
+        return None
+    fallback = (fallback_hint_cmd or "").strip()
+    if fallback and fallback.lower() != f"look {target}":
+        return fallback
+    return None
 
 
 def guard_invalid_command(session, command: str, fallback_hint_cmd: str | None = None) -> str | None:
@@ -629,12 +646,15 @@ def apply_post_llm_guards(
 ) -> tuple[str, str, str]:
     """Run deterministic translation and safety guards on an LLM-proposed command."""
     if (translated := translate_llm_command(cmd)) is not None:
+        if (red := guard_redundant_look(session, translated, hint_cmd)) is not None:
+            return red, f"(blocked redundant look: {cmd}; {thought})", ""
         return translated, f"(translated natural cmd: {cmd}; {thought})", ""
     guards = (
         ("blocked teleporter cmd", guard_teleporter_command),
         ("blocked invalid cmd", guard_invalid_command),
         ("blocked invalid move", guard_invalid_move),
         ("blocked unneeded consumption", guard_unneeded_consumption),
+        ("blocked redundant look", guard_redundant_look),
     )
     for label, guard_fn in guards:
         if (blocked := guard_fn(session, cmd, hint_cmd)) is not None:

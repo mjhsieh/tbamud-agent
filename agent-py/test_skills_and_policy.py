@@ -855,6 +855,22 @@ class TestSkillsAndPolicy(HarnessTestCase):
             s6.bag_items = ["a wooden boat"]
             self.assertIsNotNone(s6.memory.find_path("The Levee", "On The River", satisfied_reqs=s6._satisfied_edge_reqs()))
 
+            # Invalid 'look sailor inventory' and repeated 'look/talk sailor' fall back to hint_cmd
+            from mud_lib.policy import apply_post_llm_guards
+            s6._looked_npcs.add("sailor")
+            self.assertEqual(
+                apply_post_llm_guards(s6, "look sailor inventory", "check", "", "n")[0],
+                "n",
+            )
+            self.assertEqual(
+                apply_post_llm_guards(s6, "look sailor", "check", "", "n")[0],
+                "n",
+            )
+            self.assertEqual(
+                apply_post_llm_guards(s6, "talk sailor", "talk", "", "n")[0],
+                "n",
+            )
+
     def test_skill_registry_priority_and_skills(self) -> None:
         from mud_lib.skills import (
             BankingAndUpgradeSkill,
