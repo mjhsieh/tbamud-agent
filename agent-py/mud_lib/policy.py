@@ -337,13 +337,10 @@ def prioritized_hint(
                     continue
                 if session.memory.find_path(session.current_room or "", target) is not None:
                     return f"Town mapped, leave to hunt -> use '{cmd}'"
-        elif (
-            (session.current_room or "").startswith("A Road Through The Plains")
-            and session.last_command.lower() == "goto the plains"
-        ):
+        elif (session.current_room or "").startswith("A Road Through The Plains"):
             exits = session.memory.data["rooms"].get(session.current_room or "", {}).get("exits", [])
             if "w" in exits and "w" not in failed:
-                return "Continue to hunting ground -> use 'w'"
+                return "Continue west toward Haon-Dor -> use 'w'"
     return None
 
 

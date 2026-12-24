@@ -684,7 +684,7 @@ class MudSession:
         try:
             for step_dir in dirs:
                 cur_mv = parse_score_stats(self.last_output).get("mv")
-                if (cur_mv is not None and cur_mv <= 5) or "you are too exhausted" in self.last_output.lower():
+                if (cur_mv is not None and cur_mv <= 4) or "you are too exhausted" in self.last_output.lower():
                     return False, self._format_turn_result(
                         f"Stopped goto {target!r}: low movement ({cur_mv if cur_mv is not None else '?'}V).\n\n{self.last_output}"
                     )

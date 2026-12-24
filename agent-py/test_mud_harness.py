@@ -2230,6 +2230,18 @@ class TestMudMcp(unittest.TestCase):
             s.has_teleporter = True
             self.assertIsNone(s._prioritized_hint([], None, {"hp": 90}, []))
 
+    def test_plains_continues_west_toward_forest_when_healthy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            s.level = 7
+            s.current_room = "A Road Through The Plains | You are on a dust covered east-west  [e,w]"
+            s.memory.ensure_room(s.current_room, ["e", "w"])
+            s.last_command = "w"  # _goto_target overwrites last_command with step_dir
+            self.assertEqual(
+                s._prioritized_hint([], None, {"hp": 90, "max_hp": 90, "mv": 10}, []),
+                "Continue west toward Haon-Dor -> use 'w'",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
