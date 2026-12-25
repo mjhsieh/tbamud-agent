@@ -338,6 +338,8 @@ class InventoryCleanupSkill(Skill):
     def hint(self, session: Any, ctx: SkillContext) -> str | None:
         if ctx.in_combat:
             return None
+        if any("gold coin" in item.lower() for item in getattr(session, "room_items", [])) and "get coins" not in ctx.failed:
+            return "Gold on ground -> use 'get coins'"
         for kw in getattr(session, "worthless_items", []):
             if not is_protected_item(kw) and f"sac {kw}" not in ctx.failed:
                 return f"Worthless spare gear -> use 'sac {kw}'"

@@ -886,6 +886,9 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 apply_post_llm_guards(s6, "get gold coins", "loot", "", "n")[0],
                 "n",
             )
+            s6.room_items = ["A handful of gold coins is lying here."]
+            self.assertEqual(s6._prioritized_hint(["n"], None, {}, []), "Gold on ground -> use 'get coins'")
+            s6.room_items = []
             from mud_lib.policy import resolve_guardrail_command
             self.assertEqual(
                 resolve_guardrail_command(s6, "Clean up empty corpse -> use 'sac corpse'", "sac corpse"),
