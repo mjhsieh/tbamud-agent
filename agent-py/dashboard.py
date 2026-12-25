@@ -485,7 +485,8 @@ function renderScore(s) {
   const runs = (s.recent_runs || []).slice(-5).reverse().map(r => {
     const rev = r.revisit_ratio !== undefined ? ` | Revisit ${(Number(r.revisit_ratio) * 100).toFixed(0)}%` : '';
     const ghost = r.ghost_exits !== undefined ? ` | Ghost ${r.ghost_exits}` : '';
-    return `${r.timestamp || '?'} | ${r.model || '?'} | ${r.steps_run ?? '?'} steps | XP ${r.xp_gain >= 0 ? '+' : ''}${r.xp_gain ?? 0} (${r.xp_per_min ?? 0}/min) | Gold +${r.gold_gain ?? 0} | Kills ${r.kills ?? 0} | Deaths ${r.deaths ?? 0}${rev}${ghost}`;
+    const guard = r.guard_intervention_rate !== undefined ? ` | Guard ${Number(r.guard_intervention_rate).toFixed(1)}%` : '';
+    return `${r.timestamp || '?'} | ${r.model || '?'} | ${r.steps_run ?? '?'} steps | XP ${r.xp_gain >= 0 ? '+' : ''}${r.xp_gain ?? 0} (${r.xp_per_min ?? 0}/min) | Gold +${r.gold_gain ?? 0} | Kills ${r.kills ?? 0} | Deaths ${r.deaths ?? 0}${rev}${ghost}${guard}`;
   });
   const runsBox = runs.length
     ? `\n\nRecent Runs (summaries.jsonl):\n${runs.join('\n')}`

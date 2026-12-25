@@ -1105,6 +1105,21 @@ class TestSkillsAndPolicy(HarnessTestCase):
             s.bag_items = ["a bright green newbie vest"]
             self.assertIsNone(InventoryCleanupSkill().hint(s, ctx))
 
+            # Guard intervention rate excludes guardrail/hint-only bypasses from LLM denominator
+            from mud_lib.session_logging import compute_guard_intervention_stats
+            stats = compute_guard_intervention_stats([
+                {"thought": "(guardrail: Follow path -> use 'n')"},
+                {"thought": "(hint-only: Solve thirst -> use 'recover')"},
+                {"thought": "(blocked invalid cmd: clean corpse; bad)"},
+                {"thought": "(translated natural cmd: talk baker; check)"},
+                {"thought": "Explore north exit."},
+                {"thought": "Kill safe mob."},
+            ])
+            self.assertEqual(stats["llm_turns"], 4)
+            self.assertEqual(stats["blocked_turns"], 1)
+            self.assertEqual(stats["translated_turns"], 1)
+            self.assertEqual(stats["guard_intervention_rate"], 50.0)
+
     def test_recover_checks_atm_balance_and_withdraws_when_bank_gold_unknown(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp, [

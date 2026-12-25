@@ -24,6 +24,7 @@ from mud_lib import advisor as advisor_mod  # noqa: E402
 from mud_lib.llm import ask_apfel_cli, ask_openai  # noqa: E402
 from mud_lib.policy import apply_post_llm_guards, resolve_guardrail_command  # noqa: E402
 from mud_lib.session import DEFAULT_JSONL_BACKUPS, DEFAULT_MAX_JSONL_BYTES, rotate_file_if_needed  # noqa: E402
+from mud_lib.session_logging import classify_guard_intervention  # noqa: E402
 
 DEFAULT_GOAL = "explore and battle safe monsters for XP, collect gold coins"
 
@@ -52,6 +53,7 @@ def main() -> None:
     parser.add_argument("--policy", choices=["llm", "random", "script"], default="llm", help="Action policy: llm, random, or script")
     parser.add_argument("--actions", default="", help="Semicolon-separated commands for --policy script")
     parser.add_argument("--seed", type=int, default=42, help="RNG seed for --policy random")
+    parser.add_argument("--examples", action=argparse.BooleanOptionalAction, default=False, help="Enable curated EXAMPLES: syntax block (ablation flag)")
     args = parser.parse_args()
 
     rng = random.Random(args.seed)
@@ -70,6 +72,9 @@ def main() -> None:
     kills = 0
     deaths = 0
     llm_calls = 0
+    guard_blocked = 0
+    guard_translated = 0
+    prompt_chars_total = 0
     commands_sent = 0
     steps_run = 0
     login_ok = False
@@ -148,6 +153,7 @@ def main() -> None:
                         sanitize=args.apfel_cli,
                     )
                     llm_calls += 1
+                    prompt_chars_total += len(prompt)
                     try:
                         if args.apfel_cli:
                             thought, command, note = ask_apfel_cli(prompt)
@@ -163,6 +169,11 @@ def main() -> None:
                         print(f"[AI ERROR turn {turn}] {exc}. Falling back to 'look'.", flush=True)
                         thought, command, note = "API fallback", "look", ""
                     command, thought, note = apply_post_llm_guards(session, command, thought, note, hint_cmd)
+                    g_kind = classify_guard_intervention(thought)
+                    if g_kind == "blocked":
+                        guard_blocked += 1
+                    elif g_kind == "translated":
+                        guard_translated += 1
 
             if hint_cmd is not None:
                 hint_total += 1
@@ -269,6 +280,12 @@ def main() -> None:
             "revisit_steps": revisit_steps,
             "revisit_ratio": round(revisit_steps / max(1, steps_run), 3),
             "ghost_exits": session.ghost_exits,
+            "guard_blocked": guard_blocked,
+            "guard_translated": guard_translated,
+            "guard_interventions": guard_blocked + guard_translated,
+            "guard_intervention_rate": round(((guard_blocked + guard_translated) / llm_calls) * 100.0, 2) if llm_calls > 0 else 0.0,
+            "avg_prompt_chars": round(prompt_chars_total / llm_calls, 1) if llm_calls > 0 else 0.0,
+            "examples_enabled": bool(args.examples),
             "wall_seconds": wall_seconds,
             "xp_per_min": round((xp_gain / wall_seconds) * 60.0, 2) if wall_seconds > 0 else 0.0,
         }
@@ -279,7 +296,11 @@ def main() -> None:
         rotate_file_if_needed(summaries_path, DEFAULT_MAX_JSONL_BYTES, DEFAULT_JSONL_BACKUPS)
         with summaries_path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(summary) + "\n")
-        print(f"[TELEMETRY] login_ok={login_ok} xp_gain={xp_gain} gold_gain={gold_gain} kills={kills} deaths={deaths} wall={wall_seconds}s", flush=True)
+        print(
+            f"[TELEMETRY] login_ok={login_ok} xp_gain={xp_gain} gold_gain={gold_gain} "
+            f"kills={kills} deaths={deaths} guard_rate={summary['guard_intervention_rate']}% wall={wall_seconds}s",
+            flush=True,
+        )
         session.close_quietly()
 
 

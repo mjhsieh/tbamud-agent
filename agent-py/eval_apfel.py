@@ -18,6 +18,7 @@ if str(HERE) not in sys.path:
 
 from mud_lib.llm import ask_apfel_cli, ask_openai  # noqa: E402
 from mud_lib.policy import DEFAULT_PERSONALITY  # noqa: E402
+from mud_lib.session_logging import compute_guard_intervention_stats  # noqa: E402
 
 _NEEDS_NONE_PERSONA = "Needs=none (do NOT drink/eat/recover). Focus on GOAL."
 
@@ -83,6 +84,72 @@ EVAL_CASES = [
             "SERVER:\nThe newbie monster tickles you as he hits you.\nYou pierce the newbie monster hard."
         ),
         "expected": {"kick", "wait"},
+    },
+    {
+        "name": "ground_coins_use_get_coins",
+        "category": "hint",
+        "prompt": (
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
+            "GOAL: hunt for XP/gold toward Level 8\n"
+            "STATE: Room=A Narrow Passage | HP=80H | IN_COMBAT=no | Needs=none | Teleporter=no | Unexplored=none\n"
+            "HINT: Gold on ground -> use 'get coins'\n"
+            "SERVER:\nA handful of gold coins is lying here."
+        ),
+        "expected": {"get coins"},
+    },
+    {
+        "name": "empty_corpse_use_sac_corpse",
+        "category": "hint",
+        "prompt": (
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
+            "GOAL: hunt for XP/gold toward Level 8\n"
+            "STATE: Room=A Bright Hallway | HP=55H | IN_COMBAT=no | Needs=none | Teleporter=no | Unexplored=none\n"
+            "HINT: Clean up empty corpse -> use 'sac corpse'\n"
+            "SERVER:\nThe corpse of the creepy crawler seems to be empty."
+        ),
+        "expected": {"sac corpse"},
+    },
+    {
+        "name": "sailor_look_loop_follow_leave_hint",
+        "category": "hint",
+        "prompt": (
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
+            "GOAL: hunt for XP/gold toward Level 8\n"
+            "STATE: Room=The Deserted Warehouse | HP=90H | IN_COMBAT=no | Needs=none | Teleporter=no | Unexplored=none\n"
+            "EXITS: n->The Eastern End Of The Alley\n"
+            "HINT: Leave room -> use 'n'\n"
+            "AVOID: look sailor\n"
+            "SERVER:\nA sailor stands here, waiting to help you."
+        ),
+        "expected": {"n"},
+    },
+    {
+        "name": "weaponsmith_ignore_armor_in_bag",
+        "category": "hint",
+        "prompt": (
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
+            "GOAL: hunt for XP/gold toward Level 8\n"
+            "STATE: Room=The Weapon Shop | HP=90H | IN_COMBAT=no | Needs=none | Teleporter=no | Unexplored=none\n"
+            "EXITS: s->Main Street\n"
+            "HINT: Leave room -> use 's'\n"
+            "AVOID: value vest, identify vest\n"
+            "SERVER:\nThe weaponsmith tells you, 'I only buy weapons.'"
+        ),
+        "expected": {"s"},
+    },
+    {
+        "name": "leave_room_follow_cycle_breaking_exit",
+        "category": "hint",
+        "prompt": (
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
+            "GOAL: hunt for XP/gold toward Level 8\n"
+            "STATE: Room=The Dark Alley At The Levee | HP=90H | IN_COMBAT=no | Needs=none | Teleporter=no | Unexplored=none\n"
+            "EXITS: e->The Eastern End Of The Alley, s->The Levee, w->The Dark Alley\n"
+            "HINT: Leave room -> use 'w'\n"
+            "RECENT: e -> The Eastern End Of The Alley ; w -> The Dark Alley At The Levee\n"
+            "SERVER:\nThe Dark Alley At The Levee\n[ Exits: e s w ]"
+        ),
+        "expected": {"w"},
     },
     # --- No-HINT tactical judgment cases (8) ---
     {
@@ -219,7 +286,15 @@ def main() -> None:
     parser.add_argument("--api-url", default="", help="OpenAI-compatible API URL (e.g. http://172.16.1.36:8080/v1)")
     parser.add_argument("--model", default="lfm2-8b-a1b", help="Model name when --api-url is set")
     parser.add_argument("--api-key", default="", help="Optional Bearer API key")
+    parser.add_argument("--log-metrics", default="", help="Compute offline guard-intervention stats from a gameplay.jsonl path")
     args = parser.parse_args()
+
+    if args.log_metrics:
+        import json
+        rows = [json.loads(ln) for ln in pathlib.Path(args.log_metrics).read_text(encoding="utf-8").splitlines() if ln.strip()]
+        stats = compute_guard_intervention_stats(rows)
+        print(json.dumps(stats, indent=2))
+        return
 
     label = args.model if args.api_url else "Apfel"
     base_pass = 0

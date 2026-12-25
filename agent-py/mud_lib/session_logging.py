@@ -42,6 +42,45 @@ def rotate_file_if_needed(path: pathlib.Path, max_bytes: int, backups: int = 3) 
     path.replace(path.parent / f"{path.name}.1")
 
 
+def classify_guard_intervention(thought: str) -> str | None:
+    """Classify a logged turn thought as 'bypass', 'blocked', 'translated', or None (clean LLM)."""
+    t = (thought or "").strip()
+    if t.startswith(("(guardrail:", "(hint-only:")):
+        return "bypass"
+    if t.startswith("(blocked "):
+        return "blocked"
+    if t.startswith("(translated "):
+        return "translated"
+    return None
+
+
+def compute_guard_intervention_stats(rows: list[dict] | Any) -> dict[str, Any]:
+    """Compute guard intervention rate per 100 LLM-invoked turns from gameplay rows."""
+    llm_turns = 0
+    blocked_turns = 0
+    translated_turns = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        kind = classify_guard_intervention(str(row.get("thought", "")))
+        if kind == "bypass":
+            continue
+        llm_turns += 1
+        if kind == "blocked":
+            blocked_turns += 1
+        elif kind == "translated":
+            translated_turns += 1
+    interventions = blocked_turns + translated_turns
+    rate = round((interventions / llm_turns) * 100.0, 2) if llm_turns > 0 else 0.0
+    return {
+        "llm_turns": llm_turns,
+        "blocked_turns": blocked_turns,
+        "translated_turns": translated_turns,
+        "guard_interventions": interventions,
+        "guard_intervention_rate": rate,
+    }
+
+
 def _reload_if_changed() -> list[str]:
     """Hot-reload mud_lib.llm / mud_lib.skills / mud_lib.policy when their source files change on disk."""
     reloaded: list[str] = []
