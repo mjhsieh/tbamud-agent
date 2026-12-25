@@ -575,6 +575,8 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
                         thought, cmd, note = _llm_mod.ask_apfel_cli(prompt, apfel_bin=apfel_bin)
                     except RuntimeError as exc:
                         self.log_live(f"[APFEL #{step}] hint={hint_line!r} | error={exc}")
+                        if "guardrail" in str(exc).lower():
+                            self.log_live(f"[APFEL GUARDRAIL PROMPT #{step}]\n{prompt}")
                         stop_reason = f"apfel error: {exc}"
                         break
                     cmd, thought, note = _policy_mod.apply_post_llm_guards(self, cmd, thought, note, hint_cmd)

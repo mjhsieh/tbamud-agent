@@ -370,7 +370,8 @@ class InventoryCleanupSkill(Skill):
             wielded_kw: str | None = None
             for eq_ln in getattr(session, "eq_items", []) or []:
                 if "<wielded>" in eq_ln.lower():
-                    eq_words = re.findall(r"[a-z]+", eq_ln.split(">", 1)[-1].lower())
+                    eq_item = re.sub(r"\s*\.\..*$", "", eq_ln.split(">", 1)[-1]).strip().lower()
+                    eq_words = re.findall(r"[a-z]+", eq_item)
                     if eq_words:
                         wielded_kw = eq_words[-1]
                     break

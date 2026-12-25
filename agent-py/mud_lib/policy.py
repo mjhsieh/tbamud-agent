@@ -629,11 +629,12 @@ def build_apfel_prompt(
             eff_personality = _NEEDS_NONE_OVERRIDE
         else:
             eff_personality = f"{eff_personality} | {_NEEDS_NONE_OVERRIDE}"
+    clean = sanitize_for_apfel if sanitize else (lambda s: s)
     has_teleporter = bool(getattr(session, "has_teleporter", False))
     lines = [
         f"PERSONALITY: {eff_personality}",
         f"GOAL: {eff_goal}",
-        f"STATE: Room={session.current_room or 'Unknown'} | HP={hp_str} | IN_COMBAT={in_combat} | Needs={session._needs_label()} | Food={session.food_status} | Teleporter={'yes' if has_teleporter else 'no'} | Unexplored={','.join(unexplored) or 'none'}",
+        f"STATE: Room={clean(session.current_room or 'Unknown')} | HP={hp_str} | IN_COMBAT={in_combat} | Needs={session._needs_label()} | Food={session.food_status} | Teleporter={'yes' if has_teleporter else 'no'} | Unexplored={','.join(unexplored) or 'none'}",
     ]
     if not has_teleporter:
         lines.append("NO_TELEPORTER: recall/teleport need the teleporter (not carried); do NOT use them.")
@@ -653,12 +654,11 @@ def build_apfel_prompt(
     if (session.thirsty or session.hungry) and session._recovery_blocked():
         lines.append("NEEDS_NOTE: Food/water not in bag and Bakery/fountain not mapped yet; explore to find them.")
     if (single_hint := prioritized_hint(session, unexplored, hint, stats, failed)) is not None:
-        lines.append(f"HINT: {single_hint}")
+        lines.append(f"HINT: {clean(single_hint)}")
     if (skip := session.memory.zero_xp_mobs()):
         lines.append(f"SKIP_MOBS (0 XP): {', '.join(skip)}")
     if failed:
         lines.append(f"AVOID: {', '.join(failed)}")
-    clean = sanitize_for_apfel if sanitize else (lambda s: s)
     if (lessons_line := _render_ontology_lessons(session, room_info, reqs, clean)) is not None:
         lines.append(f"LESSONS: {lessons_line}")
     if use_examples:
@@ -699,7 +699,7 @@ def resolve_guardrail_command(
         return None
     guardrail = (
         hint_cmd in ("flee", "wake", "stand", "recall", "recover", "sac corpse", "get coins")
-        or hint_cmd.lower().startswith(("consider ", "open ", "unlock ", "goto "))
+        or hint_cmd.lower().startswith(("consider ", "open ", "unlock ", "goto ", "remove "))
         or (hint_line or "").startswith("Follow path ->")
         or (getattr(session, "position", "standing") != "standing" and hint_cmd in ("wait", "score"))
     )

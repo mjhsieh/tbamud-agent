@@ -1098,9 +1098,11 @@ class TestSkillsAndPolicy(HarnessTestCase):
             self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Compare worn weapon -> use 'identify sword'")
             s.act("identify sword")
             self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Extra weapon at shop -> use 'sell warhammer'")
-            # Stronger weapon in bag triggers remove of weaker wielded weapon
+            # Stronger weapon in bag triggers remove of weaker wielded weapon (stripping '..It has ...' aura suffix)
+            s.eq_items = ["<wielded>             a shiny newbie dagger ..It has a soft glowing aura!"]
             s.identified_items["warhammer"]["avg_dmg"] = 7.0
-            self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Stronger weapon (7.0>4.5) -> use 'remove sword'")
+            s.identified_items["dagger"] = {"avg_dmg": 2.5}
+            self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Stronger weapon (7.0>2.5) -> use 'remove dagger'")
             # Naked eq + armor in bag at login triggers wear all once
             s.eq_checked = True
             s.eq_items = ["<used as light> a torch", "<wielded> a shiny newbie dagger"]

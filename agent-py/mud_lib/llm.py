@@ -52,6 +52,10 @@ _APFEL_SANITIZE_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bblood\b", re.IGNORECASE), "marks"),
     (re.compile(r"\br\.i\.p\.", re.IGNORECASE), "defeated"),
     (re.compile(r"\bdead!", re.IGNORECASE), "defeated!"),
+    (re.compile(r"\bweaponry\b", re.IGNORECASE), "gear"),
+    (re.compile(r"\bweaponsmith\b", re.IGNORECASE), "smith"),
+    (re.compile(r"\bweapon shop\b", re.IGNORECASE), "gear shop"),
+    (re.compile(r"\bweapon\b", re.IGNORECASE), "gear"),
 )
 
 

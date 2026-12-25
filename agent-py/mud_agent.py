@@ -168,6 +168,10 @@ def main() -> None:
                             )
                     except (urllib.error.URLError, socket.timeout, TimeoutError, OSError, json.JSONDecodeError, KeyError, RuntimeError) as exc:
                         print(f"[AI ERROR turn {turn}] {exc}. Falling back to 'look'.", flush=True)
+                        session.log_live(f"[AI ERROR #{turn}] {exc}")
+                        if "guardrail" in str(exc).lower():
+                            print(f"[AI GUARDRAIL PROMPT turn {turn}]\n{prompt}", flush=True)
+                            session.log_live(f"[AI GUARDRAIL PROMPT #{turn}]\n{prompt}")
                         thought, command, note = "API fallback", "look", ""
                     command, thought, note = apply_post_llm_guards(session, command, thought, note, hint_cmd)
                     g_kind = classify_guard_intervention(thought)
