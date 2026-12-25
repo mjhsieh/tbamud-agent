@@ -295,7 +295,7 @@ def unknown_npc_keyword(session) -> str | None:
         "bench", "plaque", "pedestal", "corn", "potato", "mushroom",
         "flower", "tree", "bush", "portal", "lever", "button",
     )
-    mob_verbs = r"\s+(?:is here|stands here|sits here|is scuttling|is sneaking|is wandering|is roaming|is sniffing|is looking|is waiting)\b"
+    mob_verbs = r"\s+(?:is here|stands here|standing here|sits here|sitting here|is scuttling|is sneaking|is wandering|is roaming|is sniffing|is looking|is waiting)\b"
     considered = session.memory.data.get("mob_consider", {}) if session.memory else {}
     for raw_line in source[m.end():].splitlines():
         ansi_cls = classify_entity_line_ansi(raw_line) if use_raw else None
@@ -312,14 +312,14 @@ def unknown_npc_keyword(session) -> str | None:
             continue
         low = re.sub(r"^(?:there\s+(?:is|are)|here\s+(?:stands?|sits?|lies?|is))\s+(?:a|an|the)\s+", "", low)
         subj = re.split(
-            r"\s+(?:here\b|is|are|has|have|wants?|stands?|sits?|lies?|watches?|looks?|patrols?|wanders?|waits?|walks?|runs?|flies?|floats?|roams?|springs?|laughs?|offers?|greets?|ignores?|rushes?|washes?|draws?|smiles?|stares?|waves?|peers?|attacks?|charges?|leaps?|jumps?|prowls?|lurks?|crouches?|blocks?|hovers?|bobs?|sings?|yells?|shouts?|screams?|growls?|snarls?|hisses?|sleeps?|rests?|circles?|paces?|crawls?|slithers?|creeps?|stomps?|lumbers?|stalks?|oozes?|swims?|glides?|scuttles?|dashes?|scampers?|forages?|darts?|hops?|flutters?|grazes?)\b",
+            r"\s+(?:here\b|is|are|has|have|wants?|stands?|standing|sits?|sitting|lies?|lying|watches?|watching|looks?|looking|patrols?|patrolling|wanders?|wandering|waits?|waiting|walks?|runs?|flies?|floats?|roams?|springs?|laughs?|offers?|greets?|ignores?|rushes?|washes?|draws?|smiles?|stares?|waves?|peers?|attacks?|charges?|leaps?|jumps?|prowls?|lurks?|crouches?|blocks?|hovers?|bobs?|sings?|yells?|shouts?|screams?|growls?|snarls?|hisses?|sleeps?|rests?|circles?|paces?|crawls?|slithers?|creeps?|stomps?|lumbers?|stalks?|oozes?|swims?|glides?|scuttles?|dashes?|scampers?|forages?|darts?|hops?|flutters?|grazes?)\b",
             low,
             maxsplit=1,
         )[0]
         subj = re.split(r"\s+(?:with|in|on|at|near|by|under|wearing|carrying|holding)\b", subj, maxsplit=1)[0]
         words = [
             w for w in re.findall(r"[a-z]{3,}", subj)
-            if w not in {"you", "him", "her", "them", "his", "its", "your", "yourself", "here", "there", "and", "the", "for", "with", "from", "into", "that", "who", "which"}
+            if w not in {"you", "see", "him", "her", "them", "his", "its", "your", "yourself", "here", "there", "and", "the", "for", "with", "from", "into", "that", "who", "which", "standing", "sitting", "lying", "waiting"}
         ]
         if not words:
             continue

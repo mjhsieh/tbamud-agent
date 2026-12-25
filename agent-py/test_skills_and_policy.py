@@ -902,6 +902,11 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 apply_post_llm_guards(s6, "leave room", "echo", "", "w")[0],
                 "w",
             )
+            # 'You see a pawn standing here...' extracts 'pawn', not 'standing'
+            from mud_lib.policy import unknown_npc_keyword
+            s6.last_raw_output = ""
+            s6.last_output = "A White Square\n   Marble.\n[ Exits: n e s w ]\nYou see a pawn standing here waiting for orders.\n"
+            self.assertEqual(unknown_npc_keyword(s6), "pawn")
             s6.last_output = "The newbie monster is dead! R.I.P.\nYou receive 133 experience points.\n"
             self.assertEqual(
                 apply_post_llm_guards(s6, "kick", "finish", "", "get all corpse")[0],
