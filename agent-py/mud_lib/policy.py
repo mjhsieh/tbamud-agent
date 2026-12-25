@@ -211,7 +211,7 @@ def guard_invalid_move(session, command: str, fallback_hint_cmd: str | None = No
         return None
     memory = getattr(session, "memory", None)
     room = getattr(session, "current_room", None)
-    if not memory or not room:
+    if not memory or not room or getattr(session, "light_out", False):
         return None
     info = memory.data.get("rooms", {}).get(room)
     if not info:
@@ -711,7 +711,7 @@ def resolve_guardrail_command(
     guardrail = (
         hint_cmd in ("flee", "wake", "stand", "recall", "recover", "sac corpse", "get coins")
         or hint_cmd.lower().startswith(("consider ", "open ", "unlock ", "goto ", "remove "))
-        or (hint_line or "").startswith("Follow path ->")
+        or (hint_line or "").startswith(("Follow path ->", "Dark & "))
         or (getattr(session, "position", "standing") != "standing" and hint_cmd in ("wait", "score"))
     )
     if not guardrail and not hint_only:

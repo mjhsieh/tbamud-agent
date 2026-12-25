@@ -904,6 +904,17 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 "get all corpse",
             )
             s6.last_output = ""
+            # Dark room backout: guard_invalid_move skips when light_out=True and Dark & is a guardrail
+            from mud_lib.policy import guard_invalid_move, resolve_guardrail_command
+            s6.memory.ensure_room("Parent [n]", ["n"])
+            s6.current_room = "Parent [n]"
+            s6.light_out = True
+            self.assertIsNone(guard_invalid_move(s6, "s", "s"))
+            self.assertEqual(
+                resolve_guardrail_command(s6, "Dark & no torch -> back out via 's'", "s"),
+                ("s", "(guardrail: Dark & no torch -> back out via 's')"),
+            )
+            s6.light_out = False
             s6.room_items = ["A handful of gold coins is lying here."]
             self.assertEqual(s6._prioritized_hint(["n"], None, {}, []), "Gold on ground -> use 'get coins'")
             s6.room_items = []
