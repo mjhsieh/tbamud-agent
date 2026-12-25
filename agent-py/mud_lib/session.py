@@ -487,8 +487,11 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         recent: list[str],
         personality: str = "",
         sanitize: bool = True,
+        use_examples: bool = False,
     ) -> str:
-        return _policy_mod.build_apfel_prompt(self, goal, recent, personality=personality, sanitize=sanitize)
+        return _policy_mod.build_apfel_prompt(
+            self, goal, recent, personality=personality, sanitize=sanitize, use_examples=use_examples
+        )
 
     @staticmethod
     def _extract_hint_command(hint: str | None) -> str | None:

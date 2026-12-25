@@ -554,12 +554,22 @@ def _extract_last_error(text: str) -> str | None:
     return None
 
 
+_STATIC_SYNTAX_EXAMPLES = (
+    "gold on ground -> get coins",
+    "corpse -> get all corpse",
+    "empty corpse -> sac corpse",
+    "shop -> identify <kw>",
+    "safe mob -> kill <kw>",
+)
+
+
 def build_apfel_prompt(
     session,
     goal: str,
     recent: list[str],
     personality: str = "",
     sanitize: bool = True,
+    use_examples: bool = False,
 ) -> str:
     """Build the compact tactical prompt sent to apfel (or frontier models when sanitize=False)."""
     assert session.memory is not None
@@ -621,6 +631,8 @@ def build_apfel_prompt(
     if failed:
         lines.append(f"AVOID: {', '.join(failed)}")
     clean = sanitize_for_apfel if sanitize else (lambda s: s)
+    if use_examples:
+        lines.append("EXAMPLES: " + " | ".join(clean(ex) for ex in _STATIC_SYNTAX_EXAMPLES))
     if not re.search(r"\[\s*Exits:[^\]]*\]", session.last_output, re.IGNORECASE):
         last_room = getattr(session, "last_room_output", "") or ""
         if last_room.strip() and last_room.strip() != session.last_output.strip():

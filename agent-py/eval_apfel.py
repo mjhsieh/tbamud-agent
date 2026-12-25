@@ -17,7 +17,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from mud_lib.llm import ask_apfel_cli, ask_openai  # noqa: E402
-from mud_lib.policy import DEFAULT_PERSONALITY  # noqa: E402
+from mud_lib.policy import DEFAULT_PERSONALITY, _STATIC_SYNTAX_EXAMPLES  # noqa: E402
 from mud_lib.session_logging import compute_guard_intervention_stats  # noqa: E402
 
 _NEEDS_NONE_PERSONA = "Needs=none (do NOT drink/eat/recover). Focus on GOAL."
@@ -287,6 +287,7 @@ def main() -> None:
     parser.add_argument("--model", default="lfm2-8b-a1b", help="Model name when --api-url is set")
     parser.add_argument("--api-key", default="", help="Optional Bearer API key")
     parser.add_argument("--log-metrics", default="", help="Compute offline guard-intervention stats from a gameplay.jsonl path")
+    parser.add_argument("--examples", action="store_true", help="Prepend static EXAMPLES: syntax block to eval prompts")
     args = parser.parse_args()
 
     if args.log_metrics:
@@ -322,6 +323,8 @@ def main() -> None:
                 l for l in prompt.splitlines()
                 if not l.startswith(("HINT:", "SKIP_MOBS", "AVOID:"))
             )
+        if args.examples:
+            prompt = "EXAMPLES: " + " | ".join(_STATIC_SYNTAX_EXAMPLES) + "\n" + prompt
         if args.api_url:
             thought, cmd, _ = ask_openai(args.api_url, args.model, prompt, args.api_key, max_tokens=120, timeout=30)
         else:

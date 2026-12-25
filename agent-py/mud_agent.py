@@ -151,6 +151,7 @@ def main() -> None:
                         recent,
                         personality=session.personality,
                         sanitize=args.apfel_cli,
+                        use_examples=args.examples,
                     )
                     llm_calls += 1
                     prompt_chars_total += len(prompt)

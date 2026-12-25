@@ -1120,6 +1120,17 @@ class TestSkillsAndPolicy(HarnessTestCase):
             self.assertEqual(stats["translated_turns"], 1)
             self.assertEqual(stats["guard_intervention_rate"], 50.0)
 
+            # Static curated EXAMPLES: syntax block is off by default and compact when enabled
+            from mud_lib.policy import build_apfel_prompt
+            s.current_room = "A Nexus"
+            s.last_output = "A Nexus\n[ Exits: n s ]\n80H 100M 80V >"
+            p_off = build_apfel_prompt(s, "hunt", [], sanitize=True, use_examples=False)
+            p_on = build_apfel_prompt(s, "hunt", [], sanitize=True, use_examples=True)
+            self.assertNotIn("EXAMPLES:", p_off)
+            self.assertIn("EXAMPLES:", p_on)
+            self.assertIn("get coins", p_on)
+            self.assertLess(len(p_on) - len(p_off), 180)
+
     def test_recover_checks_atm_balance_and_withdraws_when_bank_gold_unknown(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp, [

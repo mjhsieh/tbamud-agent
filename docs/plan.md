@@ -5,7 +5,7 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 ## Open
 
 ### Gameplay & Recovery Priorities
-- (All gameplay & recovery items completed.)
+- [ ] **Equip carried/ground armor when nearly naked** (`mud_lib/skills.py`): If `eq_items` has `<= 2` worn slots and `bag_items` already holds armor (`vest`, `sleeves`, `leggings`, etc.) at login, trigger `wear all` once (and optionally `get <kw>` for missing ground armor when nearly naked).
 
 ### Experimental: `apfel`/AFM Learning (Frozen Weights)
 Goal: help a small stateless model (`apfel`/AFM, frozen weights) "learn" from play without weight updates. The harness carries the experience; AFM only sees a short, relevant digest. **Order: measure first (1), then static syntax examples (2), then dynamic retrieval (3), and only then a trimmed lessons renderer (4).** Keep a feature only if it beats the baseline.
@@ -14,9 +14,7 @@ Rationale (from reviewing real failures): most observed `apfel` failures were no
 
 - [x] **1. Measurement first: guard-intervention rate + more eval cases** (`mud_agent.py`, `mud_lib/session_logging.py`, `dashboard.py`, `summaries.jsonl`, `eval_apfel.py`):
   - Added `classify_guard_intervention()` & `compute_guard_intervention_stats()` in `session_logging.py`, logged `guard_blocked`, `guard_translated`, `guard_interventions`, `guard_intervention_rate`, `avg_prompt_chars`, and `examples_enabled` (`--examples/--no-examples`) in `mud_agent.py` + `summaries.jsonl`, surfaced `Guard %` in `dashboard.py`, expanded `eval_apfel.py` to `18` cases (`10` hint + `8` judgment), and added `--log-metrics` (baseline on `runs/gameplay.jsonl`: `16.37%` across `501` LLM turns).
-- [ ] **2. Static curated `EXAMPLES:` syntax block** (`mud_lib/policy.py`, `agent-py/skills/` JSON):
-  - Hand-curated, verified tbaMUD command syntax as a compact `EXAMPLES:` block in `build_apfel_prompt()` (e.g. `gold on ground -> get coins`, `corpse -> get all corpse`, `empty corpse -> sac corpse`, `shop -> identify <kw>`); one line each, hard length cap, sanitized via `sanitize_for_apfel()`, switchable off.
-  - Measure with item 1 (guard intervention rate should drop). Tests: block present only when enabled, stays under the length budget, flag off = prompt unchanged.
+- [x] **2. Static curated `EXAMPLES:` syntax block** (`mud_lib/policy.py`, `mud_lib/session.py`, `mud_agent.py`, `eval_apfel.py`): Added `_STATIC_SYNTAX_EXAMPLES` (`get coins`, `get all corpse`, `sac corpse`, `identify <kw>`, `kill <kw>`) behind `use_examples=False` (`--examples/--no-examples`), sanitized via `sanitize_for_apfel()`. Ready to A/B measure against baseline.
 - [ ] **3. Dynamic few-shot retrieval of past successful turns** (new `mud_lib/fewshot.py`, `mud_lib/policy.py`, `runs/gameplay.jsonl`) — only if item 2 helps:
   - Index `(situation -> command)` pairs only from **non-guardrail, non-`blocked`/`translated`** turns with a clean positive outcome (kill + XP, loot/sac done, new room, need cleared), filtering by the row `version` to drop older buggy loops; exclude loops, failures, deaths.
   - Caveat: the usable corpus may be small (few dozen turns; `gameplay.jsonl` rotates at ~1 MB), so check size before building retrieval.
