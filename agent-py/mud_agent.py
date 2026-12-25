@@ -53,7 +53,7 @@ def main() -> None:
     parser.add_argument("--policy", choices=["llm", "random", "script"], default="llm", help="Action policy: llm, random, or script")
     parser.add_argument("--actions", default="", help="Semicolon-separated commands for --policy script")
     parser.add_argument("--seed", type=int, default=42, help="RNG seed for --policy random")
-    parser.add_argument("--examples", action=argparse.BooleanOptionalAction, default=False, help="Enable curated EXAMPLES: syntax block (ablation flag)")
+    parser.add_argument("--examples", action=argparse.BooleanOptionalAction, default=True, help="Enable curated/dynamic EXAMPLES: block (use --no-examples for ablation)")
     args = parser.parse_args()
 
     rng = random.Random(args.seed)
