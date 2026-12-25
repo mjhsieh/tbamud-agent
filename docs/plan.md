@@ -8,28 +8,24 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 - (All gameplay & recovery items completed.)
 
 ### Experimental: `apfel`/AFM Learning (Frozen Weights)
-Goal: help a small stateless model (`apfel`/AFM, frozen weights) "learn" from play without weight updates. The harness carries the experience; AFM only sees a short, relevant digest. Do **1** first, then **2**, and measure each.
+Goal: help a small stateless model (`apfel`/AFM, frozen weights) "learn" from play without weight updates. The harness carries the experience; AFM only sees a short, relevant digest. **Order: measure first (1), then static syntax examples (2), then dynamic retrieval (3), and only then a trimmed lessons renderer (4).** Keep a feature only if it beats the baseline.
 
-- [ ] **1. Persistent lessons memory + `LESSONS:` prompt block** (`mud_lib/memory.py`, `mud_lib/session.py`, `mud_lib/policy.py`):
-  - Add a `lessons` store to `MemoryStore` (per-room and global), e.g. `{"room": ..., "text": "s needs boat", "kind": "blocked|safe|unsafe|clue", "turn": N, "hits": N}`. Distill from events we already detect: `FAILURE_MARKERS` moves (`edge_meta` `requires`/`locked`), `mob_consider` results, deaths (`killer_hint`), `read <clue>` snippets, and worthless-item `sell`/`sac` results.
-  - Dedupe, cap size, and decay/evict by `hits` and `last_verified`; never store raw transcript.
-  - In `build_apfel_prompt()`, inject at most 2-3 relevant `LESSONS:` lines (current room first, then keyword match against `last_output`), separate from `FACTS:` and `AVOID:`; sanitize via `sanitize_for_apfel()`.
-  - Tests: lesson recorded on boat/locked/unsafe-mob/death events, dedupe/cap, retrieval order, prompt injection stays within the length budget.
-- [ ] **2. Few-shot retrieval of past successful turns** (`mud_lib/memory.py` or new `mud_lib/fewshot.py`, `mud_lib/policy.py`, `runs/gameplay.jsonl`):
-  - Build a small index of past `(situation -> command)` pairs from `gameplay.jsonl` where the outcome was good (e.g. kill + XP gain, loot/sac completed, new room discovered, need cleared) and exclude loops, failures, and deaths.
-  - Situation key: room/zone, in_combat, needs, hint category, and normalized key tokens from `last_output`; retrieve top 1-3 by simple deterministic scoring (no embeddings needed at first).
-  - Inject as a compact `EXAMPLES:` block in `build_apfel_prompt()` (`state -> cmd`, one line each, sanitized, hard length cap); must be switchable off.
-  - Tests: only good-outcome turns indexed, retrieval is deterministic, prompt stays under budget, flag off = prompt unchanged.
-- [ ] **3. Measure (ablation, ties 1 and 2 together)** (`mud_agent.py`, `dashboard.py`, `summaries.jsonl`):
-  - Add flags (e.g. `--lessons/--no-lessons`, `--fewshot/--no-fewshot`) and log them in `summaries.jsonl`.
-  - Compare same turn budget: loops/revisit ratio, `ghost_exits`, deaths, XP/min, gold, tokens per turn. Keep a feature only if it beats the baseline.
-  - Optional later: offline LoRA on an open model from `gameplay.jsonl` (out of scope for AFM, which has frozen weights).
+Rationale (from reviewing real failures): most observed `apfel` failures were not missing knowledge but (a) tbaMUD syntax hallucinations (`get all gold`, `get gold coins`, `get all mace`, `clean corpse`, `ask value`, `buy value`) and (b) ignoring `HINT` (sailor `look`/`talk` loop, answering `Leave room -> 's'` with `e`). Boat/key/safety knowledge already lives in the ontology (`edge_meta`, `mob_consider`, `snippets`, `deaths`).
 
-> [!NOTE]
-> **Concerns on items 1–3 above:**
-> - **Item 1 overlap:** `build_apfel_prompt()` already sends `FACTS:` (`snippets`), `AVOID:` (`effective_failed_commands`), `SKIP_MOBS`, and `HINT:`. Duplicating those under `LESSONS:` wastes `apfel`'s small context window; scope `LESSONS:` strictly to facts not already surfaced (e.g., `deaths`/`killer_hint` and *why* an exit is blocked like `"s needs boat"`).
-> - **Item 2 log contamination:** `gameplay.jsonl` contains many `(guardrail: ...)` bypasses and older buggy loops; index only non-guardrail, clean positive-outcome turns, and keep each example to one ultra-compact line (`state -> cmd`).
-> - **Item 3 live variance:** Single 60-turn live runs are noisy (day/night gates, mob spawns, starting room). Evaluate `LESSONS:` and `EXAMPLES:` on `eval_apfel.py`'s no-`HINT` judgment cases first, then run multiple live comparisons.
+- [ ] **1. Measurement first: guard-intervention rate + more eval cases** (`mud_agent.py`, `mud_lib/session.py`, `dashboard.py`, `summaries.jsonl`, `eval_apfel.py`):
+  - Compute and log per run: **guard intervention rate** = share of LLM turns whose `thought` starts with `(blocked ...)` or `(translated ...)`, per 100 LLM turns (syntax hallucination metric, far less noisy than XP/min); plus revisit/loop ratio, `ghost_exits`, deaths, XP/min, gold, and prompt length. Add to `summaries.jsonl` and `dashboard.py`.
+  - Make the metric computable offline from existing `gameplay.jsonl` / `live.log*` so a baseline exists before any change.
+  - Expand `eval_apfel.py` beyond 13 cases with cases built from real failures: sailor `look`/`talk` loop, `get all gold` / `get gold coins` (should be `get coins`), `clean corpse` (should be `sac corpse`), weaponsmith asked about armor, `Leave room` hint ignored.
+  - Add flags (e.g. `--examples/--no-examples`) and log them in `summaries.jsonl`; run several seeded runs per arm (apfel output is nondeterministic).
+- [ ] **2. Static curated `EXAMPLES:` syntax block** (`mud_lib/policy.py`, `agent-py/skills/` JSON):
+  - Hand-curated, verified tbaMUD command syntax as a compact `EXAMPLES:` block in `build_apfel_prompt()` (e.g. `gold on ground -> get coins`, `corpse -> get all corpse`, `empty corpse -> sac corpse`, `shop -> identify <kw>`); one line each, hard length cap, sanitized via `sanitize_for_apfel()`, switchable off.
+  - Measure with item 1 (guard intervention rate should drop). Tests: block present only when enabled, stays under the length budget, flag off = prompt unchanged.
+- [ ] **3. Dynamic few-shot retrieval of past successful turns** (new `mud_lib/fewshot.py`, `mud_lib/policy.py`, `runs/gameplay.jsonl`) — only if item 2 helps:
+  - Index `(situation -> command)` pairs only from **non-guardrail, non-`blocked`/`translated`** turns with a clean positive outcome (kill + XP, loot/sac done, new room, need cleared), filtering by the row `version` to drop older buggy loops; exclude loops, failures, deaths.
+  - Caveat: the usable corpus may be small (few dozen turns; `gameplay.jsonl` rotates at ~1 MB), so check size before building retrieval.
+  - Retrieve top 1-3 by simple deterministic scoring (room/zone, in_combat, needs, hint category); one ultra-compact line each; switchable off. Tests: only good-outcome turns indexed, deterministic retrieval, prompt budget, flag off = unchanged.
+- [ ] **4. (Optional, trimmed) death-cause / blocked-reason renderer** (`mud_lib/policy.py`): Render only what the prompt does not already show (recent `deaths` / `killer_hint` and *why* an exit is blocked, e.g. `s needs boat`) from existing ontology data (`edge_meta`, `deaths`); **no separate `lessons` store**. Watch AFM safety refusals (`blocked by Apple's safety guardrails`): sanitize any violent text.
+- Optional later: offline LoRA on an open model from `gameplay.jsonl` (out of scope for AFM, which has frozen weights).
 
 
 ---
