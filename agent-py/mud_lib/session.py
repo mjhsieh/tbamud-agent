@@ -394,10 +394,11 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             self._upgrade_withdraw_active = False
             self._post_death_teleporter_checked = False
             self._post_death_bank_checked = False
+            death_text = out.split("You are dead!", 1)[0]
             killer_lines = [
                 ln.strip()
-                for ln in out.splitlines()
-                if ln.strip() and "you are dead" not in ln.lower() and not re.match(r"^\d+H\s+\d+M", ln.strip())
+                for ln in death_text.splitlines()
+                if ln.strip() and not re.match(r"^\d+H\s+\d+M", ln.strip())
             ]
             death_event = {
                 "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),

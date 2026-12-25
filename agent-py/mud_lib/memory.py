@@ -62,6 +62,14 @@ DEFAULT_ZONE_CARDS: dict[str, dict] = {
         "services": [],
         "hazards": ["steep vertical chain", "high MV drain"],
     },
+    "chessboard": {
+        "name": "Chessboard",
+        "levels": "12-20",
+        "entry": "chessboard",
+        "keywords": ["white square", "black square", "chessboard"],
+        "services": [],
+        "hazards": ["high-level aggressive pieces (Black Knight/Queen/King)"],
+    },
 }
 
 

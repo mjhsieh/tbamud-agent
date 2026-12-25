@@ -907,6 +907,15 @@ class TestSkillsAndPolicy(HarnessTestCase):
             s6.last_raw_output = ""
             s6.last_output = "A White Square\n   Marble.\n[ Exits: n e s w ]\nYou see a pawn standing here waiting for orders.\n"
             self.assertEqual(unknown_npc_keyword(s6), "pawn")
+            # Chessboard zone card triggers high-level back-out for L7
+            s6.level = 7
+            s6.last_move_dir = "e"
+            s6.current_room = "A White Square | You are standing on a white marble s [d,e,n,w]"
+            s6.last_output = "A White Square\n[ Exits: d e n w ]\n90H 100M 90V >"
+            self.assertEqual(
+                s6._prioritized_hint([], None, {}, []),
+                "Zone Chessboard (12-20) too high for L7 -> back out via 'w'",
+            )
             s6.last_output = "The newbie monster is dead! R.I.P.\nYou receive 133 experience points.\n"
             self.assertEqual(
                 apply_post_llm_guards(s6, "kick", "finish", "", "get all corpse")[0],
