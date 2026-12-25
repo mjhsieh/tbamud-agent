@@ -131,8 +131,8 @@ def translate_llm_command(command: str) -> str | None:
 
 
 _BARE_ARG_REQUIRED_COMMANDS = frozenset({"eat", "drink", "fill", "taste"})
-_UNSUPPORTED_COMMAND_PREFIXES = frozenset({"search", "attack"})
-_PLACEHOLDER_TARGETS = frozenset({"thing", "something", "nothing", "someone", "anyone"})
+_UNSUPPORTED_COMMAND_PREFIXES = frozenset({"search", "attack", "clean"})
+_PLACEHOLDER_TARGETS = frozenset({"something", "nothing", "someone", "anyone"})
 
 
 def _is_invalid_command(command: str, session=None) -> bool:
@@ -146,6 +146,7 @@ def _is_invalid_command(command: str, session=None) -> bool:
         or (len(words) >= 2 and words[0] in ("kill", "consider") and words[1] in _PLACEHOLDER_TARGETS)
         or (len(words) >= 2 and words[0] == "kill" and is_protected_npc(" ".join(words[1:]), session))
         or (len(words) >= 3 and words[0] == "look" and words[1] not in ("in", "at", "on"))
+        or (len(words) >= 3 and words[0] == "get" and words[1] in ("all", "gold", "coin", "coins") and words[2] in ("gold", "coin", "coins"))
     )
 
 
@@ -639,7 +640,7 @@ def resolve_guardrail_command(
     if hint_cmd is None:
         return None
     guardrail = (
-        hint_cmd in ("flee", "wake", "stand", "recall", "recover")
+        hint_cmd in ("flee", "wake", "stand", "recall", "recover", "sac corpse")
         or hint_cmd.lower().startswith(("consider ", "open ", "unlock ", "goto "))
         or (hint_line or "").startswith("Follow path ->")
         or (getattr(session, "position", "standing") != "standing" and hint_cmd in ("wait", "score"))

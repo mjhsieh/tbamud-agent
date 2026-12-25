@@ -870,6 +870,27 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 apply_post_llm_guards(s6, "talk sailor", "talk", "", "n")[0],
                 "n",
             )
+            self.assertEqual(
+                apply_post_llm_guards(s6, "clean corpse", "cleanup", "", "sac corpse")[0],
+                "sac corpse",
+            )
+            self.assertEqual(
+                apply_post_llm_guards(s6, "kill thing", "crawler", "", "kill thing")[0],
+                "kill thing",
+            )
+            self.assertEqual(
+                apply_post_llm_guards(s6, "get all gold", "loot", "", "wait")[0],
+                "wait",
+            )
+            self.assertEqual(
+                apply_post_llm_guards(s6, "get gold coins", "loot", "", "n")[0],
+                "n",
+            )
+            from mud_lib.policy import resolve_guardrail_command
+            self.assertEqual(
+                resolve_guardrail_command(s6, "Clean up empty corpse -> use 'sac corpse'", "sac corpse"),
+                ("sac corpse", "(guardrail: Clean up empty corpse -> use 'sac corpse')"),
+            )
 
             # Leave room -> prefers least-recently-visited neighbor to break 3-room cycles
             s6.memory.ensure_room("Alley", ["e", "w"])
@@ -921,6 +942,7 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 "corpse_loot",
                 "corpse_sac",
                 "guildmaster_practice",
+                "post_death_recovery",
                 "banking_and_upgrade",
                 "inventory_cleanup",
                 "needs_recovery",
@@ -928,6 +950,60 @@ class TestSkillsAndPolicy(HarnessTestCase):
             ],
         )
         with tempfile.TemporaryDirectory() as tmp:
+            # Post-death / almost-empty inventory + eq rebuilds teleporter -> bank -> weapon
+            s_pd = self._make_session(tmp, [
+                "You are using:\nNothing.",
+                "You are carrying:\na danish pastry\n",
+                "Your current balance is 120 coins.",
+                "You withdraw 100 coins.",
+                "You now have a dagger.",
+                "You wield a dagger.",
+            ])
+            s_pd.memory.ensure_room("The Great Field Of Midgaard", ["s"])
+            s_pd.memory.ensure_room("The Temple Of Midgaard", ["n", "s"])
+            s_pd.memory.ensure_room("The Weapon Shop", ["n"])
+            s_pd.memory.record_move("The Great Field Of Midgaard", "s", "The Temple Of Midgaard")
+            s_pd.memory.record_move("The Temple Of Midgaard", "s", "The Weapon Shop")
+            s_pd.current_room = "The Great Field Of Midgaard"
+            s_pd.act("equipment")
+            s_pd.act("inventory")
+            self.assertTrue(s_pd.needs_post_death_recovery())
+            ctx_field = SkillContext(lower="grass", in_combat=False, stats={}, failed=[])
+            self.assertEqual(
+                DEFAULT_SKILLS.first_hint(s_pd, ctx_field),
+                "Post-death rebuild: check teleporter -> use 'goto The Temple Of Midgaard'",
+            )
+            s_pd.current_room = "The Temple Of Midgaard"
+            s_pd._post_death_teleporter_checked = True
+            ctx_atm = SkillContext(lower="an automatic teller machine is here.", in_combat=False, stats={}, failed=[])
+            self.assertEqual(
+                DEFAULT_SKILLS.first_hint(s_pd, ctx_atm),
+                "Post-death rebuild: check bank -> use 'balance'",
+            )
+            s_pd.act("balance")
+            self.assertEqual(
+                DEFAULT_SKILLS.first_hint(s_pd, ctx_atm),
+                "Low pocket gold (0g) -> use 'withdraw 100'",
+            )
+            s_pd.act("withdraw 100")
+            self.assertEqual(
+                DEFAULT_SKILLS.first_hint(s_pd, ctx_atm),
+                "Post-death rebuild: buy weapon -> use 'goto The Weapon Shop'",
+            )
+            s_pd.current_room = "The Weapon Shop"
+            ctx_shop = SkillContext(lower="the weaponsmith stands here.", in_combat=False, stats={}, failed=[])
+            self.assertEqual(
+                DEFAULT_SKILLS.first_hint(s_pd, ctx_shop),
+                "Post-death rebuild: buy starter weapon -> use 'buy dagger'",
+            )
+            s_pd.act("buy dagger")
+            s_pd.bag_items.append("a dagger")
+            self.assertEqual(
+                DEFAULT_SKILLS.first_hint(s_pd, ctx_shop),
+                "Equip starter weapon -> use 'wield dagger'",
+            )
+            s_pd.act("wield dagger")
+            self.assertFalse(s_pd.needs_post_death_recovery())
             s = self._make_session(tmp, [])
             corpse_skill = CorpseAndPracticeSkill()
             self.assertEqual(

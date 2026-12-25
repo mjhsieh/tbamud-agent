@@ -5,11 +5,6 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 ## Open
 
 ### Gameplay & Recovery Priorities
-- [ ] **Post-death recovery goal** (`mud_lib/skills.py`, `mud_lib/policy.py`, `mud_lib/session.py`):
-  - Treat **almost-empty `inventory` + almost-empty `eq`** (e.g. no `<wielded>` weapon and minimal/no worn gear, whether from a death this run or logging in after an earlier death) as post-death state, and switch to a clear rebuild order instead of wandering empty-handed:
-    1. Try to grab the `teleporter` first if available (e.g. at its spawn room).
-    2. Check bank/ATM (`balance` / `withdraw`) to buy food, a starter weapon (`dagger` or `long sword`), and a lantern if needed.
-    3. Otherwise farm safe newbie mobs for starter gold/gear before heading back out.
 - [ ] **Inventory & gear management (`wear` / `wield` / `identify` / `sell` / `sac`)** (`mud_lib/skills.py`, `mud_lib/session.py`, `mud_lib/session_state.py`):
   - Run `eq` at connect so `latest_equipment` and worn slots (especially `<wielded>`) are known.
   - Field reflex: after looting non-coin items from a corpse, run `wear all` once to fill empty armor slots (and `wield <kw>` only if `<wielded>` is empty).
@@ -44,6 +39,8 @@ Goal: help a small stateless model (`apfel`/AFM, frozen weights) "learn" from pl
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **Post-death recovery goal** (`parser.py`, `session.py`, `skills.py`): Added `parse_equipment_items()`, `equipment` in `_kickoff_state()`, `needs_post_death_recovery()` (death or almost-empty `inventory` + `eq`), and `PostDeathRecoverySkill` (`priority 38`: check teleporter at `The Temple Of Midgaard` -> check ATM `balance` / withdraw -> buy & `wield` starter `dagger` at `The Weapon Shop`).
 
 - [x] **Harden advisor POC before enabling** (`mud_lib/advisor.py`, `mud_mcp.py`): Sanitized `killer_hint` via `sanitize_for_apfel()` in `build_advisor_prompt()`, passed `satisfied_reqs=session._satisfied_edge_reqs()` into `find_path()` in `advise_goal_apfel()`, and exposed `enable_advisor` (default `False`) on `mud_autopilot` in `mud_mcp.py`.
 

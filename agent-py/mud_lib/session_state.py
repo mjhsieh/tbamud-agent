@@ -27,6 +27,7 @@ FAILURE_MARKERS = (
     "You need a boat to go there",
     "Entrance is Prohibited",
     "blocks your way",
+    "is not a container",
     "Huh?!",
 )
 

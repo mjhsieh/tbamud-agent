@@ -16,6 +16,7 @@ from mud_lib.parser import (
     DIR_ALIASES,
     REVERSE_DIR,
     is_in_combat,
+    parse_equipment_items,
     parse_inventory_items,
     parse_room,
     parse_score_stats,
@@ -105,6 +106,9 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         self.water_status: str = "unknown"
         self.bag_full: bool = False
         self.bag_items: list[str] = []
+        self.eq_items: list[str] = []
+        self.eq_checked: bool = False
+        self.has_wielded_weapon: bool = False
         self.worthless_items: list[str] = []
         self.has_teleporter: bool = False
         self.practice_pending: bool = False
@@ -114,6 +118,8 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         self._bank_checked_empty: bool = False
         self.has_long_sword: bool = False
         self._upgrade_withdraw_active: bool = False
+        self._post_death_teleporter_checked: bool = False
+        self._post_death_bank_checked: bool = False
 
     def connect(
         self,
@@ -163,11 +169,20 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             raise
 
     def _kickoff_state(self) -> None:
-        """Populate level, max_hp/max_mv, position, food, and water on connect without losing room text."""
+        """Populate level, max_hp/max_mv, position, food, water, and eq on connect."""
         opening = self.last_output
-        for cmd in ("score", "inventory"):
+        for cmd in ("score", "inventory", "equipment"):
             self.act(cmd, debounce=0.35)
         self.last_output = opening
+
+    def needs_post_death_recovery(self) -> bool:
+        """Return True when player died or has almost-empty inventory + equipment."""
+        if self.has_wielded_weapon:
+            return False
+        return bool(
+            self._death_this_act
+            or (self.eq_checked and len(self.eq_items) <= 2 and len(self.bag_items) <= 2 and not self.has_teleporter)
+        )
 
     def act(self, command: str, note: str = "", debounce: float = 0.45) -> str:
         if self.client is None or self.memory is None:
@@ -295,10 +310,15 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
                     self.gold = parsed["gold"]
         if "You are using:" in out:
             self.memory.data["latest_equipment"] = truncate(out)
+            self.eq_items = parse_equipment_items(out)
+            self.eq_checked = True
+            self.has_wielded_weapon = any("<wielded>" in item.lower() for item in self.eq_items)
             if "long sword" in low_out:
                 self.has_long_sword = True
             if "teleporter" in low_out:
                 self.has_teleporter = True
+        if (self.current_room or "").startswith("The Temple Of Midgaard"):
+            self._post_death_teleporter_checked = True
         if "You are carrying:" in out:
             self.memory.data["latest_inventory"] = truncate(out)
             self.bag_items = parse_inventory_items(out)
@@ -334,18 +354,31 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             self._upgrade_withdraw_active = True
         elif "currently have no money deposited" in low_out:
             self.bank_gold = 0
+            self._bank_checked_empty = True
+            self._post_death_bank_checked = True
             self.memory.data["bank_gold"] = 0
         elif (bal_m := re.search(r"(?:current balance is|balance is|have)\s+(\d+)\s+coins?", low_out)):
             self.bank_gold = int(bal_m.group(1))
+            self._post_death_bank_checked = True
+            if self.bank_gold == 0:
+                self._bank_checked_empty = True
             self.memory.data["bank_gold"] = self.bank_gold
+        if "you wield " in low_out:
+            self.has_wielded_weapon = True
         if "you now have a long sword" in low_out or (cmd_lower == "wield sword" and "you wield" in low_out):
             self.has_long_sword = True
             self._upgrade_withdraw_active = False
         if "you are dead!" in low_out:
             self.gold = 0
             self.has_teleporter = False
+            self.has_long_sword = False
+            self.has_wielded_weapon = False
+            self.eq_items = []
+            self.eq_checked = True
             self.bag_items = []
             self._upgrade_withdraw_active = False
+            self._post_death_teleporter_checked = False
+            self._post_death_bank_checked = False
             killer_lines = [
                 ln.strip()
                 for ln in out.splitlines()

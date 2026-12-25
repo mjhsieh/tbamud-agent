@@ -362,10 +362,13 @@ class TestMemoryAndParser(HarnessTestCase):
                 "This ranks you as Agy the Warrior (level 6).\n"
                 "You are standing.",
                 "You are carrying:\na canteen\n( 2) a danish pastry\n",
+                "You are using:\n<wielded>             a long sword\n",
             ])
             s.last_output = "The Muddy Sewer\n   Mud.\n[ Exits: n e ]\n80H 100M 64V >"
             s._kickoff_state()
-            self.assertEqual(s.client.sent, ["score", "inventory"])
+            self.assertEqual(s.client.sent, ["score", "inventory", "equipment"])
+            self.assertTrue(s.eq_checked)
+            self.assertTrue(s.has_wielded_weapon)
             self.assertEqual(s.level, 6)
             self.assertEqual(s.max_hp, 80)
             self.assertEqual(s.max_mv, 94)

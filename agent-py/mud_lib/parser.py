@@ -189,6 +189,20 @@ def parse_inventory_items(text: str) -> list[str]:
     return items
 
 
+def parse_equipment_items(text: str) -> list[str]:
+    """Extract equipped slot lines from tbaMUD `equipment` output."""
+    m = re.search(r"You are using:\s*\n(.*)", text, re.DOTALL | re.IGNORECASE)
+    if not m:
+        return []
+    items: list[str] = []
+    for raw in m.group(1).splitlines():
+        line = raw.strip()
+        if not line or line.lower() == "nothing." or re.match(r"^\d+H\s+\d+M\s+\d+V\b", line):
+            continue
+        items.append(line)
+    return items
+
+
 _ROOM_ITEM_MARKERS = (
     "was left here",
     "grows nearby",

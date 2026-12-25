@@ -232,6 +232,53 @@ class CorpseAndPracticeSkill(Skill):
         return None
 
 
+class PostDeathRecoverySkill(Skill):
+    """Rebuild teleporter, bank pocket gold, and starter weapon after death or empty gear."""
+
+    name = "post_death_recovery"
+    priority = 38
+
+    def hint(self, session: Any, ctx: SkillContext) -> str | None:
+        if ctx.in_combat:
+            return None
+        needs_rebuild = getattr(session, "needs_post_death_recovery", None)
+        if not callable(needs_rebuild) or not needs_rebuild():
+            return None
+        reqs = session._satisfied_edge_reqs() if hasattr(session, "_satisfied_edge_reqs") else set()
+        room = getattr(session, "current_room", None) or ""
+        gold = int(getattr(session, "gold", 0) or ctx.stats.get("gold", 0) or 0)
+
+        if not getattr(session, "has_teleporter", False) and not getattr(session, "_post_death_teleporter_checked", False):
+            if not room.startswith("The Temple Of Midgaard") and session.memory:
+                cmd = "goto The Temple Of Midgaard"
+                if cmd not in ctx.failed and session.memory.find_path(room, "The Temple Of Midgaard", satisfied_reqs=reqs) is not None:
+                    return f"Post-death rebuild: check teleporter -> use '{cmd}'"
+
+        bank_checked = bool(getattr(session, "_post_death_bank_checked", False)) or bool(getattr(session, "_bank_checked_empty", False))
+        if "automatic teller machine" in ctx.lower and not bank_checked and gold < 60:
+            if "balance" not in ctx.failed:
+                return "Post-death rebuild: check bank -> use 'balance'"
+
+        if not getattr(session, "has_wielded_weapon", False):
+            bag = getattr(session, "bag_items", []) or []
+            for kw in ("sword", "dagger"):
+                if any(kw in item.lower() for item in bag) and f"wield {kw}" not in ctx.failed:
+                    return f"Equip starter weapon -> use 'wield {kw}'"
+            if gold >= 30:
+                if "weaponsmith" in ctx.lower:
+                    if gold < 821 and "buy dagger" not in ctx.failed:
+                        return "Post-death rebuild: buy starter weapon -> use 'buy dagger'"
+                elif session.memory and "goto The Weapon Shop" not in ctx.failed:
+                    if session.memory.find_path(room, "The Weapon Shop", satisfied_reqs=reqs) is not None:
+                        return "Post-death rebuild: buy weapon -> use 'goto The Weapon Shop'"
+
+        if not bank_checked and gold < 60 and not room.startswith("The Temple Of Midgaard") and session.memory:
+            cmd = "goto The Temple Of Midgaard"
+            if cmd not in ctx.failed and session.memory.find_path(room, "The Temple Of Midgaard", satisfied_reqs=reqs) is not None:
+                return f"Post-death rebuild: check ATM -> use '{cmd}'"
+        return None
+
+
 class BankingAndUpgradeSkill(Skill):
     """Deposit excess gold at ATMs and withdraw/buy configured weapon upgrade."""
 
@@ -491,6 +538,7 @@ def load_skills_from_dir(skills_dir: pathlib.Path = SKILLS_DIR) -> SkillRegistry
     return SkillRegistry([
         LightManagementSkill(),
         *recipes,
+        PostDeathRecoverySkill(),
         BankingAndUpgradeSkill(**banking_cfg),
         InventoryCleanupSkill(),
         NeedsRecoverySkill(),
