@@ -4,6 +4,12 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 
 ## Open
 
+### Future / Nice-to-Have
+- [ ] **Standalone interactive web MUD client in `dashboard.py`** (`agent-py/dashboard.py`, `mud_lib/session.py`):
+  - Add optional direct `MudSession` mode (behind a `threading.Lock`, via `--connect` or `POST /api/connect` / `POST /api/disconnect`) while preserving `override.queue` when watching `mud_agent.py`.
+  - Route commands directly to `session.act()` (getting `MemoryStore` mapping, `goto`/`recover` macros, and `live.log` recording for human play), plus a lightweight background/poll socket drain for unsolicited ticks/combat/mob arrivals.
+  - UI additions: Connect/Disconnect bar, command history (`↑`/`↓`), clickable `N/S/E/W/U/D` + `look`/`score`/`eq`/`inv` quick buttons, and optional `Autopilot N turns` handoff button.
+
 ### Gameplay & Recovery Priorities
 - (All gameplay & recovery items completed.)
 
