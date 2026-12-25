@@ -289,7 +289,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             self.memory.clear_failed_moves(self.current_room)
 
         if any(err in out for err in FAILURE_MARKERS) or (
-            cmd_lower.startswith("buy ") and any(m in low_out for m in ("no money", "cannot afford", "don't have enough"))
+            cmd_lower.startswith("buy ") and any(m in low_out for m in ("no money", "cannot afford", "don't have enough", "no credit"))
         ):
             self.memory.record_failure(self.current_room, cmd)
             if move_dir:
@@ -299,7 +299,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
                     self.memory.record_edge_meta(self.current_room, move_dir, requires="boat")
                 elif "locked" in low_out:
                     self.memory.record_edge_meta(self.current_room, move_dir, locked=True, requires="key")
-            if cmd_lower.startswith("buy ") and any(m in low_out for m in ("no money", "cannot afford", "don't have enough")):
+            if cmd_lower.startswith("buy ") and any(m in low_out for m in ("no money", "cannot afford", "don't have enough", "no credit")):
                 self._recover_hunger_failed = True
                 self._recover_hunger_cooldown = 12
 
@@ -380,6 +380,12 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             id_kw = cmd_lower.split(None, 1)[1].strip()
             if (id_info := parse_identify_output(out)) is not None:
                 self.identified_items[id_kw] = id_info
+        if (cost_m := re.search(r"that costs just (\d+) coins\.", low_out)):
+            self.gold = max(0, self.gold - int(cost_m.group(1)))
+        if (bought_m := re.search(r"you now have ([^.\n]+)\.", low_out)):
+            bought_item = bought_m.group(1).strip()
+            if bought_item and all(bought_item not in b.lower() for b in self.bag_items):
+                self.bag_items.append(bought_item)
         if "you now have a long sword" in low_out or (cmd_lower == "wield sword" and "you wield" in low_out):
             self.has_long_sword = True
             self._upgrade_withdraw_active = False

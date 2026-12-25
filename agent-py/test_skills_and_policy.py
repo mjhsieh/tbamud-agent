@@ -1059,7 +1059,7 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 "Post-death rebuild: buy starter weapon -> use 'buy dagger'",
             )
             s_pd.act("buy dagger")
-            s_pd.bag_items.append("a dagger")
+            self.assertIn("a dagger", [b.lower() for b in s_pd.bag_items])
             self.assertEqual(
                 DEFAULT_SKILLS.first_hint(s_pd, ctx_shop),
                 "Equip starter weapon -> use 'wield dagger'",
