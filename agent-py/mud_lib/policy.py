@@ -562,6 +562,34 @@ _STATIC_SYNTAX_EXAMPLES = (
 )
 
 
+def _render_ontology_lessons(session, room_info: dict, reqs: set[str], clean) -> str | None:
+    """Render compact blocked-exit reasons and room death causes from existing ontology data."""
+    parts: list[str] = []
+    edge_meta = room_info.get("edge_meta", {}) if isinstance(room_info, dict) else {}
+    for d, meta in sorted(edge_meta.items()):
+        if not isinstance(meta, dict):
+            continue
+        req = meta.get("requires")
+        if meta.get("locked") and (not req or req not in reqs):
+            obs = meta.get("obstacle") or "door"
+            parts.append(f"{d} {obs} locked (needs {req or 'key'})")
+        elif req and req not in reqs:
+            parts.append(f"{d} needs {req}")
+        if len(parts) >= 2:
+            break
+    cur_title = (session.current_room or "").split(" | ", 1)[0].split(" [", 1)[0].strip().lower()
+    deaths = session.memory.data.get("deaths", []) if session.memory else []
+    for d_ev in reversed(deaths[-5:]):
+        if not isinstance(d_ev, dict):
+            continue
+        d_room = str(d_ev.get("room", "")).split(" | ", 1)[0].split(" [", 1)[0].strip().lower()
+        if cur_title and d_room == cur_title:
+            kh = clean(str(d_ev.get("killer_hint", "")).strip())
+            parts.append(f"prior death here ({kh[:55]})" if kh else "prior death here")
+            break
+    return "; ".join(parts) if parts else None
+
+
 def build_apfel_prompt(
     session,
     goal: str,
@@ -631,6 +659,8 @@ def build_apfel_prompt(
     if failed:
         lines.append(f"AVOID: {', '.join(failed)}")
     clean = sanitize_for_apfel if sanitize else (lambda s: s)
+    if (lessons_line := _render_ontology_lessons(session, room_info, reqs, clean)) is not None:
+        lines.append(f"LESSONS: {lessons_line}")
     if use_examples:
         dyn = (
             fewshot_index.retrieve(

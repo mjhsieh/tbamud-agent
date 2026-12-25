@@ -1153,6 +1153,19 @@ class TestSkillsAndPolicy(HarnessTestCase):
             p_dyn = build_apfel_prompt(s, "hunt", [], sanitize=True, use_examples=True, fewshot_index=idx)
             self.assertIn("EXAMPLES: a nexus", p_dyn)
 
+            # Trimmed ontology LESSONS: renders blocked edge reasons and room deaths only when present
+            self.assertNotIn("LESSONS:", build_apfel_prompt(s, "hunt", []))
+            s.memory.ensure_room("The Levee", ["n", "s"])
+            s.memory.record_edge_meta("The Levee", "s", requires="boat")
+            s.memory.data.setdefault("deaths", []).append({"room": "The Levee", "killer_hint": "A pirate slashes you!"})
+            s.current_room = "The Levee"
+            s.last_output = "The Levee\n[ Exits: n s ]\n90H 100M 90V >"
+            p_less = build_apfel_prompt(s, "hunt", [], sanitize=True)
+            self.assertIn("LESSONS: s needs boat; prior death here", p_less)
+            s.bag_items = ["a wooden boat"]
+            p_boat = build_apfel_prompt(s, "hunt", [], sanitize=True)
+            self.assertNotIn("s needs boat", p_boat)
+
     def test_recover_checks_atm_balance_and_withdraws_when_bank_gold_unknown(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp, [
