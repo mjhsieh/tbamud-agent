@@ -324,7 +324,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
                 self.has_long_sword = True
             if "teleporter" in low_out:
                 self.has_teleporter = True
-        if (self.current_room or "").startswith("The Temple Of Midgaard"):
+        if (self.current_room or "").startswith("The Reading Room"):
             self._post_death_teleporter_checked = True
         if "You are carrying:" in out:
             self.memory.data["latest_inventory"] = truncate(out)

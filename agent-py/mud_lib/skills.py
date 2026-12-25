@@ -249,10 +249,13 @@ class PostDeathRecoverySkill(Skill):
         gold = int(getattr(session, "gold", 0) or ctx.stats.get("gold", 0) or 0)
 
         if not getattr(session, "has_teleporter", False) and not getattr(session, "_post_death_teleporter_checked", False):
-            if not room.startswith("The Temple Of Midgaard") and session.memory:
-                cmd = "goto The Temple Of Midgaard"
-                if cmd not in ctx.failed and session.memory.find_path(room, "The Temple Of Midgaard", satisfied_reqs=reqs) is not None:
+            if not room.startswith("The Reading Room") and session.memory:
+                cmd = "goto The Reading Room"
+                if cmd not in ctx.failed and session.memory.find_path(room, "The Reading Room", satisfied_reqs=reqs) is not None:
                     return f"Post-death rebuild: check teleporter -> use '{cmd}'"
+        if not getattr(session, "has_teleporter", False) and "travelling saleswoman" in ctx.lower and gold >= 10:
+            if "buy teleporter" not in ctx.failed:
+                return "Post-death rebuild: buy teleporter -> use 'buy teleporter'"
 
         bank_checked = bool(getattr(session, "_post_death_bank_checked", False)) or bool(getattr(session, "_bank_checked_empty", False))
         if "automatic teller machine" in ctx.lower and not bank_checked and gold < 60:

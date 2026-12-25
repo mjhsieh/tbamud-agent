@@ -1008,9 +1008,12 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 "You wield a dagger.",
             ])
             s_pd.memory.ensure_room("The Great Field Of Midgaard", ["s"])
-            s_pd.memory.ensure_room("The Temple Of Midgaard", ["n", "s"])
+            s_pd.memory.ensure_room("The Temple Of Midgaard", ["n", "s", "w"])
+            s_pd.memory.ensure_room("The Reading Room", ["e"])
             s_pd.memory.ensure_room("The Weapon Shop", ["n"])
             s_pd.memory.record_move("The Great Field Of Midgaard", "s", "The Temple Of Midgaard")
+            s_pd.memory.record_move("The Temple Of Midgaard", "w", "The Reading Room")
+            s_pd.memory.record_move("The Reading Room", "e", "The Temple Of Midgaard")
             s_pd.memory.record_move("The Temple Of Midgaard", "s", "The Weapon Shop")
             s_pd.current_room = "The Great Field Of Midgaard"
             s_pd.act("equipment")
@@ -1019,7 +1022,7 @@ class TestSkillsAndPolicy(HarnessTestCase):
             ctx_field = SkillContext(lower="grass", in_combat=False, stats={}, failed=[])
             self.assertEqual(
                 DEFAULT_SKILLS.first_hint(s_pd, ctx_field),
-                "Post-death rebuild: check teleporter -> use 'goto The Temple Of Midgaard'",
+                "Post-death rebuild: check teleporter -> use 'goto The Reading Room'",
             )
             s_pd.current_room = "The Temple Of Midgaard"
             s_pd._post_death_teleporter_checked = True
