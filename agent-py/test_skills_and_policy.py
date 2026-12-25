@@ -890,6 +890,14 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 apply_post_llm_guards(s6, "get all mace", "loot", "", "get coins")[0],
                 "get coins",
             )
+            self.assertEqual(
+                apply_post_llm_guards(s6, "kick who?", "echo", "", "wait")[0],
+                "wait",
+            )
+            self.assertEqual(
+                apply_post_llm_guards(s6, "combat round -> use 'wait'", "echo", "", "wait")[0],
+                "wait",
+            )
             s6.room_items = ["A handful of gold coins is lying here."]
             self.assertEqual(s6._prioritized_hint(["n"], None, {}, []), "Gold on ground -> use 'get coins'")
             s6.room_items = []

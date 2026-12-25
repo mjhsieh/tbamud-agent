@@ -144,7 +144,9 @@ def _is_invalid_command(command: str, session=None) -> bool:
         return True
     words = c.split()
     return (
-        (len(words) == 1 and words[0] in _BARE_ARG_REQUIRED_COMMANDS)
+        "?" in c
+        or "->" in c
+        or (len(words) == 1 and words[0] in _BARE_ARG_REQUIRED_COMMANDS)
         or words[0] in _UNSUPPORTED_COMMAND_PREFIXES
         or (len(words) >= 2 and words[0] in ("kill", "consider") and words[1] in _PLACEHOLDER_TARGETS)
         or (len(words) >= 2 and words[0] == "kill" and is_protected_npc(" ".join(words[1:]), session))
