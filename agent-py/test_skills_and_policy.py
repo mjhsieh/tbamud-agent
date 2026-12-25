@@ -937,6 +937,13 @@ class TestSkillsAndPolicy(HarnessTestCase):
             self.assertEqual(s6._prioritized_hint([], None, {}, []), "Leave room -> use 'w'")
             s6.recent_rooms = ["EastEnd", "Alley", "WestPlaza", "Alley"]
             self.assertEqual(s6._prioritized_hint([], None, {}, []), "Leave room -> use 'e'")
+            # Session visit counts break 10-room rings that exceed recent_rooms history
+            s6.memory.ensure_room("SideBranch", ["s"])
+            s6.memory.ensure_room("Alley", ["e", "n", "w"])
+            s6.memory.record_move("Alley", "n", "SideBranch")
+            s6.recent_rooms = ["EastEnd", "WestPlaza"]
+            s6.room_visit_counts = {"EastEnd": 2, "WestPlaza": 2}
+            self.assertEqual(s6._prioritized_hint([], None, {}, []), "Leave room -> use 'n'")
 
     def test_skill_registry_priority_and_skills(self) -> None:
         from mud_lib.skills import (

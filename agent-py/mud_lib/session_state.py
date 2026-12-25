@@ -200,6 +200,9 @@ class SessionStateMixin:
                 recent = getattr(self, "recent_rooms", None)
                 if isinstance(recent, list):
                     recent.append(new_room)
-                    if len(recent) > 8:
-                        del recent[:-8]
+                    if len(recent) > 20:
+                        del recent[:-20]
+                counts = getattr(self, "room_visit_counts", None)
+                if isinstance(counts, dict):
+                    counts[new_room] = counts.get(new_room, 0) + 1
             self.current_room = new_room

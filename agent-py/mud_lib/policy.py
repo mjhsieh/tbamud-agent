@@ -524,10 +524,11 @@ def prioritized_hint(
             rev = REVERSE_DIR.get(last_dir)
             recent = getattr(session, "recent_rooms", []) or []
             last_seen = {r: idx for idx, r in enumerate(recent)}
+            counts = getattr(session, "room_visit_counts", {}) or {}
 
-            def _exit_rank(d: str) -> tuple[int, int]:
+            def _exit_rank(d: str) -> tuple[int, int, int]:
                 dst = neighbors.get(d, "")
-                return (last_seen.get(dst, -1), 1 if d == rev else 0)
+                return (counts.get(dst, 0), last_seen.get(dst, -1), 1 if d == rev else 0)
 
             best = min(candidates, key=_exit_rank)
             return f"Leave room -> use '{best}'"
