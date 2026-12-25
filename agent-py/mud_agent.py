@@ -13,6 +13,7 @@ import socket
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -27,6 +28,20 @@ from mud_lib.session import DEFAULT_JSONL_BACKUPS, DEFAULT_MAX_JSONL_BYTES, rota
 from mud_lib.session_logging import classify_guard_intervention  # noqa: E402
 
 DEFAULT_GOAL = "explore and battle safe monsters for XP, collect gold coins"
+
+
+def check_api_reachable(api_url: str, timeout: float = 2.0) -> None:
+    """Fail fast with an actionable message if the configured LLM API host:port is unreachable."""
+    parsed = urllib.parse.urlparse(api_url)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return
+    except OSError as exc:
+        raise SystemExit(
+            f"Cannot reach {api_url} ({exc}). Start Ollama (ollama serve) or pass --apfel-cli."
+        ) from exc
 
 
 def main() -> None:
@@ -60,6 +75,8 @@ def main() -> None:
     script_queue = collections.deque(a.strip() for a in args.actions.split(";") if a.strip())
     if args.policy == "script" and not script_queue:
         parser.error("--actions is required when --policy script is used.")
+    if args.policy == "llm" and not args.apfel_cli and not args.hint_only:
+        check_api_reachable(args.api_url)
 
     mem_path = pathlib.Path(args.memory) if args.memory else (HERE / f"memory_{args.name.lower()}.json")
     runs_dir = pathlib.Path(args.runs_dir) if args.runs_dir else (HERE / "runs")

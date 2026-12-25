@@ -1168,6 +1168,14 @@ class TestSkillsAndPolicy(HarnessTestCase):
             p_boat = build_apfel_prompt(s, "hunt", [], sanitize=True)
             self.assertNotIn("s needs boat", p_boat)
 
+            # Pre-flight API check fails fast with clear Ollama / --apfel-cli hint when unreachable
+            from mud_agent import check_api_reachable
+            import unittest.mock as _mock
+            with _mock.patch("mud_agent.socket.create_connection", side_effect=ConnectionRefusedError("refused")):
+                with self.assertRaises(SystemExit) as cm:
+                    check_api_reachable("http://127.0.0.1:11434/api/chat")
+                self.assertIn("Start Ollama (ollama serve) or pass --apfel-cli", str(cm.exception))
+
     def test_recover_checks_atm_balance_and_withdraws_when_bank_gold_unknown(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp, [
