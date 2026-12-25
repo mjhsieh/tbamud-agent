@@ -569,6 +569,7 @@ def build_apfel_prompt(
     personality: str = "",
     sanitize: bool = True,
     use_examples: bool = False,
+    fewshot_index=None,
 ) -> str:
     """Build the compact tactical prompt sent to apfel (or frontier models when sanitize=False)."""
     assert session.memory is not None
@@ -631,7 +632,19 @@ def build_apfel_prompt(
         lines.append(f"AVOID: {', '.join(failed)}")
     clean = sanitize_for_apfel if sanitize else (lambda s: s)
     if use_examples:
-        lines.append("EXAMPLES: " + " | ".join(clean(ex) for ex in _STATIC_SYNTAX_EXAMPLES))
+        dyn = (
+            fewshot_index.retrieve(
+                session.current_room,
+                prioritized_hint(session, unexplored, hint, stats, failed),
+                in_combat == "yes",
+                session.last_output,
+                limit=2,
+            )
+            if fewshot_index is not None
+            else []
+        )
+        ex_list = dyn if dyn else _STATIC_SYNTAX_EXAMPLES
+        lines.append("EXAMPLES: " + " | ".join(clean(ex) for ex in ex_list))
     if not re.search(r"\[\s*Exits:[^\]]*\]", session.last_output, re.IGNORECASE):
         last_room = getattr(session, "last_room_output", "") or ""
         if last_room.strip() and last_room.strip() != session.last_output.strip():

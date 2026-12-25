@@ -1139,6 +1139,20 @@ class TestSkillsAndPolicy(HarnessTestCase):
             self.assertIn("sac corpse", p_on)
             self.assertLess(len(p_on) - len(p_off), 180)
 
+            # Dynamic FewShotIndex excludes guardrail/blocked/failed turns and retrieves deterministically
+            from mud_lib.fewshot import FewShotIndex
+            idx = FewShotIndex.from_rows([
+                {"room": "A Nexus [n,s]", "room_after": "A Bright Hallway [n,s]", "cmd": "n", "thought": "(guardrail: Follow path -> use 'n')", "output": "A Bright Hallway", "hint": "Follow path -> use 'n'"},
+                {"room": "A Nexus [n,s]", "room_after": "A Nexus [n,s]", "cmd": "clean corpse", "thought": "(blocked invalid cmd: clean corpse)", "output": "Huh!?!", "hint": "Clean up empty corpse -> use 'sac corpse'"},
+                {"room": "A Nexus [n,s]", "room_after": "A Nexus [n,s]", "cmd": "sac corpse", "thought": "Sacrifice empty corpse for XP.", "output": "You sacrifice the corpse of the crawler to the Gods.", "hint": "Clean up empty corpse -> use 'sac corpse'"},
+                {"room": "A Nexus [n,s]", "room_after": "A Bright Hallway [n,s]", "cmd": "n", "thought": "Explore north passage.", "output": "A Bright Hallway\n[ Exits: n s ]", "hint": "Explore exit -> use 'n'"},
+            ])
+            self.assertEqual(len(idx.entries), 2)
+            hits = idx.retrieve("A Nexus [n,s]", "Clean up empty corpse -> use 'sac corpse'", False, "The corpse is empty.", limit=2)
+            self.assertEqual(hits[0], "a nexus (sac) -> sac corpse")
+            p_dyn = build_apfel_prompt(s, "hunt", [], sanitize=True, use_examples=True, fewshot_index=idx)
+            self.assertIn("EXAMPLES: a nexus", p_dyn)
+
     def test_recover_checks_atm_balance_and_withdraws_when_bank_gold_unknown(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp, [
