@@ -181,9 +181,9 @@ def ask_openai(
     last_http_err: urllib.error.HTTPError | None = None
     if is_ollama_chat:
         ollama_variants = [
-            {"stream": False, "think": False, "format": schema, "options": {"temperature": 0.2, "num_predict": max_tokens}},
-            {"stream": False, "think": False, "options": {"temperature": 0.2, "num_predict": max_tokens}},
-            {"stream": False, "options": {"temperature": 0.2, "num_predict": max_tokens}},
+            {"stream": False, "think": False, "format": schema, "options": {"temperature": 0.2, "num_predict": max_tokens, "num_ctx": 8192}},
+            {"stream": False, "think": False, "options": {"temperature": 0.2, "num_predict": max_tokens, "num_ctx": 8192}},
+            {"stream": False, "options": {"temperature": 0.2, "num_predict": max_tokens, "num_ctx": 8192}},
         ]
         for extra in ollama_variants:
             payload = {"model": model, "messages": messages, **extra}

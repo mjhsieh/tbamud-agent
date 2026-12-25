@@ -598,6 +598,7 @@ def build_apfel_prompt(
     sanitize: bool = True,
     use_examples: bool = False,
     fewshot_index=None,
+    rich_context: bool = False,
 ) -> str:
     """Build the compact tactical prompt sent to apfel (or frontier models when sanitize=False)."""
     assert session.memory is not None
@@ -647,8 +648,15 @@ def build_apfel_prompt(
         if hazards:
             zline += f" | Hazards: {hazards}"
         lines.append(zline)
+    if rich_context:
+        eq_items = getattr(session, "eq_items", []) or []
+        bag_items = getattr(session, "bag_items", []) or []
+        if eq_items:
+            lines.append("EQ: " + "; ".join(clean(str(x)) for x in eq_items[:6]))
+        if bag_items:
+            lines.append("BAG: " + ", ".join(clean(str(x)) for x in bag_items[:8]))
     if hasattr(session.memory, "get_snippets"):
-        snips = session.memory.get_snippets(session.current_room, session.last_output, limit=2)
+        snips = session.memory.get_snippets(session.current_room, session.last_output, limit=4 if rich_context else 2)
         if snips:
             lines.append("FACTS: " + " ; ".join(snips))
     if (session.thirsty or session.hungry) and session._recovery_blocked():
@@ -668,7 +676,7 @@ def build_apfel_prompt(
                 prioritized_hint(session, unexplored, hint, stats, failed),
                 in_combat == "yes",
                 session.last_output,
-                limit=2,
+                limit=4 if rich_context else 2,
             )
             if fewshot_index is not None
             else []
@@ -678,12 +686,12 @@ def build_apfel_prompt(
     if not re.search(r"\[\s*Exits:[^\]]*\]", session.last_output, re.IGNORECASE):
         last_room = getattr(session, "last_room_output", "") or ""
         if last_room.strip() and last_room.strip() != session.last_output.strip():
-            lines.append(f"ROOM_CONTEXT (unchanged):\n{clean(truncate(last_room, 350))}")
+            lines.append(f"ROOM_CONTEXT (unchanged):\n{clean(truncate(last_room, 600 if rich_context else 350))}")
     if (last_err := _extract_last_error(session.last_output)) is not None:
         lines.append(f"LAST_ERROR: {last_err} (do not retry blindly)")
     if recent:
-        lines.append("RECENT: " + " ; ".join(clean(r) for r in recent[-2:]))
-    lines.append(f"SERVER:\n{clean(truncate(session.last_output, 450))}")
+        lines.append("RECENT: " + " ; ".join(clean(r) for r in recent[-(5 if rich_context else 2):]))
+    lines.append(f"SERVER:\n{clean(truncate(session.last_output, 800 if rich_context else 450))}")
     return "\n".join(lines)
 
 

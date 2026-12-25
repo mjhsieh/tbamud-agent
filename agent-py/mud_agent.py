@@ -169,6 +169,7 @@ def main() -> None:
                         personality=session.personality,
                         sanitize=args.apfel_cli,
                         use_examples=args.examples,
+                        rich_context=not args.apfel_cli,
                     )
                     llm_calls += 1
                     prompt_chars_total += len(prompt)
@@ -217,7 +218,7 @@ def main() -> None:
             print(f"[SERVER]\n{out}\n", flush=True)
             trace.append(f"{turn}. {command} -> {session.current_room or '?'} ({thought})")
             recent.append(f"{command} -> {truncate(out, 100)}")
-            recent = recent[-4:]
+            recent = recent[-6:]
 
             if "R.I.P." in out and "You receive" in out:
                 kills += 1

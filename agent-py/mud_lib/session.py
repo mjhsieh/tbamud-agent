@@ -491,6 +491,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         personality: str = "",
         sanitize: bool = True,
         use_examples: bool = False,
+        rich_context: bool = False,
     ) -> str:
         if use_examples and self._fewshot_index is None:
             self._fewshot_index = _fewshot_mod.FewShotIndex.from_runs_dir(self.runs_dir)
@@ -502,6 +503,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             sanitize=sanitize,
             use_examples=use_examples,
             fewshot_index=self._fewshot_index,
+            rich_context=rich_context,
         )
 
     @staticmethod

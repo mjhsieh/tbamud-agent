@@ -1176,6 +1176,18 @@ class TestSkillsAndPolicy(HarnessTestCase):
                     check_api_reachable("http://127.0.0.1:11434/api/chat")
                 self.assertIn("Start Ollama (ollama serve) or pass --apfel-cli", str(cm.exception))
 
+            # rich_context=True surfaces EQ:, BAG:, and wider RECENT: without changing apfel compact mode
+            s.eq_items = ["<wielded> a long sword"]
+            s.bag_items = ["a danish pastry", "a brass lantern"]
+            rec = [f"cmd{i} -> ok" for i in range(5)]
+            p_compact = build_apfel_prompt(s, "hunt", rec, rich_context=False)
+            p_rich = build_apfel_prompt(s, "hunt", rec, rich_context=True)
+            self.assertNotIn("EQ:", p_compact)
+            self.assertNotIn("cmd0 -> ok", p_compact)
+            self.assertIn("EQ: <wielded> a long sword", p_rich)
+            self.assertIn("BAG: a danish pastry, a brass lantern", p_rich)
+            self.assertIn("cmd0 -> ok", p_rich)
+
     def test_recover_checks_atm_balance_and_withdraws_when_bank_gold_unknown(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = self._make_session(tmp, [
