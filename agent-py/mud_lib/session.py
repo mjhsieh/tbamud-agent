@@ -188,7 +188,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             return False
         return bool(
             self._death_this_act
-            or (self.eq_checked and len(self.eq_items) <= 2 and len(self.bag_items) <= 2 and not self.has_teleporter)
+            or (self.eq_checked and len(self.eq_items) <= 2 and len(self.bag_items) <= 2)
         )
 
     def act(self, command: str, note: str = "", debounce: float = 0.45) -> str:

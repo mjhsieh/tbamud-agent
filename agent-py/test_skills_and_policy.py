@@ -1025,7 +1025,9 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 "Post-death rebuild: check teleporter -> use 'goto The Reading Room'",
             )
             s_pd.current_room = "The Temple Of Midgaard"
+            s_pd.has_teleporter = True
             s_pd._post_death_teleporter_checked = True
+            self.assertTrue(s_pd.needs_post_death_recovery())
             ctx_atm = SkillContext(lower="an automatic teller machine is here.", in_combat=False, stats={}, failed=[])
             self.assertEqual(
                 DEFAULT_SKILLS.first_hint(s_pd, ctx_atm),
