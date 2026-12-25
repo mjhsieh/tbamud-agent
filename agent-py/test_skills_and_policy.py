@@ -898,6 +898,10 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 apply_post_llm_guards(s6, "combat round -> use 'wait'", "echo", "", "wait")[0],
                 "wait",
             )
+            self.assertEqual(
+                apply_post_llm_guards(s6, "leave room", "echo", "", "w")[0],
+                "w",
+            )
             s6.last_output = "The newbie monster is dead! R.I.P.\nYou receive 133 experience points.\n"
             self.assertEqual(
                 apply_post_llm_guards(s6, "kick", "finish", "", "get all corpse")[0],

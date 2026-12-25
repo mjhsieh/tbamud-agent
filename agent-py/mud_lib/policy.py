@@ -131,7 +131,7 @@ def translate_llm_command(command: str) -> str | None:
 
 
 _BARE_ARG_REQUIRED_COMMANDS = frozenset({"eat", "drink", "fill", "taste"})
-_UNSUPPORTED_COMMAND_PREFIXES = frozenset({"search", "attack", "clean"})
+_UNSUPPORTED_COMMAND_PREFIXES = frozenset({"search", "attack", "clean", "leave"})
 _PLACEHOLDER_TARGETS = frozenset({"something", "nothing", "someone", "anyone"})
 _GET_ALL_CONTAINERS = frozenset({
     "corpse", "bag", "chest", "sack", "pack", "pouch", "box", "crate", "barrel", "trunk", "container", "backpack",
