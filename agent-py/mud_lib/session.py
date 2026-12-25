@@ -17,6 +17,7 @@ from mud_lib.parser import (
     REVERSE_DIR,
     is_in_combat,
     parse_equipment_items,
+    parse_identify_output,
     parse_inventory_items,
     parse_room,
     parse_score_stats,
@@ -109,6 +110,8 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         self.eq_items: list[str] = []
         self.eq_checked: bool = False
         self.has_wielded_weapon: bool = False
+        self.loot_equip_pending: bool = False
+        self.identified_items: dict[str, dict[str, Any]] = {}
         self.worthless_items: list[str] = []
         self.has_teleporter: bool = False
         self.practice_pending: bool = False
@@ -365,6 +368,14 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             self.memory.data["bank_gold"] = self.bank_gold
         if "you wield " in low_out:
             self.has_wielded_weapon = True
+        if cmd_lower.startswith("remove ") and "you stop using " in low_out:
+            rem_kw = cmd_lower.split(None, 1)[1].strip()
+            self.eq_items = [ln for ln in self.eq_items if rem_kw not in ln.lower()]
+            self.has_wielded_weapon = any("<wielded>" in ln.lower() for ln in self.eq_items)
+        if cmd_lower.startswith("identify ") and " " in cmd_lower:
+            id_kw = cmd_lower.split(None, 1)[1].strip()
+            if (id_info := parse_identify_output(out)) is not None:
+                self.identified_items[id_kw] = id_info
         if "you now have a long sword" in low_out or (cmd_lower == "wield sword" and "you wield" in low_out):
             self.has_long_sword = True
             self._upgrade_withdraw_active = False

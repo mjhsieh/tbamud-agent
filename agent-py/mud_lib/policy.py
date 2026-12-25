@@ -133,6 +133,9 @@ def translate_llm_command(command: str) -> str | None:
 _BARE_ARG_REQUIRED_COMMANDS = frozenset({"eat", "drink", "fill", "taste"})
 _UNSUPPORTED_COMMAND_PREFIXES = frozenset({"search", "attack", "clean"})
 _PLACEHOLDER_TARGETS = frozenset({"something", "nothing", "someone", "anyone"})
+_GET_ALL_CONTAINERS = frozenset({
+    "corpse", "bag", "chest", "sack", "pack", "pouch", "box", "crate", "barrel", "trunk", "container", "backpack",
+})
 
 
 def _is_invalid_command(command: str, session=None) -> bool:
@@ -146,7 +149,8 @@ def _is_invalid_command(command: str, session=None) -> bool:
         or (len(words) >= 2 and words[0] in ("kill", "consider") and words[1] in _PLACEHOLDER_TARGETS)
         or (len(words) >= 2 and words[0] == "kill" and is_protected_npc(" ".join(words[1:]), session))
         or (len(words) >= 3 and words[0] == "look" and words[1] not in ("in", "at", "on"))
-        or (len(words) >= 3 and words[0] == "get" and words[1] in ("all", "gold", "coin", "coins") and words[2] in ("gold", "coin", "coins"))
+        or (len(words) >= 3 and words[0] == "get" and words[1] == "all" and words[2] not in _GET_ALL_CONTAINERS)
+        or (len(words) >= 3 and words[0] == "get" and words[1] in ("gold", "coin", "coins") and words[2] in ("gold", "coin", "coins"))
     )
 
 

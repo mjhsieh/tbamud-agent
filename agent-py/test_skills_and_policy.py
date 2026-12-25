@@ -886,6 +886,10 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 apply_post_llm_guards(s6, "get gold coins", "loot", "", "n")[0],
                 "n",
             )
+            self.assertEqual(
+                apply_post_llm_guards(s6, "get all mace", "loot", "", "get coins")[0],
+                "get coins",
+            )
             s6.room_items = ["A handful of gold coins is lying here."]
             self.assertEqual(s6._prioritized_hint(["n"], None, {}, []), "Gold on ground -> use 'get coins'")
             s6.room_items = []
@@ -1070,12 +1074,36 @@ class TestSkillsAndPolicy(HarnessTestCase):
         from mud_lib.skills import InventoryCleanupSkill, SkillContext
 
         with tempfile.TemporaryDirectory() as tmp:
-            s = self._make_session(tmp, [])
+            s = self._make_session(tmp, [
+                "You get a bright green newbie vest from the corpse of the newbie monster.\nThe corpse of the newbie monster seems to be empty.\n",
+                "You wear a bright green newbie vest.\n",
+                "Name: a warhammer\nType: WEAPON\nWeight: 5, Cost to Sell: 20, Cost to Buy: 100\nCan be worn on: TAKE WIELD\nDamage Dice is '1D6' for an average per-round damage of 3.5.\n",
+                "Name: a long sword\nType: WEAPON\nWeight: 8, Cost to Sell: 100, Cost to Buy: 791\nCan be worn on: TAKE WIELD\nDamage Dice is '1D8' for an average per-round damage of 4.5.\n",
+            ])
+            # Non-coin corpse loot triggers wear all once
+            s.act("get all corpse")
+            self.assertTrue(s.loot_equip_pending)
+            ctx = SkillContext(lower="the weaponsmith stands here.", in_combat=False, stats={}, failed=[])
+            self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Looted gear -> use 'wear all'")
+            s.act("wear all")
+            self.assertFalse(s.loot_equip_pending)
+
             s.bag_full = False
             s.has_long_sword = True
+            s.has_wielded_weapon = True
+            s.eq_items = ["<wielded>             a long sword"]
             s.bag_items = ["a glowing lantern", "a warhammer"]
-            ctx = SkillContext(lower="the weaponsmith stands here.", in_combat=False, stats={}, failed=[])
+            self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Compare gear at shop -> use 'identify warhammer'")
+            s.act("identify warhammer")
+            self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Compare worn weapon -> use 'identify sword'")
+            s.act("identify sword")
             self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Extra weapon at shop -> use 'sell warhammer'")
+            # Stronger weapon in bag triggers remove of weaker wielded weapon
+            s.identified_items["warhammer"]["avg_dmg"] = 7.0
+            self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Stronger weapon (7.0>4.5) -> use 'remove sword'")
+            # Weaponsmith ignores armor items (no identify vest loop)
+            s.bag_items = ["a bright green newbie vest"]
+            self.assertIsNone(InventoryCleanupSkill().hint(s, ctx))
 
     def test_recover_checks_atm_balance_and_withdraws_when_bank_gold_unknown(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

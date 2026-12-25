@@ -28,6 +28,8 @@ FAILURE_MARKERS = (
     "Entrance is Prohibited",
     "blocks your way",
     "is not a container",
+    "Sorry, but you cannot do that here",
+    "I only buy ",
     "Huh?!",
 )
 
@@ -58,9 +60,15 @@ class SessionStateMixin:
         if cmd_lower == "get all corpse":
             self.unlooted_corpses = 0
             self.corpse_loot_done = True
+            for gm in re.finditer(r"you get ([^.\n]+) from ", text, re.IGNORECASE):
+                got_item = gm.group(1).strip().lower()
+                if "coin" not in got_item:
+                    self.loot_equip_pending = True
             if "seems to be empty" in low:
                 self.empty_corpses = max(self.empty_corpses, 1)
                 self.corpse_sac_done = False
+        elif cmd_lower == "wear all":
+            self.loot_equip_pending = False
         elif cmd_lower == "sac corpse":
             self.empty_corpses = 0
             self.unlooted_corpses = 0

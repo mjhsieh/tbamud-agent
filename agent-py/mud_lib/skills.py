@@ -329,8 +329,14 @@ class BankingAndUpgradeSkill(Skill):
         return None
 
 
+_ARMOR_GEAR_KEYWORDS = (
+    "vest", "armor", "helm", "helmet", "boots", "gloves", "shield",
+    "sleeves", "leggings", "cloak", "belt", "ring", "bracer",
+)
+
+
 class InventoryCleanupSkill(Skill):
-    """Sell extra weapons at shops and clear non-protected items when bag_full is set."""
+    """Equip looted gear, compare/identify/sell spare gear at shops, and clear full bags."""
 
     name = "inventory_cleanup"
     priority = 50
@@ -343,26 +349,47 @@ class InventoryCleanupSkill(Skill):
         for kw in getattr(session, "worthless_items", []):
             if not is_protected_item(kw) and f"sac {kw}" not in ctx.failed:
                 return f"Worthless spare gear -> use 'sac {kw}'"
+        if getattr(session, "loot_equip_pending", False) and "wear all" not in ctx.failed:
+            return "Looted gear -> use 'wear all'"
         at_shop = any(v in ctx.lower for v in _SHOP_VENDORS)
         bag_items = getattr(session, "bag_items", [])
         bag_full = bool(getattr(session, "bag_full", False))
+        identified = getattr(session, "identified_items", {}) or {}
         if not bag_full:
             if not at_shop:
                 return None
+            wielded_kw: str | None = None
+            for eq_ln in getattr(session, "eq_items", []) or []:
+                if "<wielded>" in eq_ln.lower():
+                    eq_words = re.findall(r"[a-z]+", eq_ln.split(">", 1)[-1].lower())
+                    if eq_words:
+                        wielded_kw = eq_words[-1]
+                    break
             for item_name in bag_items:
                 low_item = item_name.lower()
                 if is_protected_item(item_name):
                     continue
                 if "long sword" in low_item and not getattr(session, "has_long_sword", False):
                     continue
-                if not any(wk in low_item for wk in _SELLABLE_WEAPON_KEYWORDS):
+                is_weapon = any(wk in low_item for wk in _SELLABLE_WEAPON_KEYWORDS) and "armorer" not in ctx.lower
+                is_armor = any(ak in low_item for ak in _ARMOR_GEAR_KEYWORDS) and "weaponsmith" not in ctx.lower
+                if not (is_weapon or is_armor):
                     continue
                 words = re.findall(r"[a-z]+", low_item)
                 if not words:
                     continue
                 kw = words[-1]
+                if kw not in identified and f"identify {kw}" not in ctx.failed:
+                    return f"Compare gear at shop -> use 'identify {kw}'"
+                if is_weapon and wielded_kw and wielded_kw != kw:
+                    if wielded_kw not in identified and f"identify {wielded_kw}" not in ctx.failed:
+                        return f"Compare worn weapon -> use 'identify {wielded_kw}'"
+                    bag_dmg = float(identified.get(kw, {}).get("avg_dmg", 0) or 0)
+                    worn_dmg = float(identified.get(wielded_kw, {}).get("avg_dmg", 0) or 0)
+                    if bag_dmg > worn_dmg and f"remove {wielded_kw}" not in ctx.failed:
+                        return f"Stronger weapon ({bag_dmg}>{worn_dmg}) -> use 'remove {wielded_kw}'"
                 if f"sell {kw}" not in ctx.failed:
-                    return f"Extra weapon at shop -> use 'sell {kw}'"
+                    return f"Extra gear at shop -> use 'sell {kw}'" if not is_weapon else f"Extra weapon at shop -> use 'sell {kw}'"
             return None
         if not bag_items and session.last_command.lower() != "inventory":
             return "Bag full at shop -> use 'inventory'" if at_shop else "Bag full -> use 'inventory'"

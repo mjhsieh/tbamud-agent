@@ -5,10 +5,7 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 ## Open
 
 ### Gameplay & Recovery Priorities
-- [ ] **Inventory & gear management (`wear` / `wield` / `identify` / `sell` / `sac`)** (`mud_lib/skills.py`, `mud_lib/session.py`, `mud_lib/session_state.py`):
-  - Run `eq` at connect so `latest_equipment` and worn slots (especially `<wielded>`) are known.
-  - Field reflex: after looting non-coin items from a corpse, run `wear all` once to fill empty armor slots (and `wield <kw>` only if `<wielded>` is empty).
-  - In town at a shopkeeper (e.g. Weapon Shop / Armory / General Store): use free `identify <item>` (`shop.c:shopping_identify()`) to compare carried loot against currently worn gear (avg damage / AC-apply / light hours), equip stronger items, `sell` weaker ones, or `sac` if `"that thing is worthless!"`.
+- (All gameplay & recovery items completed.)
 
 ### Experimental: `apfel`/AFM Learning (Frozen Weights)
 Goal: help a small stateless model (`apfel`/AFM, frozen weights) "learn" from play without weight updates. The harness carries the experience; AFM only sees a short, relevant digest. Do **1** first, then **2**, and measure each.
@@ -39,6 +36,8 @@ Goal: help a small stateless model (`apfel`/AFM, frozen weights) "learn" from pl
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **Inventory & gear management (`wear` / `wield` / `identify` / `sell` / `sac`)** (`parser.py`, `policy.py`, `session.py`, `session_state.py`, `skills.py`): Added `loot_equip_pending` (`wear all` after non-coin corpse loot), `parse_identify_output()` + `identified_items` cache, shopkeeper `identify` comparison (`remove` weaker wielded weapon vs `sell` weaker spare gear vs `sac` worthless), and generalized `get all <non-container>` blocking.
 
 - [x] **Post-death recovery goal** (`parser.py`, `session.py`, `skills.py`): Added `parse_equipment_items()`, `equipment` in `_kickoff_state()`, `needs_post_death_recovery()` (death or almost-empty `inventory` + `eq`), and `PostDeathRecoverySkill` (`priority 38`: check teleporter at `The Temple Of Midgaard` -> check ATM `balance` / withdraw -> buy & `wield` starter `dagger` at `The Weapon Shop`).
 

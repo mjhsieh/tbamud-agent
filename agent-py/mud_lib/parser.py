@@ -203,6 +203,24 @@ def parse_equipment_items(text: str) -> list[str]:
     return items
 
 
+def parse_identify_output(text: str) -> dict | None:
+    """Parse shopkeeper `identify <item>` output into type/damage/ac/wear stats."""
+    if "Cost to Sell:" not in text or "Type:" not in text:
+        return None
+    info: dict = {}
+    if (name_m := re.search(r"^Name:\s*(.+)$", text, re.MULTILINE)):
+        info["name"] = name_m.group(1).strip()
+    if (type_m := re.search(r"^Type:\s*(\S+)", text, re.MULTILINE)):
+        info["type"] = type_m.group(1).strip().upper()
+    if (wear_m := re.search(r"^Can be worn on:\s*(.+)$", text, re.MULTILINE)):
+        info["wear"] = wear_m.group(1).strip().upper()
+    if (dmg_m := re.search(r"average per-round damage of (\d+(?:\.\d+)?)", text, re.IGNORECASE)):
+        info["avg_dmg"] = float(dmg_m.group(1))
+    if (ac_m := re.search(r"AC-apply:\s*\[(-?\d+)\]", text, re.IGNORECASE)):
+        info["ac_apply"] = int(ac_m.group(1))
+    return info
+
+
 _ROOM_ITEM_MARKERS = (
     "was left here",
     "grows nearby",
