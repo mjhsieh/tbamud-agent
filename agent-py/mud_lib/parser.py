@@ -21,7 +21,6 @@ REVERSE_DIR = {"n": "s", "s": "n", "e": "w", "w": "e", "u": "d", "d": "u"}
 COMBAT_MARKERS = (
     "fighting for your life",
     "fighting you!",
-    "dead! r.i.p.",
     "hits you",
     "pierces you",
     "crushes you",
@@ -124,6 +123,8 @@ def parse_room(text: str) -> tuple[str | None, list[str]]:
 def is_in_combat(text: str) -> bool:
     """Return True if server output indicates active combat."""
     lower = text.lower()
+    if "dead! r.i.p." in lower and "fighting you!" not in lower and "fighting for your life" not in lower:
+        return False
     return any(m in lower for m in COMBAT_MARKERS)
 
 

@@ -898,6 +898,12 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 apply_post_llm_guards(s6, "combat round -> use 'wait'", "echo", "", "wait")[0],
                 "wait",
             )
+            s6.last_output = "The newbie monster is dead! R.I.P.\nYou receive 133 experience points.\n"
+            self.assertEqual(
+                apply_post_llm_guards(s6, "kick", "finish", "", "get all corpse")[0],
+                "get all corpse",
+            )
+            s6.last_output = ""
             s6.room_items = ["A handful of gold coins is lying here."]
             self.assertEqual(s6._prioritized_hint(["n"], None, {}, []), "Gold on ground -> use 'get coins'")
             s6.room_items = []

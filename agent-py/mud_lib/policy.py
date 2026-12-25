@@ -153,6 +153,7 @@ def _is_invalid_command(command: str, session=None) -> bool:
         or (len(words) >= 3 and words[0] == "look" and words[1] not in ("in", "at", "on"))
         or (len(words) >= 3 and words[0] == "get" and words[1] == "all" and words[2] not in _GET_ALL_CONTAINERS)
         or (len(words) >= 3 and words[0] == "get" and words[1] in ("gold", "coin", "coins") and words[2] in ("gold", "coin", "coins"))
+        or (words[0] == "kick" and session is not None and not is_in_combat(getattr(session, "last_output", "")) and "dead! r.i.p." in getattr(session, "last_output", "").lower())
     )
 
 
