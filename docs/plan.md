@@ -5,7 +5,7 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 ## Open
 
 ### Gameplay & Recovery Priorities
-- [ ] **Equip carried/ground armor when nearly naked** (`mud_lib/skills.py`): If `eq_items` has `<= 2` worn slots and `bag_items` already holds armor (`vest`, `sleeves`, `leggings`, etc.) at login, trigger `wear all` once (and optionally `get <kw>` for missing ground armor when nearly naked).
+- (All gameplay & recovery items completed.)
 
 ### Experimental: `apfel`/AFM Learning (Frozen Weights)
 Goal: help a small stateless model (`apfel`/AFM, frozen weights) "learn" from play without weight updates. The harness carries the experience; AFM only sees a short, relevant digest. **Order: measure first (1), then static syntax examples (2), then dynamic retrieval (3), and only then a trimmed lessons renderer (4).** Keep a feature only if it beats the baseline.
@@ -27,6 +27,8 @@ Rationale (from reviewing real failures): most observed `apfel` failures were no
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **Equip carried armor when nearly naked** (`session.py`, `session_state.py`, `skills.py`): When `eq_checked` and `len(eq_items) <= 2` and `bag_items` holds armor (`vest`, `sleeves`, etc.), `InventoryCleanupSkill` emits `Wear carried gear -> use 'wear all'` once (`_wear_all_checked`).
 
 - [x] **Inventory & gear management (`wear` / `wield` / `identify` / `sell` / `sac`)** (`parser.py`, `policy.py`, `session.py`, `session_state.py`, `skills.py`): Added `loot_equip_pending` (`wear all` after non-coin corpse loot), `parse_identify_output()` + `identified_items` cache, shopkeeper `identify` comparison (`remove` weaker wielded weapon vs `sell` weaker spare gear vs `sac` worthless), and generalized `get all <non-container>` blocking.
 

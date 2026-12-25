@@ -111,6 +111,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         self.eq_checked: bool = False
         self.has_wielded_weapon: bool = False
         self.loot_equip_pending: bool = False
+        self._wear_all_checked: bool = False
         self.identified_items: dict[str, dict[str, Any]] = {}
         self.worthless_items: list[str] = []
         self.has_teleporter: bool = False

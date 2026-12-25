@@ -351,8 +351,17 @@ class InventoryCleanupSkill(Skill):
                 return f"Worthless spare gear -> use 'sac {kw}'"
         if getattr(session, "loot_equip_pending", False) and "wear all" not in ctx.failed:
             return "Looted gear -> use 'wear all'"
-        at_shop = any(v in ctx.lower for v in _SHOP_VENDORS)
         bag_items = getattr(session, "bag_items", [])
+        eq_items = getattr(session, "eq_items", [])
+        if (
+            getattr(session, "eq_checked", False)
+            and len(eq_items) <= 2
+            and not getattr(session, "_wear_all_checked", False)
+            and "wear all" not in ctx.failed
+            and any(any(ak in item.lower() for ak in _ARMOR_GEAR_KEYWORDS) for item in bag_items)
+        ):
+            return "Wear carried gear -> use 'wear all'"
+        at_shop = any(v in ctx.lower for v in _SHOP_VENDORS)
         bag_full = bool(getattr(session, "bag_full", False))
         identified = getattr(session, "identified_items", {}) or {}
         if not bag_full:

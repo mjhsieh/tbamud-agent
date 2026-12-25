@@ -69,6 +69,7 @@ class SessionStateMixin:
                 self.corpse_sac_done = False
         elif cmd_lower == "wear all":
             self.loot_equip_pending = False
+            self._wear_all_checked = True
         elif cmd_lower == "sac corpse":
             self.empty_corpses = 0
             self.unlooted_corpses = 0

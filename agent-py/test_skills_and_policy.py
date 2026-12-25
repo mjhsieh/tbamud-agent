@@ -1101,6 +1101,14 @@ class TestSkillsAndPolicy(HarnessTestCase):
             # Stronger weapon in bag triggers remove of weaker wielded weapon
             s.identified_items["warhammer"]["avg_dmg"] = 7.0
             self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Stronger weapon (7.0>4.5) -> use 'remove sword'")
+            # Naked eq + armor in bag at login triggers wear all once
+            s.eq_checked = True
+            s.eq_items = ["<used as light> a torch", "<wielded> a shiny newbie dagger"]
+            s.bag_items = ["a bright green newbie vest"]
+            s._wear_all_checked = False
+            self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Wear carried gear -> use 'wear all'")
+            s.act("wear all")
+            self.assertTrue(s._wear_all_checked)
             # Weaponsmith ignores armor items (no identify vest loop)
             s.bag_items = ["a bright green newbie vest"]
             self.assertIsNone(InventoryCleanupSkill().hint(s, ctx))
@@ -1128,7 +1136,7 @@ class TestSkillsAndPolicy(HarnessTestCase):
             p_on = build_apfel_prompt(s, "hunt", [], sanitize=True, use_examples=True)
             self.assertNotIn("EXAMPLES:", p_off)
             self.assertIn("EXAMPLES:", p_on)
-            self.assertIn("get coins", p_on)
+            self.assertIn("sac corpse", p_on)
             self.assertLess(len(p_on) - len(p_off), 180)
 
     def test_recover_checks_atm_balance_and_withdraws_when_bank_gold_unknown(self) -> None:

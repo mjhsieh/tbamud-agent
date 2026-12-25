@@ -555,7 +555,6 @@ def _extract_last_error(text: str) -> str | None:
 
 
 _STATIC_SYNTAX_EXAMPLES = (
-    "gold on ground -> get coins",
     "corpse -> get all corpse",
     "empty corpse -> sac corpse",
     "shop -> identify <kw>",
