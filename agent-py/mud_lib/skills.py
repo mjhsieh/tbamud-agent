@@ -355,6 +355,10 @@ class InventoryCleanupSkill(Skill):
         if getattr(session, "loot_equip_pending", False) and "wear all" not in ctx.failed:
             return "Looted gear -> use 'wear all'"
         bag_items = getattr(session, "bag_items", [])
+        if getattr(session, "eq_checked", False) and not getattr(session, "has_wielded_weapon", False):
+            for kw in ("sword", "mace", "dagger", "axe", "club"):
+                if any(kw in item.lower() for item in bag_items) and f"wield {kw}" not in ctx.failed:
+                    return f"No wielded weapon -> use 'wield {kw}'"
         eq_items = getattr(session, "eq_items", [])
         if (
             getattr(session, "eq_checked", False)

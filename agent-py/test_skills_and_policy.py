@@ -1181,6 +1181,11 @@ class TestSkillsAndPolicy(HarnessTestCase):
             # Weaponsmith ignores armor items (no identify vest loop)
             s.bag_items = ["a bright green newbie vest"]
             self.assertIsNone(InventoryCleanupSkill().hint(s, ctx))
+            # Unwielded character with many items in bag still gets 'wield dagger'
+            s.has_wielded_weapon = False
+            s.eq_items = ["<used as light> a torch", "<worn on body> a vest", "<worn on neck> a collar"]
+            s.bag_items = ["a danish", "a canteen", "a dagger", "a second dagger"]
+            self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "No wielded weapon -> use 'wield dagger'")
 
             # Guard intervention rate excludes guardrail/hint-only bypasses from LLM denominator
             from mud_lib.session_logging import compute_guard_intervention_stats

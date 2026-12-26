@@ -370,8 +370,27 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             if self.bank_gold == 0:
                 self._bank_checked_empty = True
             self.memory.data["bank_gold"] = self.bank_gold
-        if "you wield " in low_out:
+        if (wield_m := re.search(r"you wield ([^.\n]+)\.", low_out)):
             self.has_wielded_weapon = True
+            wielded_item = wield_m.group(1).strip()
+            self.eq_items.append(f"<wielded> {wielded_item}")
+            for idx, item in enumerate(self.bag_items):
+                if wielded_item in item.lower() or item.lower() in wielded_item:
+                    self.bag_items.pop(idx)
+                    break
+        for wear_m in re.finditer(r"you wear ([^.\n]+?)(?:\s+(?:on|around|about)\s+[^.\n]+)?\.", low_out):
+            worn_item = wear_m.group(1).strip()
+            self.eq_items.append(f"<worn> {worn_item}")
+            for idx, item in enumerate(self.bag_items):
+                if worn_item in item.lower() or item.lower() in worn_item:
+                    self.bag_items.pop(idx)
+                    break
+        if cmd_lower.startswith(("sell ", "sac ", "junk ", "drop ")) and " " in cmd_lower and not any(err in out for err in FAILURE_MARKERS):
+            rem_kw = cmd_lower.split(None, 1)[1].strip()
+            for idx, item in enumerate(self.bag_items):
+                if rem_kw in item.lower():
+                    self.bag_items.pop(idx)
+                    break
         if cmd_lower.startswith("remove ") and "you stop using " in low_out:
             rem_kw = cmd_lower.split(None, 1)[1].strip()
             self.eq_items = [ln for ln in self.eq_items if rem_kw not in ln.lower()]
