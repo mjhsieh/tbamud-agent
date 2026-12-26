@@ -295,7 +295,7 @@ def unknown_npc_keyword(session) -> str | None:
         "bench", "plaque", "pedestal", "corn", "potato", "mushroom",
         "flower", "tree", "bush", "portal", "lever", "button",
     )
-    mob_verbs = r"\s+(?:is here|stands here|standing here|sits here|sitting here|is scuttling|is sneaking|is wandering|is roaming|is sniffing|is looking|is waiting)\b"
+    mob_verbs = r"\s+(?:is here|stands here|standing here|sits here|sitting here|is scuttling|is sneaking|is wandering|is roaming|is sniffing|is looking|is waiting|does\b)"
     considered = session.memory.data.get("mob_consider", {}) if session.memory else {}
     for raw_line in source[m.end():].splitlines():
         ansi_cls = classify_entity_line_ansi(raw_line) if use_raw else None
@@ -312,7 +312,7 @@ def unknown_npc_keyword(session) -> str | None:
             continue
         low = re.sub(r"^(?:there\s+(?:is|are)|here\s+(?:stands?|sits?|lies?|is))\s+(?:a|an|the)\s+", "", low)
         subj = re.split(
-            r"\s+(?:here\b|is|are|has|have|wants?|stands?|standing|sits?|sitting|lies?|lying|watches?|watching|looks?|looking|patrols?|patrolling|wanders?|wandering|waits?|waiting|walks?|runs?|flies?|floats?|roams?|springs?|laughs?|offers?|greets?|ignores?|rushes?|washes?|draws?|smiles?|stares?|waves?|peers?|attacks?|charges?|leaps?|jumps?|prowls?|lurks?|crouches?|blocks?|hovers?|bobs?|sings?|yells?|shouts?|screams?|growls?|snarls?|hisses?|sleeps?|rests?|circles?|paces?|crawls?|slithers?|creeps?|stomps?|lumbers?|stalks?|oozes?|swims?|glides?|scuttles?|dashes?|scampers?|forages?|darts?|hops?|flutters?|grazes?)\b",
+            r"\s+(?:here\b|is|are|has|have|does|do|wants?|stands?|standing|sits?|sitting|lies?|lying|watches?|watching|looks?|looking|patrols?|patrolling|wanders?|wandering|waits?|waiting|walks?|runs?|flies?|floats?|roams?|springs?|laughs?|offers?|greets?|ignores?|rushes?|washes?|draws?|smiles?|stares?|waves?|peers?|attacks?|charges?|leaps?|jumps?|prowls?|lurks?|crouches?|blocks?|hovers?|bobs?|sings?|yells?|shouts?|screams?|growls?|snarls?|hisses?|sleeps?|rests?|circles?|paces?|crawls?|slithers?|creeps?|stomps?|lumbers?|stalks?|oozes?|swims?|glides?|scuttles?|dashes?|scampers?|forages?|darts?|hops?|flutters?|grazes?)\b",
             low,
             maxsplit=1,
         )[0]
@@ -404,25 +404,29 @@ def prioritized_hint(
         open_cmd = f"open {door_m.group(1)} {last_dir}"
         if open_cmd not in failed:
             return f"Door closed -> use '{open_cmd}'"
-    if session.memory and hasattr(session.memory, "find_zone_card"):
+    too_high_label: str | None = None
+    if "this zone is above your recommended level" in lower:
+        too_high_label = "Current zone"
+    elif session.memory and hasattr(session.memory, "find_zone_card"):
         if (zcard := session.memory.find_zone_card(session.current_room)) is not None:
             lvl_m = re.match(r"^\s*(\d+)", str(zcard.get("levels", "")))
             if lvl_m and int(lvl_m.group(1)) > int(getattr(session, "level", 1)) + 2:
-                move_dir = getattr(session, "last_move_dir", "") or DIR_ALIASES.get(session.last_command.lower(), "")
-                rev = REVERSE_DIR.get(move_dir)
-                zname = zcard.get("name", "?")
-                zlvls = zcard.get("levels", "?")
-                if rev and rev not in failed:
-                    return f"Zone {zname} ({zlvls}) too high for L{session.level} -> back out via '{rev}'"
-                if getattr(session, "has_teleporter", False):
-                    return f"Zone {zname} ({zlvls}) too high for L{session.level} -> use 'recall'"
-                for safe_target in ("The Temple Square", "The Temple Of Midgaard"):
-                    if session.memory.find_path(session.current_room or "", safe_target) is not None:
-                        return f"Zone {zname} ({zlvls}) too high for L{session.level} -> use 'goto {safe_target}'"
-                room_exits = session.memory.data.get("rooms", {}).get(session.current_room or "", {}).get("exits", [])
-                for exit_dir in room_exits:
-                    if exit_dir not in failed:
-                        return f"Zone {zname} ({zlvls}) too high for L{session.level} -> leave via '{exit_dir}'"
+                too_high_label = f"Zone {zcard.get('name', '?')} ({zcard.get('levels', '?')})"
+    if too_high_label is not None:
+        move_dir = getattr(session, "last_move_dir", "") or DIR_ALIASES.get(session.last_command.lower(), "")
+        rev = REVERSE_DIR.get(move_dir)
+        if rev and rev not in failed:
+            return f"{too_high_label} too high for L{session.level} -> back out via '{rev}'"
+        if getattr(session, "has_teleporter", False):
+            return f"{too_high_label} too high for L{session.level} -> use 'recall'"
+        if session.memory:
+            for safe_target in ("The Temple Square", "The Temple Of Midgaard"):
+                if session.memory.find_path(session.current_room or "", safe_target) is not None:
+                    return f"{too_high_label} too high for L{session.level} -> use 'goto {safe_target}'"
+            room_exits = session.memory.data.get("rooms", {}).get(session.current_room or "", {}).get("exits", [])
+            for exit_dir in room_exits:
+                if exit_dir not in failed:
+                    return f"{too_high_label} too high for L{session.level} -> leave via '{exit_dir}'"
     exits_m = re.search(r"\[\s*exits:[^\]]*\]", lower)
     search_text = lower[exits_m.end():] if exits_m else lower
     live_lower = "\n".join(l for l in search_text.splitlines() if "corpse of" not in l)

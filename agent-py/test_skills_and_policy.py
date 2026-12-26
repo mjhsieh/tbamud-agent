@@ -916,6 +916,18 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 s6._prioritized_hint([], None, {}, []),
                 "Zone Chessboard (12-20) too high for L7 -> back out via 'w'",
             )
+            # Server 'above your recommended level' warning triggers back-out even without zone card
+            s6.level = 1
+            s6.last_move_dir = "e"
+            s6.current_room = "The City Entrance [e,w]"
+            s6.last_output = "This zone is above your recommended level.\nThe City Entrance\n[ Exits: e w ]\n20H 100M 74V >"
+            self.assertEqual(
+                s6._prioritized_hint([], None, {}, []),
+                "Current zone too high for L1 -> back out via 'w'",
+            )
+            # 'A horse does horsely things here.' extracts 'horse', not 'things'
+            s6.last_output = "The Corral\n[ Exits: n ]\nA horse does horsely things here.\n"
+            self.assertEqual(unknown_npc_keyword(s6), "horse")
             s6.last_output = "The newbie monster is dead! R.I.P.\nYou receive 133 experience points.\n"
             self.assertEqual(
                 apply_post_llm_guards(s6, "kick", "finish", "", "get all corpse")[0],
