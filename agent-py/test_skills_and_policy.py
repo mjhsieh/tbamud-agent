@@ -916,6 +916,20 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 s6._prioritized_hint([], None, {}, []),
                 "Zone Chessboard (12-20) too high for L7 -> back out via 'w'",
             )
+            # Stepping into a too-high zone records the entry edge failed on prev_room so BFS won't re-enter
+            s_cb = self._make_session(tmp, [
+                "The Great Chessboard Of Midgaard\n   Gate.\n[ Exits: e w ]\n90H 100M 71V >",
+            ])
+            s_cb.level = 7
+            s_cb.memory.ensure_room("The Dirt Path [e,w]", ["e", "w"])
+            s_cb.memory.ensure_room("The Great Chessboard Of Midgaard [e,w]", ["e", "w"])
+            s_cb.memory.ensure_room("Inside Chessboard [e]", ["e"])
+            s_cb.memory.record_move("The Dirt Path [e,w]", "w", "The Great Chessboard Of Midgaard [e,w]")
+            s_cb.memory.record_move("The Great Chessboard Of Midgaard [e,w]", "w", "Inside Chessboard [e]")
+            s_cb.current_room = "The Dirt Path [e,w]"
+            s_cb.act("w")
+            self.assertIn("w", s_cb.memory.effective_failed_commands("The Dirt Path [e,w]"))
+            self.assertIsNone(s_cb.memory.next_step_to_unexplored("The Dirt Path [e,w]"))
             # Server 'above your recommended level' warning triggers back-out even without zone card
             s6.level = 1
             s6.last_move_dir = "e"
