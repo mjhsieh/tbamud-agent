@@ -14,7 +14,7 @@ class SessionNavMixin:
 
     def _satisfied_edge_reqs(self) -> set[str]:
         """Return ontology edge requirements satisfied by items currently in `bag_items`."""
-        reqs: set[str] = set()
+        reqs: set[str] = {f"level_{lvl}" for lvl in range(1, int(getattr(self, "level", 1)) + 1)}
         if self.has_teleporter:
             reqs.add("teleporter")
         for item in self.bag_items:

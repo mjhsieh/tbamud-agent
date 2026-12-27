@@ -280,14 +280,16 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         self._sync_room_from_text(out, move_dir=move_dir)
         self._sync_contains_from_text(out, cmd_lower, self.current_room != prev_room)
         if move_dir and prev_room and self.current_room and self.current_room != prev_room:
-            too_high = "this zone is above your recommended level" in low_out
-            if not too_high and (zcard := self.memory.find_zone_card(self.current_room)) is not None:
+            too_high_req: str | None = None
+            if (zcard := self.memory.find_zone_card(self.current_room)) is not None:
                 lvl_m = re.match(r"^\s*(\d+)", str(zcard.get("levels", "")))
                 if lvl_m and int(lvl_m.group(1)) > int(self.level) + 2:
-                    too_high = True
-            if too_high:
+                    too_high_req = f"level_{int(lvl_m.group(1))}"
+            if too_high_req is None and "this zone is above your recommended level" in low_out:
+                too_high_req = f"level_{int(self.level) + 3}"
+            if too_high_req is not None:
                 self.memory.record_failure(prev_room, move_dir)
-                self.memory.record_edge_meta(prev_room, move_dir)
+                self.memory.record_edge_meta(prev_room, move_dir, requires=too_high_req)
         if self.current_room and not any(err in out for err in FAILURE_MARKERS) and "huh!?" not in low_out:
             if cmd_lower.startswith("teleport "):
                 kw = cmd_lower.split(None, 1)[1].strip()

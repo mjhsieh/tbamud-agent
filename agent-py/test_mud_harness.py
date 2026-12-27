@@ -786,7 +786,7 @@ class TestMudMcp(HarnessTestCase):
 
             # Without boat: Island blocked; with boat: Island reachable
             s.bag_items = ["a lantern"]
-            self.assertEqual(s._satisfied_edge_reqs(), set())
+            self.assertEqual(s._satisfied_edge_reqs(), {"level_1"})
             self.assertIsNone(s.memory.find_path("Dock [e,n]", "Island", satisfied_reqs=s._satisfied_edge_reqs()))
             s.bag_items = ["a small boat"]
             self.assertIn("boat", s._satisfied_edge_reqs())

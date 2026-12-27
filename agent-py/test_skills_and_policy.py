@@ -928,8 +928,13 @@ class TestSkillsAndPolicy(HarnessTestCase):
             s_cb.memory.record_move("The Great Chessboard Of Midgaard [e,w]", "w", "Inside Chessboard [e]")
             s_cb.current_room = "The Dirt Path [e,w]"
             s_cb.act("w")
-            self.assertIn("w", s_cb.memory.effective_failed_commands("The Dirt Path [e,w]"))
-            self.assertIsNone(s_cb.memory.next_step_to_unexplored("The Dirt Path [e,w]"))
+            self.assertIn("w", s_cb.memory.effective_failed_commands("The Dirt Path [e,w]", satisfied_reqs=s_cb._satisfied_edge_reqs()))
+            self.assertIsNone(s_cb.memory.next_step_to_unexplored("The Dirt Path [e,w]", satisfied_reqs=s_cb._satisfied_edge_reqs()))
+            # Backing out ('e') clears failed list via reverse record_move, but level_12 edge_meta keeps it blocked until L12
+            s_cb.memory.record_move("The Dirt Path [e,w]", "w", "The Great Chessboard Of Midgaard [e,w]")
+            self.assertIsNone(s_cb.memory.next_step_to_unexplored("The Dirt Path [e,w]", satisfied_reqs=s_cb._satisfied_edge_reqs()))
+            s_cb.level = 12
+            self.assertIsNotNone(s_cb.memory.next_step_to_unexplored("The Dirt Path [e,w]", satisfied_reqs=s_cb._satisfied_edge_reqs()))
             # Server 'above your recommended level' warning triggers back-out even without zone card
             s6.level = 1
             s6.last_move_dir = "e"
