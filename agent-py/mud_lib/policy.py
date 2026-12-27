@@ -415,14 +415,16 @@ def prioritized_hint(
     if too_high_label is not None:
         move_dir = getattr(session, "last_move_dir", "") or DIR_ALIASES.get(session.last_command.lower(), "")
         rev = REVERSE_DIR.get(move_dir)
-        if rev and rev not in failed:
-            return f"{too_high_label} too high for L{session.level} -> back out via '{rev}'"
         if getattr(session, "has_teleporter", False):
             return f"{too_high_label} too high for L{session.level} -> use 'recall'"
         if session.memory:
+            reqs = session._satisfied_edge_reqs() if hasattr(session, "_satisfied_edge_reqs") else set()
             for safe_target in ("The Temple Square", "The Temple Of Midgaard"):
-                if session.memory.find_path(session.current_room or "", safe_target) is not None:
+                if f"goto {safe_target}" not in failed and session.memory.find_path(session.current_room or "", safe_target, satisfied_reqs=reqs) is not None:
                     return f"{too_high_label} too high for L{session.level} -> use 'goto {safe_target}'"
+        if rev and rev not in failed:
+            return f"{too_high_label} too high for L{session.level} -> back out via '{rev}'"
+        if session.memory:
             room_exits = session.memory.data.get("rooms", {}).get(session.current_room or "", {}).get("exits", [])
             for exit_dir in room_exits:
                 if exit_dir not in failed:

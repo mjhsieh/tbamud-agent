@@ -939,6 +939,13 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 s6._prioritized_hint([], None, {}, []),
                 "Current zone too high for L1 -> back out via 'w'",
             )
+            # Deep inside a high-level zone with a mapped path to Temple Square -> goto instead of w<->e ping-pong
+            s6.memory.ensure_room("The Temple Square", ["e"])
+            s6.memory.record_move("The City Entrance [e,w]", "e", "The Temple Square")
+            self.assertEqual(
+                s6._prioritized_hint([], None, {}, []),
+                "Current zone too high for L1 -> use 'goto The Temple Square'",
+            )
             # 'A horse does horsely things here.' extracts 'horse', not 'things'
             s6.last_output = "The Corral\n[ Exits: n ]\nA horse does horsely things here.\n"
             self.assertEqual(unknown_npc_keyword(s6), "horse")
