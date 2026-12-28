@@ -456,6 +456,15 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
                 self._just_considered_safe = target
             else:
                 self._just_considered_safe = None
+        elif (
+            cmd_lower.startswith("look ")
+            and " " in cmd_lower
+            and self._just_considered_safe
+            and cmd_lower.split(None, 1)[1].strip() == self._just_considered_safe.lower()
+            and not any(err in out for err in FAILURE_MARKERS)
+            and "leaves " not in low_out
+        ):
+            pass
         else:
             self._just_considered_safe = None
         if cmd_lower.startswith("look ") and " " in cmd_lower:

@@ -935,6 +935,15 @@ class TestSkillsAndPolicy(HarnessTestCase):
             self.assertIsNone(s_cb.memory.next_step_to_unexplored("The Dirt Path [e,w]", satisfied_reqs=s_cb._satisfied_edge_reqs()))
             s_cb.level = 12
             self.assertIsNotNone(s_cb.memory.next_step_to_unexplored("The Dirt Path [e,w]", satisfied_reqs=s_cb._satisfied_edge_reqs()))
+            # consider thing -> look thing (returns 'creepy crawler' alias) preserves _just_considered_safe -> kill thing
+            s_lk = self._make_session(tmp, [
+                "The perfect match!\n",
+                "Yuck! Disgusting bug.\nThe creepy crawler is in excellent condition.\n",
+            ])
+            s_lk.act("consider thing")
+            self.assertEqual(s_lk._prioritized_hint(["s"], None, {}, []), "Inspect NPC -> use 'look thing'")
+            s_lk.act("look thing")
+            self.assertEqual(s_lk._prioritized_hint(["s"], None, {}, []), "Safe XP target -> use 'kill thing'")
             # Server 'above your recommended level' warning triggers back-out even without zone card
             s6.level = 1
             s6.last_move_dir = "e"
