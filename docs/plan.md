@@ -4,6 +4,13 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 
 ## Open
 
+### Next Up
+- [ ] **Gear-switching skill (`remove` weaker → `wear`/`wield` stronger)** (`mud_lib/skills.py`, `mud_lib/session.py`, `mud_lib/parser.py`):
+  - Extend `InventoryCleanupSkill` (or extract a dedicated `GearManagementSkill`) beyond weapons-only comparison:
+    - Compare identified armor (`ac_apply`) and light (`hours` remaining) against currently equipped items in the same wear slot, not just `<wielded>` weapons.
+    - When carried gear is strictly better than an occupied slot, trigger `remove <old_kw>` → `wear <new_kw>` / `wield <new_kw>` (with `remove ` + `wear`/`wield` guardrails and `eq_items` slot tracking).
+    - Also allow swapping in a fresh light (`hold <new_light>`) before a dark-room failure when carrying a spare torch/lantern.
+
 ### Future / Nice-to-Have
 - [ ] **Goal-driven CLI & natural-language goal parsing** (`mud_lib/policy.py`, `mud_agent.py`, optional `mud_cli.py`):
   - Parse natural-language goals (e.g. `"go hunt in the newbie zone"`, `"explore haon dor"`, `"buy a long sword"`) into a structured `{mode, target_zone/room, item}` spec using zone cards/aliases + optional LLM fallback.
