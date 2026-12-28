@@ -53,18 +53,19 @@ class SessionStateMixin:
                 if clue not in self.room_clues:
                     self.room_clues.append(clue)
 
-        if "is dead! r.i.p." in low:
+        for gm in re.finditer(r"you get ([^.\n]+) from (?:the )?corpse of ", text, re.IGNORECASE):
+            got_item = gm.group(1).strip().lower()
+            if "coin" not in got_item:
+                self.loot_equip_pending = True
+
+        if "is dead! r.i.p." in low and not getattr(self, "auto_loot", False):
             self.unlooted_corpses += 1
             self.corpse_loot_done = False
             self.corpse_sac_done = False
         if cmd_lower == "get all corpse":
             self.unlooted_corpses = 0
             self.corpse_loot_done = True
-            for gm in re.finditer(r"you get ([^.\n]+) from ", text, re.IGNORECASE):
-                got_item = gm.group(1).strip().lower()
-                if "coin" not in got_item:
-                    self.loot_equip_pending = True
-            if "seems to be empty" in low:
+            if "seems to be empty" in low and not getattr(self, "auto_sac", False):
                 self.empty_corpses = max(self.empty_corpses, 1)
                 self.corpse_sac_done = False
         elif cmd_lower == "wear all":
@@ -86,7 +87,7 @@ class SessionStateMixin:
         elif cmd_lower.startswith("read "):
             read_kw = cmd_lower.split(None, 1)[1].strip()
             self.room_clues = [c for c in self.room_clues if c != read_kw]
-        elif "the corpse of" in low and "seems to be empty" in low:
+        elif "the corpse of" in low and "seems to be empty" in low and not getattr(self, "auto_sac", False):
             self.empty_corpses = max(self.empty_corpses, 1)
             self.unlooted_corpses = 0
             self.corpse_sac_done = False

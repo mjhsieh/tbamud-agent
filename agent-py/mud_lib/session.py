@@ -112,6 +112,8 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         self.eq_items: list[str] = []
         self.eq_checked: bool = False
         self.has_wielded_weapon: bool = False
+        self.auto_loot: bool = False
+        self.auto_sac: bool = False
         self.loot_equip_pending: bool = False
         self._wear_all_checked: bool = False
         self.identified_items: dict[str, dict[str, Any]] = {}
@@ -176,9 +178,9 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             raise
 
     def _kickoff_state(self) -> None:
-        """Populate level, max_hp/max_mv, position, food, water, and eq on connect."""
+        """Populate level, max_hp/max_mv, position, food, water, eq, and auto-toggles on connect."""
         opening = self.last_output
-        for cmd in ("score", "inventory", "equipment"):
+        for cmd in ("score", "inventory", "equipment", "toggle"):
             self.act(cmd, debounce=0.35)
         self.last_output = opening
 
@@ -381,7 +383,26 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             if self.bank_gold == 0:
                 self._bank_checked_empty = True
             self.memory.data["bank_gold"] = self.bank_gold
-        if (wield_m := re.search(r"you wield ([^.\n]+)\.", low_out)):
+        if "autoloot:" in low_out:
+            if "autoloot: off" in low_out:
+                self.act("autoloot", debounce=0.25)
+            else:
+                self.auto_loot = True
+            if "autogold: off" in low_out:
+                self.act("autogold", debounce=0.25)
+            if "autosac: off" in low_out:
+                self.act("autosac", debounce=0.25)
+            else:
+                self.auto_sac = True
+        if "autoloot enabled" in low_out or "autoloot on" in low_out:
+            self.auto_loot = True
+        elif "autoloot disabled" in low_out or "autoloot off" in low_out:
+            self.auto_loot = False
+        if "autosac enabled" in low_out or "autosac on" in low_out:
+            self.auto_sac = True
+        elif "autosac disabled" in low_out or "autosac off" in low_out:
+            self.auto_sac = False
+        if "you wield " in low_out and (wield_m := re.search(r"you wield ([^.\n]+)\.", low_out)):
             self.has_wielded_weapon = True
             wielded_item = wield_m.group(1).strip()
             self.eq_items.append(f"<wielded> {wielded_item}")

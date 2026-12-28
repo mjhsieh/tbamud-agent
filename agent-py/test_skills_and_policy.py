@@ -1221,6 +1221,21 @@ class TestSkillsAndPolicy(HarnessTestCase):
             s.eq_items = ["<used as light> a torch", "<worn on body> a vest", "<worn on neck> a collar"]
             s.bag_items = ["a danish", "a canteen", "a dagger", "a second dagger"]
             self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "No wielded weapon -> use 'wield dagger'")
+            # AutoLoot/AutoSac ON suppresses corpse_loot/corpse_sac while still triggering wear all on looted gear
+            s_auto = self._make_session(tmp, [
+                "AutoLoot: OFF  AutoGold: OFF  AutoSac: OFF\n",
+                "Autoloot enabled.\n",
+                "Autogold enabled.\n",
+                "Autosac enabled.\n",
+                "The newbie monster is dead! R.I.P.\nYou get a bright green newbie vest from the corpse of the newbie monster.\n",
+            ])
+            s_auto.act("toggle")
+            self.assertTrue(s_auto.auto_loot)
+            self.assertTrue(s_auto.auto_sac)
+            s_auto.act("wait")
+            self.assertEqual(s_auto.unlooted_corpses, 0)
+            self.assertEqual(s_auto.empty_corpses, 0)
+            self.assertTrue(s_auto.loot_equip_pending)
 
             # Guard intervention rate excludes guardrail/hint-only bypasses from LLM denominator
             from mud_lib.session_logging import compute_guard_intervention_stats
