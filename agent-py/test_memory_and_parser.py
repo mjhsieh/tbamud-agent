@@ -363,13 +363,10 @@ class TestMemoryAndParser(HarnessTestCase):
                 "You are standing.",
                 "You are carrying:\na canteen\n( 2) a danish pastry\n",
                 "You are using:\n<wielded>             a long sword\n",
-                "AutoLoot: ON   AutoGold: ON   AutoSac: ON\n",
             ])
             s.last_output = "The Muddy Sewer\n   Mud.\n[ Exits: n e ]\n80H 100M 64V >"
             s._kickoff_state()
-            self.assertEqual(s.client.sent, ["score", "inventory", "equipment", "toggle"])
-            self.assertTrue(s.auto_loot)
-            self.assertTrue(s.auto_sac)
+            self.assertEqual(s.client.sent, ["score", "inventory", "equipment"])
             self.assertTrue(s.eq_checked)
             self.assertTrue(s.has_wielded_weapon)
             self.assertEqual(s.level, 6)

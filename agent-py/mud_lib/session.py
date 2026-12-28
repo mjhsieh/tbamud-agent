@@ -113,7 +113,10 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         self.eq_checked: bool = False
         self.has_wielded_weapon: bool = False
         self.auto_loot: bool = False
+        self.auto_gold: bool = False
         self.auto_sac: bool = False
+        self.toggles_checked: bool = False
+        self._toggles_pending: bool = False
         self.loot_equip_pending: bool = False
         self._wear_all_checked: bool = False
         self.identified_items: dict[str, dict[str, Any]] = {}
@@ -170,6 +173,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             self._sync_position_from_text(opening)
             self._sync_light_from_text(opening)
             self._sync_room_from_text(opening)
+            self._toggles_pending = True
             self._kickoff_state()
             self.memory.save()
             return self._format_turn_result(opening)
@@ -178,9 +182,9 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             raise
 
     def _kickoff_state(self) -> None:
-        """Populate level, max_hp/max_mv, position, food, water, eq, and auto-toggles on connect."""
+        """Populate level, max_hp/max_mv, position, food, water, and eq on connect."""
         opening = self.last_output
-        for cmd in ("score", "inventory", "equipment", "toggle"):
+        for cmd in ("score", "inventory", "equipment"):
             self.act(cmd, debounce=0.35)
         self.last_output = opening
 
@@ -384,20 +388,18 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
                 self._bank_checked_empty = True
             self.memory.data["bank_gold"] = self.bank_gold
         if "autoloot:" in low_out:
-            if "autoloot: off" in low_out:
-                self.act("autoloot", debounce=0.25)
-            else:
-                self.auto_loot = True
-            if "autogold: off" in low_out:
-                self.act("autogold", debounce=0.25)
-            if "autosac: off" in low_out:
-                self.act("autosac", debounce=0.25)
-            else:
-                self.auto_sac = True
+            self.toggles_checked = True
+            self.auto_loot = "autoloot: on" in low_out
+            self.auto_gold = "autogold: on" in low_out
+            self.auto_sac = "autosac: on" in low_out
         if "autoloot enabled" in low_out or "autoloot on" in low_out:
             self.auto_loot = True
         elif "autoloot disabled" in low_out or "autoloot off" in low_out:
             self.auto_loot = False
+        if "autogold enabled" in low_out or "autogold on" in low_out:
+            self.auto_gold = True
+        elif "autogold disabled" in low_out or "autogold off" in low_out:
+            self.auto_gold = False
         if "autosac enabled" in low_out or "autosac on" in low_out:
             self.auto_sac = True
         elif "autosac disabled" in low_out or "autosac off" in low_out:

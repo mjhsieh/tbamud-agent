@@ -1042,6 +1042,7 @@ class TestSkillsAndPolicy(HarnessTestCase):
             [sk.name for sk in DEFAULT_SKILLS.skills],
             [
                 "light_management",
+                "auto_toggle",
                 "teleporter_pickup",
                 "corpse_loot",
                 "corpse_sac",
@@ -1221,7 +1222,8 @@ class TestSkillsAndPolicy(HarnessTestCase):
             s.eq_items = ["<used as light> a torch", "<worn on body> a vest", "<worn on neck> a collar"]
             s.bag_items = ["a danish", "a canteen", "a dagger", "a second dagger"]
             self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "No wielded weapon -> use 'wield dagger'")
-            # AutoLoot/AutoSac ON suppresses corpse_loot/corpse_sac while still triggering wear all on looted gear
+            # AutoToggleSkill checks toggle once and enables AutoLoot/AutoGold/AutoSac
+            from mud_lib.skills import AutoToggleSkill
             s_auto = self._make_session(tmp, [
                 "AutoLoot: OFF  AutoGold: OFF  AutoSac: OFF\n",
                 "Autoloot enabled.\n",
@@ -1229,8 +1231,19 @@ class TestSkillsAndPolicy(HarnessTestCase):
                 "Autosac enabled.\n",
                 "The newbie monster is dead! R.I.P.\nYou get a bright green newbie vest from the corpse of the newbie monster.\n",
             ])
+            s_auto._toggles_pending = True
+            s_auto.toggles_checked = False
+            self.assertEqual(AutoToggleSkill().hint(s_auto, ctx), "Check auto-toggles -> use 'toggle'")
             s_auto.act("toggle")
+            self.assertEqual(AutoToggleSkill().hint(s_auto, ctx), "Enable AutoLoot -> use 'autoloot'")
+            s_auto.act("autoloot")
+            self.assertEqual(AutoToggleSkill().hint(s_auto, ctx), "Enable AutoGold -> use 'autogold'")
+            s_auto.act("autogold")
+            self.assertEqual(AutoToggleSkill().hint(s_auto, ctx), "Enable AutoSac -> use 'autosac'")
+            s_auto.act("autosac")
+            self.assertIsNone(AutoToggleSkill().hint(s_auto, ctx))
             self.assertTrue(s_auto.auto_loot)
+            self.assertTrue(s_auto.auto_gold)
             self.assertTrue(s_auto.auto_sac)
             s_auto.act("wait")
             self.assertEqual(s_auto.unlooted_corpses, 0)

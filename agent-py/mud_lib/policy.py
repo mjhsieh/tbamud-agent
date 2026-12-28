@@ -716,7 +716,7 @@ def resolve_guardrail_command(
     if hint_cmd is None:
         return None
     guardrail = (
-        hint_cmd in ("flee", "wake", "stand", "recall", "recover", "sac corpse", "get coins")
+        hint_cmd in ("flee", "wake", "stand", "recall", "recover", "sac corpse", "get coins", "toggle", "autoloot", "autogold", "autosac")
         or hint_cmd.lower().startswith(("consider ", "open ", "unlock ", "goto ", "remove "))
         or (hint_line or "").startswith(("Follow path ->", "Dark & "))
         or (getattr(session, "position", "standing") != "standing" and hint_cmd in ("wait", "score"))

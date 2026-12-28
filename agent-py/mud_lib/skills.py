@@ -210,6 +210,28 @@ class LightManagementSkill(Skill):
         return f"general store -> buy {light_item} -> hold {light_item}"
 
 
+class AutoToggleSkill(Skill):
+    """Check `toggle` once and enable AutoLoot, AutoGold, and AutoSac if OFF."""
+
+    name = "auto_toggle"
+    priority = 15
+
+    def hint(self, session: Any, ctx: SkillContext) -> str | None:
+        if ctx.in_combat or not getattr(session, "_toggles_pending", False):
+            return None
+        if not getattr(session, "toggles_checked", False):
+            if "toggle" not in ctx.failed:
+                return "Check auto-toggles -> use 'toggle'"
+            return None
+        if not getattr(session, "auto_loot", False) and "autoloot" not in ctx.failed:
+            return "Enable AutoLoot -> use 'autoloot'"
+        if not getattr(session, "auto_gold", False) and "autogold" not in ctx.failed:
+            return "Enable AutoGold -> use 'autogold'"
+        if not getattr(session, "auto_sac", False) and "autosac" not in ctx.failed:
+            return "Enable AutoSac -> use 'autosac'"
+        return None
+
+
 class CorpseAndPracticeSkill(Skill):
     """Loot/sacrifice corpses, pick up teleporters, and practice on level-up."""
 
@@ -583,6 +605,7 @@ def load_skills_from_dir(skills_dir: pathlib.Path = SKILLS_DIR) -> SkillRegistry
         recipes.append(CorpseAndPracticeSkill())
     return SkillRegistry([
         LightManagementSkill(),
+        AutoToggleSkill(),
         *recipes,
         PostDeathRecoverySkill(),
         BankingAndUpgradeSkill(**banking_cfg),
