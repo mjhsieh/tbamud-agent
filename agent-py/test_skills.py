@@ -1063,5 +1063,26 @@ class TestSkills(HarnessTestCase):
             ctx2 = SkillContext(lower=s.last_output.lower(), in_combat=False, stats={}, failed=[])
             self.assertIsNone(AutoToggleSkill().hint(s, ctx2))
 
+    def test_hold_lantern_syncs_light_slot_and_clears_bag(self) -> None:
+        from mud_lib.skills import LightManagementSkill, SkillContext
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "You are using:\n<used as light>      a torch\n<wielded>            a dagger\n90H 100M 53V >",
+                "The grocer tells you, 'That'll be 76 coins, please.'\nYou now have a lantern.\n90H 100M 53V >",
+                "You stop using a torch.\n90H 100M 53V >",
+                "You light a lantern and hold it.\n90H 100M 53V >",
+            ])
+            s.act("eq")
+            s.act("buy lantern")
+            self.assertIn("a lantern", s.bag_items)
+            s.act("remove torch")
+            self.assertNotIn("used as light", s.eq_slots)
+            s.act("hold lantern")
+            self.assertEqual(s.eq_slots.get("used as light", {}).get("kw"), "lantern")
+            self.assertNotIn("a lantern", s.bag_items)
+            ctx = SkillContext(lower=s.last_output.lower(), in_combat=False, stats={}, failed=[])
+            self.assertIsNone(LightManagementSkill().hint(s, ctx))
+
 if __name__ == "__main__":
     unittest.main()

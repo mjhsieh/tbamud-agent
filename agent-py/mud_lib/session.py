@@ -465,7 +465,24 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
                 if rem_kw in item.lower():
                     self.bag_items.pop(idx)
                     break
-        if cmd_lower.startswith("remove ") and "you stop using " in low_out:
+        if cmd_lower.startswith("hold ") and (
+            hold_m := re.search(r"you (?:light|hold) ([^.\n]+?)(?: and hold it)?\.", low_out)
+        ):
+            held_item = hold_m.group(1).strip()
+            is_light = "you light " in low_out or any(
+                lk in held_item for lk in ("jar", "lantern", "torch", "candle", "light")
+            )
+            slot_tag = "<used as light>" if is_light else "<held>"
+            self.eq_items = [ln for ln in self.eq_items if slot_tag not in ln.lower()]
+            self.eq_items.append(f"{slot_tag} {held_item}")
+            self.eq_slots = parse_equipment_slots(self.eq_items)
+            if is_light:
+                self.light_out = False
+            for idx, item in enumerate(self.bag_items):
+                if held_item in item.lower() or item.lower() in held_item:
+                    self.bag_items.pop(idx)
+                    break
+        if cmd_lower.startswith("remove ") and ("you stop using " in low_out or "you don't seem to be using" in low_out):
             rem_kw = cmd_lower.split(None, 1)[1].strip()
             if (stop_m := re.search(r"you stop using ([^.\n]+)\.", low_out)):
                 stopped_item = stop_m.group(1).strip()

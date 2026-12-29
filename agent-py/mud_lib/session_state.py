@@ -21,6 +21,7 @@ FAILURE_MARKERS = (
     "They aren't here",
     "Consider killing who?",
     "You don't seem to have",
+    "You don't seem to be using",
     "It seems to be locked",
     "It is locked",
     "The grate seems to be closed",
