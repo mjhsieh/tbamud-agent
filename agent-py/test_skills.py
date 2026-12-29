@@ -658,6 +658,32 @@ class TestSkills(HarnessTestCase):
             s.identified_items["warhammer"]["avg_dmg"] = 7.0
             s.identified_items["dagger"] = {"avg_dmg": 2.5}
             self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Stronger weapon (7.0>2.5) -> use 'remove dagger'")
+
+            # Stronger armor in bag removes weaker worn armor and equips stronger one without ping-pong
+            from mud_lib.policy import resolve_guardrail_command
+            s_arm = self._make_session(tmp, [
+                "You are using:\n<worn on head>       a leather cap\n<used as light>      a torch (lit)\n<wielded>            a dagger\n90H 100M 90V >",
+                "You stop using a leather cap.\n90H 100M 90V >",
+                "You wear an iron helm on your head.\n90H 100M 90V >",
+            ])
+            s_arm.act("eq")
+            s_arm.bag_items = ["an iron helm"]
+            s_arm.identified_items = {
+                "cap": {"type": "ARMOR", "wear": "TAKE HEAD", "ac_apply": 1},
+                "helm": {"type": "ARMOR", "wear": "TAKE HEAD", "ac_apply": 4},
+            }
+            ctx_arm = SkillContext(lower="the armorer stands here.", in_combat=False, stats={}, failed=[])
+            self.assertEqual(InventoryCleanupSkill().hint(s_arm, ctx_arm), "Stronger armor (4>1) -> use 'remove cap'")
+            s_arm.act("remove cap")
+            self.assertIn("a leather cap", s_arm.bag_items)
+            hint_wear = InventoryCleanupSkill().hint(s_arm, ctx_arm)
+            self.assertEqual(hint_wear, "Equip better armor -> use 'wear helm'")
+            self.assertEqual(resolve_guardrail_command(s_arm, hint_wear, "wear helm"), ("wear helm", f"(guardrail: {hint_wear})"))
+            s_arm.act("wear helm")
+            self.assertEqual(s_arm.eq_slots["worn on head"]["kw"], "helm")
+            self.assertNotIn("an iron helm", s_arm.bag_items)
+            # Now cap (AC 1) is weaker than worn helm (AC 4), so it only sells at shop (never removes helm)
+            self.assertEqual(InventoryCleanupSkill().hint(s_arm, ctx_arm), "Extra gear at shop -> use 'sell cap'")
             # Naked eq + armor in bag at login triggers wear all once
             s.eq_checked = True
             s.eq_items = ["<used as light> a torch", "<wielded> a shiny newbie dagger"]

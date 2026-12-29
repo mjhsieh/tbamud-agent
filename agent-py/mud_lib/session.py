@@ -424,9 +424,12 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
                 if wielded_item in item.lower() or item.lower() in wielded_item:
                     self.bag_items.pop(idx)
                     break
-        for wear_m in re.finditer(r"you wear ([^.\n]+?)(?:\s+(?:on|around|about)\s+[^.\n]+)?\.", low_out):
+        for wear_m in re.finditer(r"you wear ([^.\n]+?)(?:\s+(on|around|about)\s+(?:your\s+)?([^.\n]+))?\.", low_out):
             worn_item = wear_m.group(1).strip()
-            self.eq_items.append(f"<worn> {worn_item}")
+            prep = wear_m.group(2)
+            part = wear_m.group(3)
+            slot_tag = f"<worn {prep} {part}>" if prep and part else "<worn>"
+            self.eq_items.append(f"{slot_tag} {worn_item}")
             self.eq_slots = parse_equipment_slots(self.eq_items)
             for idx, item in enumerate(self.bag_items):
                 if worn_item in item.lower() or item.lower() in worn_item:
@@ -440,6 +443,10 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
                     break
         if cmd_lower.startswith("remove ") and "you stop using " in low_out:
             rem_kw = cmd_lower.split(None, 1)[1].strip()
+            if (stop_m := re.search(r"you stop using ([^.\n]+)\.", low_out)):
+                stopped_item = stop_m.group(1).strip()
+                if stopped_item and all(stopped_item not in b.lower() for b in self.bag_items):
+                    self.bag_items.append(stopped_item)
             self.eq_items = [ln for ln in self.eq_items if rem_kw not in ln.lower()]
             self.eq_slots = parse_equipment_slots(self.eq_items)
             self.has_wielded_weapon = any("<wielded>" in ln.lower() for ln in self.eq_items)

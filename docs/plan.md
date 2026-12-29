@@ -8,7 +8,7 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 - [ ] **Gear-switching & vendor-identify skill (`remove` weaker → `wear`/`wield` stronger)** (`mud_lib/skills.py`, `mud_lib/session.py`, `mud_lib/parser.py`, `skills/world_config.json`):
   - **Step 1 — Parsers & slot/value helpers (Done):** `parse_equipment_slots()`, `parse_value_output()`, scroll-compatible `parse_identify_output()`, and `eq_slots` / `item_values` tracking in `MudSession` (`124/124` tests).
   - **Step 2 — Shop-type `identify` vs `value` & `scroll of identify` (Done):** Map shop types in `world_config.json`; use `value <kw>` for carried loot at matching shops and `recite <scroll> <kw>` when carrying a `scroll of identify` (replacing invalid shop `identify <bag_item>`).
-  - **Step 3 — Generalized `remove` → `wear`/`wield` gear switching:** Compare `avg_dmg` / `ac_apply` against matching `eq_slots` and switch strictly better gear with loop guardrails.
+  - **Step 3 — Generalized `remove` → `wear`/`wield` gear switching (Done):** Compare `avg_dmg` / `ac_apply` against matching `eq_slots` (`_WEAR_FLAG_TO_SLOT`), preserve slot tags on `wear` + removed items in `bag_items`, skip `wear all` right after `remove`, and enforce `Equip better ...` via `resolve_guardrail_command()`.
   - **Step 4 — Spare light hot-swap:** Detect any spare `torch`/`lantern` in `bag_items` and swap via `remove <old>` → `hold <new>` before a dark-room failure.
 
 ### Future / Nice-to-Have

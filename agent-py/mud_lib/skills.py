@@ -368,9 +368,25 @@ class BankingAndUpgradeSkill(Skill):
 
 
 _ARMOR_GEAR_KEYWORDS = (
-    "vest", "armor", "helm", "helmet", "boots", "gloves", "shield",
+    "vest", "armor", "helm", "helmet", "cap", "boots", "gloves", "shield",
     "sleeves", "leggings", "cloak", "belt", "ring", "bracer",
 )
+_WEAR_FLAG_TO_SLOT: dict[str, str] = {
+    "HEAD": "worn on head",
+    "BODY": "worn on body",
+    "ARMS": "worn on arms",
+    "LEGS": "worn on legs",
+    "FEET": "worn on feet",
+    "HANDS": "worn on hands",
+    "SHIELD": "worn as shield",
+    "ABOUT": "worn about body",
+    "WAIST": "worn about waist",
+    "WRIST": "worn around wrist",
+    "NECK": "worn around neck",
+    "FINGER": "worn on finger",
+    "WIELD": "wielded",
+    "HOLD": "held",
+}
 
 
 class InventoryCleanupSkill(Skill):
@@ -399,6 +415,7 @@ class InventoryCleanupSkill(Skill):
             getattr(session, "eq_checked", False)
             and len(eq_items) <= 2
             and not getattr(session, "_wear_all_checked", False)
+            and not session.last_command.lower().startswith("remove ")
             and "wear all" not in ctx.failed
             and any(any(ak in item.lower() for ak in _ARMOR_GEAR_KEYWORDS) for item in bag_items)
         ):
@@ -440,11 +457,26 @@ class InventoryCleanupSkill(Skill):
                 kw = words[-1]
                 if kw not in identified and scroll_kw and f"recite {scroll_kw} {kw}" not in ctx.failed:
                     return f"Identify carried gear -> use 'recite {scroll_kw} {kw}'"
-                if is_weapon and wielded_kw and wielded_kw != kw and kw in identified and wielded_kw in identified:
-                    bag_dmg = float(identified.get(kw, {}).get("avg_dmg", 0) or 0)
-                    worn_dmg = float(identified.get(wielded_kw, {}).get("avg_dmg", 0) or 0)
-                    if bag_dmg > worn_dmg and f"remove {wielded_kw}" not in ctx.failed:
-                        return f"Stronger weapon ({bag_dmg}>{worn_dmg}) -> use 'remove {wielded_kw}'"
+                if is_weapon and kw in identified:
+                    if wielded_kw and wielded_kw != kw and wielded_kw in identified:
+                        bag_dmg = float(identified.get(kw, {}).get("avg_dmg", 0) or 0)
+                        worn_dmg = float(identified.get(wielded_kw, {}).get("avg_dmg", 0) or 0)
+                        if bag_dmg > worn_dmg and f"remove {wielded_kw}" not in ctx.failed:
+                            return f"Stronger weapon ({bag_dmg}>{worn_dmg}) -> use 'remove {wielded_kw}'"
+                    elif not wielded_kw and not getattr(session, "has_wielded_weapon", False) and f"wield {kw}" not in ctx.failed:
+                        return f"Equip better weapon -> use 'wield {kw}'"
+                if is_armor and kw in identified:
+                    eq_slots = getattr(session, "eq_slots", {}) or {}
+                    wear_flags = str(identified[kw].get("wear", "")).upper().split()
+                    slot_name = next((_WEAR_FLAG_TO_SLOT[f] for f in wear_flags if f in _WEAR_FLAG_TO_SLOT), None)
+                    worn_slot = eq_slots.get(slot_name) if slot_name else None
+                    if worn_slot is not None and worn_slot.get("kw") and worn_slot["kw"] != kw and worn_slot["kw"] in identified:
+                        bag_ac = int(identified.get(kw, {}).get("ac_apply", 0) or 0)
+                        worn_ac = int(identified.get(worn_slot["kw"], {}).get("ac_apply", 0) or 0)
+                        if bag_ac > worn_ac and f"remove {worn_slot['kw']}" not in ctx.failed:
+                            return f"Stronger armor ({bag_ac}>{worn_ac}) -> use 'remove {worn_slot['kw']}'"
+                    elif slot_name and worn_slot is None and session.last_command.lower().startswith("remove ") and f"wear {kw}" not in ctx.failed:
+                        return f"Equip better armor -> use 'wear {kw}'"
                 if not at_shop:
                     continue
                 if kw not in item_values and kw not in identified and f"value {kw}" not in ctx.failed:
