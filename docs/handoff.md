@@ -1,43 +1,42 @@
 # Session Handoff
 
 **Workspace**: `~/Repos/MUD` (start new `agy` session from `cd ~/Repos/MUD`)
-**Last updated**: 2026-12-24 by `agy` — HEAD `4be49ef` (plus doc-drift sync), clean working tree.
+**Last updated**: 2026-12-29 — synced at HEAD `e1b549d`.
 
 ## Current State
 - **MUD Server (`server/`)**: Docker image `tbamud:latest` running container `tbamud` on `127.0.0.1:4000` (tbaMUD compiled from source on `debian:bookworm-slim` ARM64, pinned to `ebb89782c772ea76e580524e13e1f71ba1dc5917`). Local tbaMUD source checkout is at `~/Repos/GitHub/tbamud`.
-- **Shared Library (`agent-py/mud_lib/`)**: `telnet.py` (`TelnetClient`, split-`IAC` stripping, EOF `ConnectionError`, fail-fast `login_tbamud`), `parser.py` (`parse_room`, `parse_room_details` with full normalized-description fingerprint, `is_in_combat`, `parse_score_stats`, `parse_zones`), `memory.py` (`MemoryStore`, `ttl_hours=0.0`, atomic `save()` + `.bak` fallback, BFS `find_path` skipping `failed` & `edge_meta` blocked/expired-lock edges, stale-edge reconciliation via `effective_failed_commands`/`_edge_meta_reopens` with `300s` lock TTL + satisfied `requires`, `resolve_room_key` fingerprint disambiguation preserving collision keys as `... [exits] #<hash>` across reloads, `record_edge_meta`, keyword-alias `get_mob_role`, `mob_consider` + NPC `role`/`alignment`, `mob_yield`, `zone_cards`, `snippets`, `deaths`), `llm.py` (`ask_apfel_cli`, `classify_npc_role_apfel`, `ask_openai` with Ollama `/api/chat` `think=false`, `sanitize_for_apfel`, tightened `APFEL_SYSTEM_PROMPT`), `advisor.py` (stall-triggered advisor POC, currently **disabled by default** via `enable_advisor=False`), `skills.py` (`SkillRegistry` + `RecipeSkill.forbids_attr` + `agent-py/skills/*.json` recipes + `propose_skills.py`), `policy.py` (hot-reloaded hints, Plains west-march hint, ANSI mob/object classification, zone-aware protected NPCs via `_ZONE_PROTECTED_NPCS`/`effective_mob_role`, severe-hit & `40% max_hp` flee, `kick` → `wait` pacing, town-to-zone hunt hint, `guard_invalid_command`, `guard_invalid_move`, `translate_llm_command` (`talk <npc>` → `look <npc>`), known-exit fallback hint, `guard_unneeded_consumption`), and `session.py` (`MudSession`, JSONL/log rotation, `last_room_output` + `ROOM_CONTEXT (unchanged)` prompt context, `mv <= 4` rest threshold + `30s` sleep `wait`, `_satisfied_edge_reqs()`, `goto` MV<=4 alignment, death telemetry, `consider`/sleeping/`flee`/`goto` guardrails).
-- **MUD MCP Server (`agent-py/mud_mcp.py` + `agent-py/apfel_action_schema.json` + `agent-py/apfel_npc_role_schema.json`)**: Thin `stdio` JSON-RPC 2.0 MCP server over `MudSession`, appending a version- and size-rotated live transcript to `agent-py/runs/live.log` (`tail -F`) and size-rotated per-step traces to `agent-py/runs/gameplay.jsonl`, with mtime-based hot reload for `mud_lib/llm.py`, `mud_lib/advisor.py`, `mud_lib/skills.py`, `agent-py/skills/*.json`, and `mud_lib/policy.py` only.
-  - Tools: `mud_connect` (restricted to `REPO_ROOT`, optional `password` defaulting to `TBAMUD_PASSWORD`, kickoff `score` + `inventory`), `mud_act` (supports `wait`, `goto <room>`, `recover` with canteen-first thirst, any-edible-item hunger, & sleep/wait/score hysteresis), `mud_map`, `mud_autopilot` (`HINT` adherence logging, `Stats:` delta summary, optional `hint_only: true`, dashboard override queue; `MudSession.autopilot()` defaults `enable_advisor=False`, not yet exposed in MCP), and `mud_disconnect`.
-  - Registered in `~/.gemini/config/mcp_config.json` as `tbamud`, with repo-scoped preferences in `GEMINI.md`; also configured for `opencode` in `~/.config/opencode/opencode.json`.
-- **Dashboard (`agent-py/dashboard.py`)**: Stdlib local web UI (`http://127.0.0.1:8787`) polling every `1.5s` with interactive 2D room map (pan/zoom/`z` layers/landmarks/current room), color-coded `live.log` + manual override bar, sortable `Monsters`, `Score` (including `Recent Deaths` and `Recent Runs` with `XP/min` and `Revisit %` from `summaries.jsonl`), `Equipment`, and `Inventory` tabs.
-- **CLI Runner (`agent-py/mud_agent.py`)**: Thin runner over `MudSession` synchronized with `autopilot()` (`--personality`, `--advisor`, `live.log`, `gameplay.jsonl`, override queue, `goto` guardrail, `revisit_ratio` telemetry in `summaries.jsonl`).
-- **Tests & Offline Eval**: `agent-py/test_mud_harness.py` (**118/118 passing**) and `agent-py/eval_apfel.py` (13-case eval: 5 hint + 8 no-`HINT` judgment cases; `Apfel: 10/13` vs `Baseline: 5/13`).
-- **Character Progress (`Agy` — snapshot from `summaries.jsonl` / `memory_agy.json` on 2026-12-24 16:00)**: **Level 7** (`Agy the Veteran`, `90/90 HP`, `100/100 M`, `69/95 MV`, `42,757 XP`, `350g` on hand, **`532` rooms** mapped, `0` recorded deaths), carrying **`the teleporter`**, `a piece of rabbit meat`, `a hollow log`, and `( 2) a mushroom`, standing at `Market Square`.
+- **Shared Library (`agent-py/mud_lib/`)**:
+  - `telnet.py` (`TelnetClient`, split-`IAC` stripping, EOF `ConnectionError`, fail-fast `login_tbamud`).
+  - `parser.py` (`parse_room`, `parse_room_details` with full normalized-description fingerprint, `parse_room_items`, `parse_room_clues` for static signs/plaques/notices, `parse_inventory_items`, `parse_equipment_items`, `parse_identify_output`, `is_in_combat` ending combat on `dead! r.i.p.` without another active attacker, `parse_score_stats`, `parse_zones`).
+  - `memory.py` (`MemoryStore`, `ttl_hours=0.0`, atomic `save()` + `.bak` fallback, `DEFAULT_ZONE_CARDS` including `chessboard` `12-20`, `find_path` with virtual `teleport <zone>` edges and `satisfied_reqs` (`boat`, `key`, `teleporter`, `level_N`), `effective_failed_commands`/`_edge_meta_reopens` (`300s` TTL), `resolve_room_key` collision disambiguation `... [exits] #<hash>`, `record_failure` refreshing `edge_meta.last_verified`, `mob_consider` + NPC `role`/`alignment`, `mob_yield`, `snippets`, `deaths`).
+  - `llm.py` (`ask_openai` defaulting to Ollama `/api/chat` with `think=false`, `format=schema`, `num_ctx=8192`; `ask_apfel_cli` + `sanitize_for_apfel` including weapon-shop terms; `classify_npc_role_apfel`).
+  - `skills.py` (`SkillRegistry` + `LightManagementSkill`, `AutoToggleSkill` enabling `AutoLoot`/`AutoGold`/`AutoSac`, `PostDeathRecoverySkill` targeting `The Reading Room` + ATM + `The Weapon Shop`, `BankingAndUpgradeSkill`, `InventoryCleanupSkill` with ground-coins `get coins`, `wear all`, `wield <kw>`, shop `identify`/`sell`/`sac`, `NeedsRecoverySkill`, and `agent-py/skills/*.json`).
+  - `policy.py` (`prioritized_hint`, `build_apfel_prompt` with `use_examples` (`_STATIC_SYNTAX_EXAMPLES` + `FewShotIndex`), `rich_context=True` (`EQ:`, `BAG:`, wider `RECENT:`/`SERVER:`), `_render_ontology_lessons()` `LESSONS:` from `edge_meta`/`deaths`, `resolve_guardrail_command`, `apply_post_llm_guards`, `guard_invalid_command`, `guard_invalid_move` skipping `light_out`, `guard_redundant_look`, `guard_unneeded_consumption`, `unknown_npc_keyword`, `room_visit_counts` cycle-breaking in `Leave room ->`).
+  - `fewshot.py` (`FewShotIndex` indexing clean non-guardrail positive-outcome turns from `runs/gameplay.jsonl`).
+  - `session.py`, `session_state.py`, `session_nav.py`, `session_logging.py` (`MudSession`, `classify_guard_intervention` / `compute_guard_intervention_stats`, `eq`/`bag` sync on `wear`/`wield`/`sell`/`sac`, `room_clues`, `level_N` zone-entry gating, `_just_considered_safe` preserved across `look <target>`, `check_api_reachable`).
+  - `advisor.py` (stall-triggered advisor POC, disabled by default via `enable_advisor=False`).
+- **MUD MCP Server (`agent-py/mud_mcp.py`)**: Thin `stdio` JSON-RPC 2.0 MCP server over `MudSession` (`mud_connect`, `mud_act`, `mud_map`, `mud_autopilot` with `enable_advisor`, `mud_disconnect`), appending to `agent-py/runs/live.log` and `agent-py/runs/gameplay.jsonl`, with hot reload for `llm`, `advisor`, `skills`, `skills/*.json`, and `policy` (restart MCP after editing `session*`, `memory.py`, `parser.py`, `fewshot.py`, or `mud_mcp.py`).
+- **Dashboard (`agent-py/dashboard.py`)**: Stdlib local web UI (`http://127.0.0.1:8787`, default `--memory agent-py/memory_agy.json`, pass `--memory agent-py/memory_gemma.json` for `Gemma`) with interactive map, `live.log` + `/api/override`, `Monsters`, `Score` (with `Recent Deaths` and `Recent Runs` showing `XP/min`, `Revisit %`, `Ghost`, and `Guard %`), `Equipment`, and `Inventory`.
+- **CLI Runner (`agent-py/mud_agent.py`)**: Defaults to `--api-url http://127.0.0.1:11434/api/chat`, `--model gemma4:e2b-mlx`, `--examples` (`rich_context=True`), with pre-flight `check_api_reachable()` and `--apfel-cli` / `--no-examples` ablation support.
+- **Tests & Offline Eval**: **122/122** unit tests passing (`test_memory_and_parser.py`, `test_skills_and_policy.py`, `test_mud_harness.py`) and `eval_apfel.py` (**18 cases**: 10 hint + 8 judgment; `gemma4:e2b-mlx`: `11/18`, hint `10/10`, judgment `1/8`; `apfel`: `14/18` with `--examples`).
+- **Character Snapshots (`summaries.jsonl` / `memory_*.json`)**:
+  - `Agy`: Level 7 (`90/90 HP`, `8,350 XP`, `112g`, `590` rooms mapped, at `The Great Chessboard Of Midgaard` archway `[e,w]`).
+  - `Gemma`: Level 1 (`20/20 HP`, `333 XP`, `10g`, `176` rooms mapped, `0` deaths, at `A Nexus [e,n,s,w]`, carrying `the teleporter`).
 
-## Recent Commits (2026-12-24)
-- `4be49ef` — Enforce `Follow path` hints in guardrail and check off live validation.
-- `5d714e4` — Enforce `recover` in deterministic guardrails (`session.py`, `mud_agent.py`).
-- `862914a` / `81a95c7` — Room-key collision disambiguation (`parse_room_details()` full-description fingerprints + `resolve_room_key()` `... [exits] #<8hex>` keys + `_key_has_exits_suffix()`) and docs sync.
-- `e2ea50c` — Reconcile stale failed edges with lock TTL and requirements (`effective_failed_commands`, requirement reopening, neighbor retention).
-- `9425cf0` — Harden command boundary (`guard_invalid_move`, `translate_llm_command`) and preserve room context.
-- `d580906` — Fix recovery context and zone-aware mercenary protection.
+## Recent Commits
+- `e1b549d` — `docs/plan.md`: clarify shopkeeper `identify` (`keeper->carrying`) vs `value` / `scroll of identify` mechanics.
+- `38d3e6b` / `415f77d` — `docs/plan.md`: add gear-switching skill to `Next Up`; move goal-driven CLI to `Future`.
+- `ad52f7a` / `09837cb` — `AutoToggleSkill` enabling `AutoLoot`/`AutoGold`/`AutoSac` and triggering `wear all` on autoloot.
+- `fb212ef` — Preserve `_just_considered_safe` across `look <target>` inspection.
+- `8a807c8` / `0f9c50a` — Gate too-high zone entry edges with `level_N` `edge_meta.requires` and prefer `recall` / `goto The Temple Square` over `rev` ping-pong.
+- `b763787` — Track `room_visit_counts` + 20-room `recent_rooms` to break 10+ room rings.
+- `9c4a6ec` / `1e614fe` / `998de5c` — Switch `mud_agent.py` default to `gemma4:e2b-mlx` (`/api/chat`, `num_ctx=8192`, `rich_context=True`) + pre-flight Ollama check.
 
 ## Known Issues / Watchouts
-- **Hot reload scope**: `_reload_if_changed()` only reloads `llm`, `advisor`, `skills`, `skills/*.json`, and `policy`. After editing `session.py`, `memory.py`, or `mud_mcp.py`, restart the MCP server (kill the `mud_mcp.py` child process; `opencode` respawns it on the next tool call).
-- **Apple FoundationModels safety guardrails**: Avoid words like `kill`, `attack`, or `target` in `APFEL_SYSTEM_PROMPT` (`llm.py`), as they can trip `[guardrail]` errors on `apfel`. Prefer deterministic Python guards in `policy.py` (`guard_invalid_command`).
-- **Mid-combat turn boundary**: a 15-turn `mud_autopilot` call can end mid-combat; reconnecting and issuing `flee` before `mud_disconnect` avoids leaving the character in a fight.
-- **Stale `failed` vs `edge_meta` lock TTL**: fixed in `e2ea50c`; `effective_failed_commands()` and `_blocked_directions()` now reopen expired locks/requirements while retaining non-movement failures. Regression tests cover the real `_mark_blocked_step()` path and requirement release.
-- **Room-key collision keys and reload filters**: collision suffixes live after the exits bracket (`... [e,w] #<8hex>`); any key-filtering/migration code must use `_key_has_exits_suffix()` (or equivalent) rather than `key.endswith("]")`, or reloads drop colliding rooms again.
-- **Fallback hint is only local**: with no unexplored exit or reachable path target, `Leave room -> use '<dir>'` can oscillate between adjacent rooms; it needs a town-exit/hunting-zone goal to break the loop.
-
-## Message for `opencode`
-Hi `opencode` — stale-edge reconciliation (`e2ea50c`), command-boundary/context hardening (`9425cf0`), and room-key collision disambiguation are committed and live-verified; `Inside The West Gate Of Midgaard` ↔ `The Edge Of The Forest` now routes via `goto` both ways and survives an MCP restart (116/116 tests). Remember `docs/plan.md` is still the single active TODO list and its stale-edge/room-key items may not yet be checked off. Filter any new room-key migration with `_key_has_exits_suffix()` so ` #hash` collision keys survive reloads. Good luck pushing Agy to Level 8!
-
-## Key Learnings
-- Small local models (`apple-foundationmodel` ~3B, `lfm2-8b-a1b` ~1B active) score `10–11/12` when guided by a single prioritized `HINT` + `thought`-first schema, but drop to `3/12` on `--blind` (no hints).
-- The winning architecture is **MCP + deterministic reflex macros (`goto`, `recover`, `unexplored_exits`) + frontier model (`agy`)**, using `apfel` only for cheap tactical sub-loops (and `hint_only: true` when you want deterministic speed).
-- Enabling tbaMUD's built-in `toggle autodoor`, `autokey`, `autoloot`, and `autogold` offloads door/looting mechanics to the server itself.
-- Prompt-level instructions do not reliably stop small-model command hallucinations; keep deterministic command guards (`guard_invalid_command`, `guard_teleporter_command`, `guard_unneeded_consumption`) in front of every LLM action, and never snapshot a hot-reloadable default into long-lived session state.
+- **Hot reload scope**: `_reload_if_changed()` only reloads `llm`, `advisor`, `skills`, `skills/*.json`, and `policy` (not `session*.py`, `memory.py`, `parser.py`, `fewshot.py`, or `mud_mcp.py`).
+- **Shopkeeper `identify` scope (`shop.c:413-425`)**: `shopping_identify()` only checks `keeper->carrying` (shop stock), not `ch->carrying` (arbitrary loot); use `value <item>` for carried loot sell price or `scroll of identify` for full carried stats.
+- **Dashboard memory file**: `dashboard.py` defaults to `memory_agy.json`; pass `--memory agent-py/memory_gemma.json` when running `Gemma`.
+- **Collision keys**: Always filter with `_key_has_exits_suffix()` so `... [exits] #<8hex>` collision rooms survive reloads.
 
 ## Next Steps
-See the single active TODO list in [`plan.md`](plan.md).
+See [`plan.md`](plan.md).

@@ -11,8 +11,12 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
     - Use `value <item>` (sell price) for arbitrary carried loot at the matching shop, or `recite <scroll> <item>` (`scroll of identify` from Magic Shop) for true bag `AC-apply` / `avg_dmg` / magical affects (don't assume `"helm" > "cap"` by name).
   - When carried or newly bought gear is strictly better than an occupied slot, trigger `remove <old_kw>` → `wear <new_kw>` / `wield <new_kw>` (with `remove` + `wear`/`wield` guardrails and `eq_items` slot tracking).
   - Also allow swapping in a fresh light (`hold <new_light>`) before a dark-room failure when carrying a spare torch/lantern.
+- [ ] **A/B-evaluate `use_examples` (`_STATIC_SYNTAX_EXAMPLES` + `FewShotIndex`) against baseline** (`agent-py/eval_apfel.py`, `agent-py/mud_agent.py`):
+  - Run `eval_apfel.py` and live `mud_agent.py` comparisons with `--no-examples` vs `--examples` and record whether `guard_intervention_rate` and judgment accuracy improve enough to enable `use_examples=True` by default.
 
 ### Future / Nice-to-Have
+- [ ] **Split `test_skills_and_policy.py` and oversized modules** (`agent-py/test_skills_and_policy.py`, `agent-py/dashboard.py`, `agent-py/mud_lib/policy.py`):
+  - Split `test_skills_and_policy.py` (1,618 lines) into `test_skills.py` and `test_policy.py` to match the ~800-line ceiling of the other test files, and consider separating `dashboard.py` (789 lines) static HTML/JS from HTTP/API handlers if it grows further.
 - [ ] **Goal-driven CLI & natural-language goal parsing** (`mud_lib/policy.py`, `mud_agent.py`, optional `mud_cli.py`):
   - Parse natural-language goals (e.g. `"go hunt in the newbie zone"`, `"explore haon dor"`, `"buy a long sword"`) into a structured `{mode, target_zone/room, item}` spec using zone cards/aliases + optional LLM fallback.
   - Wire parsed goal targets into `prioritized_hint()` so deterministic routing (`goto <target>`) honors the requested zone/task instead of always defaulting to `_HUNT_TARGETS`, with an optional goal-REPL CLI to issue new goals interactively.
@@ -42,6 +46,8 @@ Rationale (from reviewing real failures): most observed `apfel` failures were no
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **Sync `docs/handoff.md` with current `HEAD`** (`docs/handoff.md`): Updated handoff snapshot to `e1b549d` (`122/122` tests, `18`-case eval, `gemma4:e2b-mlx` default, `AutoToggleSkill`, `level_N` gating, `FewShotIndex`, `LESSONS:`, and `Agy`/`Gemma` state).
 
 - [x] **Equip carried armor when nearly naked** (`session.py`, `session_state.py`, `skills.py`): When `eq_checked` and `len(eq_items) <= 2` and `bag_items` holds armor (`vest`, `sleeves`, etc.), `InventoryCleanupSkill` emits `Wear carried gear -> use 'wear all'` once (`_wear_all_checked`).
 
