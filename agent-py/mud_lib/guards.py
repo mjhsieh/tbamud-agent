@@ -136,6 +136,15 @@ _PLACEHOLDER_TARGETS = frozenset({"something", "nothing", "someone", "anyone"})
 _GET_ALL_CONTAINERS = frozenset({
     "corpse", "bag", "chest", "sack", "pack", "pouch", "box", "crate", "barrel", "trunk", "container", "backpack",
 })
+_VALID_SINGLE_WORD_COMMANDS = frozenset({
+    "look", "l", "score", "sc", "inventory", "inv", "i", "equipment", "eq",
+    "wait", "rest", "sleep", "wake", "stand", "sit", "flee", "recall", "kick",
+    "practice", "prac", "toggle", "list", "exits", "who", "help", "quit", "save",
+    "news", "recover", "enter", "scan", "bash", "rescue", "assist", "hide",
+    "sneak", "train", "gain", "balance", "where", "time", "weather", "commands",
+    "levels", "wimpy", "brief", "compact", "autoloot", "autogold", "autosac",
+    "autoexit", "autoexits", "map",
+})
 
 
 def _is_invalid_command(command: str, session=None) -> bool:
@@ -146,14 +155,17 @@ def _is_invalid_command(command: str, session=None) -> bool:
     return (
         "?" in c
         or "->" in c
+        or (c.endswith((".", "!")) and words[0] not in ("say", "emote"))
+        or c.startswith("you ")
         or (len(words) == 1 and words[0] in _BARE_ARG_REQUIRED_COMMANDS)
+        or (len(words) == 1 and words[0] not in DIR_ALIASES and words[0] not in _VALID_SINGLE_WORD_COMMANDS)
         or words[0] in _UNSUPPORTED_COMMAND_PREFIXES
         or (len(words) >= 2 and words[0] in ("kill", "consider") and words[1] in _PLACEHOLDER_TARGETS)
         or (len(words) >= 2 and words[0] == "kill" and is_protected_npc(" ".join(words[1:]), session))
         or (len(words) >= 3 and words[0] == "look" and words[1] not in ("in", "at", "on"))
         or (len(words) >= 3 and words[0] == "get" and words[1] == "all" and words[2] not in _GET_ALL_CONTAINERS)
         or (len(words) >= 3 and words[0] == "get" and words[1] in ("gold", "coin", "coins") and words[2] in ("gold", "coin", "coins"))
-        or (words[0] == "kick" and session is not None and not is_in_combat(getattr(session, "last_output", "")) and "dead! r.i.p." in getattr(session, "last_output", "").lower())
+        or (words[0] == "kick" and session is not None and not is_in_combat(getattr(session, "last_output", "")) and bool(re.search(r"dead!\s+r\.i\.p\.", getattr(session, "last_output", "").lower())))
     )
 
 

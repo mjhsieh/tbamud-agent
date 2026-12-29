@@ -1022,5 +1022,46 @@ class TestSkills(HarnessTestCase):
                 _, unlocked_goto, _ = advise_goal_apfel(s, "explore Haon-Dor", ["1. w"], apfel_bin="apfel")
             self.assertEqual(unlocked_goto, "goto The Plains")
 
+    def test_autoloot_meat_and_autosac_skip_wear_and_get_corpse(self) -> None:
+        from mud_lib.skills import CorpseAndPracticeSkill, InventoryCleanupSkill, SkillContext
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "The rabbit is dead!  R.I.P.\n"
+                "You get a tiny pile of gold coins from the corpse of the rabbit.\n"
+                "You get a piece of rabbit meat from the corpse of the rabbit.\n"
+                "You sacrifice the corpse of the rabbit to the Gods.\n"
+                "87H 100M 76V >",
+            ])
+            s.auto_loot = True
+            s.auto_sac = True
+            s.act("wait")
+            self.assertFalse(s.loot_equip_pending)
+            self.assertEqual(s.unlooted_corpses, 0)
+            self.assertTrue(s.corpse_loot_done)
+            self.assertTrue(s.corpse_sac_done)
+            ctx = SkillContext(lower=s.last_output.lower(), in_combat=False, stats={}, failed=[])
+            self.assertIsNone(CorpseAndPracticeSkill().hint(s, ctx))
+            self.assertIsNone(InventoryCleanupSkill().hint(s, ctx))
+
+    def test_autosacrifice_enabled_clears_auto_toggle_hint(self) -> None:
+        from mud_lib.skills import AutoToggleSkill, SkillContext
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "AutoLoot: ON   AutoGold: ON   AutoSac: OFF\n90H 100M 25V >",
+                "Autosacrifice enabled.\n90H 100M 25V >",
+            ])
+            s._toggles_pending = True
+            s.act("toggle")
+            self.assertFalse(s.auto_sac)
+            ctx = SkillContext(lower=s.last_output.lower(), in_combat=False, stats={}, failed=[])
+            self.assertEqual(AutoToggleSkill().hint(s, ctx), "Enable AutoSac -> use 'autosac'")
+
+            s.act("autosac")
+            self.assertTrue(s.auto_sac)
+            ctx2 = SkillContext(lower=s.last_output.lower(), in_combat=False, stats={}, failed=[])
+            self.assertIsNone(AutoToggleSkill().hint(s, ctx2))
+
 if __name__ == "__main__":
     unittest.main()

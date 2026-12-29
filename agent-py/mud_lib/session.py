@@ -411,9 +411,9 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             self.auto_gold = True
         elif "autogold disabled" in low_out or "autogold off" in low_out:
             self.auto_gold = False
-        if "autosac enabled" in low_out or "autosac on" in low_out:
+        if any(tok in low_out for tok in ("autosacrifice enabled", "autosac enabled", "autosac on")):
             self.auto_sac = True
-        elif "autosac disabled" in low_out or "autosac off" in low_out:
+        elif any(tok in low_out for tok in ("autosacrifice disabled", "autosac disabled", "autosac off")):
             self.auto_sac = False
         if "you wield " in low_out and (wield_m := re.search(r"you wield ([^.\n]+)\.", low_out)):
             self.has_wielded_weapon = True

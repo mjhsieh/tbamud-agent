@@ -834,6 +834,16 @@ class TestMemoryAndParser(HarnessTestCase):
             s.act("remove cap")
             self.assertNotIn("worn on head", s.eq_slots)
 
+    def test_is_in_combat_clears_on_two_space_rip(self) -> None:
+        from mud_lib.parser import is_in_combat
+
+        rip_text = (
+            "You slash the sewer rat hard.\n"
+            "The sewer rat is dead!  R.I.P.\n"
+            "You receive 836 experience points.\n"
+        )
+        self.assertFalse(is_in_combat(rip_text))
+
 
 if __name__ == "__main__":
     unittest.main()

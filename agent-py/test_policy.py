@@ -708,5 +708,19 @@ class TestPolicy(HarnessTestCase):
             self.assertEqual(hint_stun, "Stunned (0 HP) -> use 'wait'")
             self.assertEqual(resolve_guardrail_command(s, hint_stun, "wait"), ("wait", f"(guardrail: {hint_stun})"))
 
+    def test_guard_invalid_command_rejects_unparsed_nouns_and_prose(self) -> None:
+        from mud_lib.guards import guard_invalid_command
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            self.assertEqual(guard_invalid_command(s, "candle", fallback_hint_cmd="n"), "n")
+            self.assertEqual(guard_invalid_command(s, "maggot", fallback_hint_cmd="look maggot"), "look maggot")
+            self.assertEqual(
+                guard_invalid_command(s, "You slash the sewer rat hard.", fallback_hint_cmd="wait"),
+                "wait",
+            )
+            self.assertIsNone(guard_invalid_command(s, "look", fallback_hint_cmd="n"))
+            self.assertIsNone(guard_invalid_command(s, "w", fallback_hint_cmd="n"))
+
 if __name__ == "__main__":
     unittest.main()

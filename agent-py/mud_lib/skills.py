@@ -287,7 +287,8 @@ class CorpseAndPracticeSkill(Skill):
             return "Useful item -> use 'get teleporter'"
         unlooted = int(getattr(session, "unlooted_corpses", 0) or 0)
         loot_done = bool(getattr(session, "corpse_loot_done", False))
-        if unlooted > 0 or ("r.i.p." in ctx.lower and not loot_done):
+        auto_loot = bool(getattr(session, "auto_loot", False))
+        if unlooted > 0 or (not auto_loot and "r.i.p." in ctx.lower and not loot_done):
             return "Loot corpse -> use 'get all corpse'"
         empty_corpses = int(getattr(session, "empty_corpses", 0) or 0)
         sac_done = bool(getattr(session, "corpse_sac_done", False))

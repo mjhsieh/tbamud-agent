@@ -55,13 +55,21 @@ class SessionStateMixin:
 
         for gm in re.finditer(r"you get ([^.\n]+) from (?:the )?corpse of ", text, re.IGNORECASE):
             got_item = gm.group(1).strip().lower()
-            if "coin" not in got_item:
+            if "coin" not in got_item and _find_edible_keyword(got_item) is None:
                 self.loot_equip_pending = True
 
-        if "is dead! r.i.p." in low and not getattr(self, "auto_loot", False):
-            self.unlooted_corpses += 1
-            self.corpse_loot_done = False
-            self.corpse_sac_done = False
+        if re.search(r"is dead!\s+r\.i\.p\.", low):
+            if getattr(self, "auto_loot", False):
+                self.corpse_loot_done = True
+            else:
+                self.unlooted_corpses += 1
+                self.corpse_loot_done = False
+                self.corpse_sac_done = False
+        if "you sacrifice the corpse" in low or "your sacrifice to the gods is rewarded" in low:
+            self.unlooted_corpses = 0
+            self.empty_corpses = 0
+            self.corpse_loot_done = True
+            self.corpse_sac_done = True
         if cmd_lower == "get all corpse":
             self.unlooted_corpses = 0
             self.corpse_loot_done = True
