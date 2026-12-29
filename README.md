@@ -1,6 +1,6 @@
-# MUD Agent (`tbamud` + MCP + `apfel`)
+# MUD Agent (`tbamud` + MCP + local language model)
 
-Local tbaMUD server and stdlib-only Python MCP harness for autonomous MUD play with frontier models and Apple's on-device `apfel` CLI.
+Local tbaMUD server and stdlib-only Python MCP harness for autonomous MUD play with frontier models and a local language model (e.g. Ollama `gemma4:e2b-mlx`).
 
 ## Quickstart
 
