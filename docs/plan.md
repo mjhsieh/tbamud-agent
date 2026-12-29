@@ -8,9 +8,6 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 - (All active `Next Up` items completed.)
 
 ### Future / Nice-to-Have
-- [ ] **Split oversized modules** (`agent-py/dashboard.py`, `agent-py/mud_lib/policy.py`):
-  - *(Done)* `test_skills_and_policy.py` split into `agent-py/test_skills.py` (17 tests) and `agent-py/test_policy.py` (35 tests); 122/122 unit tests pass.
-  - Consider separating `dashboard.py` (789 lines) static HTML/JS from HTTP/API handlers if it grows further, and modularizing `policy.py` if new subsystems are added.
 - [ ] **Goal-driven CLI & natural-language goal parsing** (`mud_lib/policy.py`, `mud_agent.py`, optional `mud_cli.py`):
   - Parse natural-language goals (e.g. `"go hunt in the newbie zone"`, `"explore haon dor"`, `"buy a long sword"`) into a structured `{mode, target_zone/room, item}` spec using zone cards/aliases + optional LLM fallback.
   - Wire parsed goal targets into `prioritized_hint()` so deterministic routing (`goto <target>`) honors the requested zone/task instead of always defaulting to `_HUNT_TARGETS`, with an optional goal-REPL CLI to issue new goals interactively.
@@ -40,6 +37,10 @@ Rationale (from reviewing real failures): most observed `apfel` failures were no
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **Split oversized modules** (`dashboard.py`, `mud_lib/policy.py`, `mud_lib/session_logging.py`):
+  - Extracted inline UI from `dashboard.py` (now 208 lines) into `agent-py/static/dashboard.html` (581 lines).
+  - Split `mud_lib/policy.py` (now 319 lines, tactical hint engine + backward-compatible re-exports) into `mud_lib/guards.py` (308 lines) and `mud_lib/prompt.py` (175 lines), and added `guards`/`prompt` to `_reload_if_changed()`. `124/124` unit tests pass.
 
 - [x] **Gear-switching, vendor-identify & spare-light hot-swap** (`parser.py`, `session.py`, `skills.py`, `policy.py`, `skills/world_config.json`):
   - Added `parse_equipment_slots()`, `parse_value_output()`, scroll-compatible `parse_identify_output()`, and `eq_slots`/`item_values` tracking (`355ba53`).

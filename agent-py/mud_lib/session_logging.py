@@ -12,8 +12,10 @@ import time
 from typing import Any
 
 from mud_lib import advisor as _advisor_mod
+from mud_lib import guards as _guards_mod
 from mud_lib import llm as _llm_mod
 from mud_lib import policy as _policy_mod
+from mud_lib import prompt as _prompt_mod
 from mud_lib import skills as _skills_mod
 
 AGENT_DIR = pathlib.Path(__file__).resolve().parent.parent
@@ -85,7 +87,7 @@ def _reload_if_changed() -> list[str]:
     """Hot-reload mud_lib.llm / mud_lib.skills / mud_lib.policy when their source files change on disk."""
     reloaded: list[str] = []
     dep_reloaded = False
-    for mod in (_llm_mod, _advisor_mod, _skills_mod, _policy_mod):
+    for mod in (_llm_mod, _advisor_mod, _skills_mod, _guards_mod, _prompt_mod, _policy_mod):
         path = getattr(mod, "__file__", None)
         if not path:
             continue
@@ -100,7 +102,7 @@ def _reload_if_changed() -> list[str]:
             importlib.reload(mod)
             _MODULE_MTIMES[path] = mtime
             reloaded.append(mod.__name__)
-            if mod in (_llm_mod, _skills_mod):
+            if mod in (_llm_mod, _skills_mod, _guards_mod, _prompt_mod):
                 dep_reloaded = True
     if _skills_mod.SKILLS_DIR.is_dir():
         skills_changed = False
