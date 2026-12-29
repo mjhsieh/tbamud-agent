@@ -45,3 +45,15 @@
 - **Bare movement must be validated**: after repeated invalid directions the model can loop on exits that do not exist; `guard_invalid_move()` rewrites unsupported bare directions to a known exit/hint.
 - **Natural verbs translate, room verbs stay open**: `talk <npc>` is a natural-language alias (not a tbaMUD verb) and translates to `look <npc>`; do not globally block room/shop verbs such as `list`, `buy`, `sell`, or `practice` because they are valid in specific rooms.
 - **Zone-scoped NPC roles**: stored `peaceful`/`vendor`/`guard` roles are contextual for zone-protected keywords (e.g. `mercenary` in Midgaard); outside that zone the role is ignored and reclassification is allowed.
+
+## 9. Ollama `gemma4:e2b-mlx` Default & Prompt Ablations
+- **Structured output on Ollama `/api/chat`**: Sending `think=false`, `stream=false`, `format=<json_schema>`, and `num_ctx=8192` avoids thinking-token timeouts and keeps responses structured across `mud_agent.py`, `mud_mcp.py` (`MudSession.autopilot()`), `classify_npc_role_apfel()`, and `eval_apfel.py`.
+- **Static `EXAMPLES:` vs `FewShotIndex`**: On the 18-case offline `eval_apfel.py` suite, `gemma4:e2b-mlx` scored `13/18` (`hint 10/10, judgment 3/8`) without `--examples` vs `11/18` (`hint 10/10, judgment 1/8`) with the static `EXAMPLES:` block (3 unparsed non-JSON responses on judgment cases). In live `mud_agent.py` runs with `FewShotIndex` (`examples_enabled: true`), guard-intervention rate dropped to `0.0%` across recent 30–60 turn runs.
+
+## 10. tbaMUD Shopkeeper `identify` vs `value` & Light Mechanics
+- **`shop.c:413-425` (`shopping_identify`)**: Shopkeeper `identify <item>` only checks `keeper->carrying` (the shop's own stock), NOT `ch->carrying` (carried loot). Use `value <kw>` at matching shops (`shop_type_items` in `skills/world_config.json`) to appraise carried loot, `drop <kw>` → `sac <kw>` when `value == 0`, and reserve `identify` for shop `list` upgrades (or `recite <scroll> <kw>`, noting `scroll of identify` costs `5,996` gold at `The Magic Shop`).
+- **Permanent lights (`186.obj`)**: `a brightly glowing jar` (`#18609`) is `ITEM_LIGHT` with `value[2] = -1` (permanent, never burns out) and `-1` spell save; `_find_spare_light()` prioritizes `jar` > `lantern` > `torch` > `candle` and upgrades finite `<used as light>` items.
+
+## 11. Trap Rooms (`[ Exits: None!]`) & `0 HP` Stunned States
+- **No-exit traps**: Rooms like `Mid-Air` (`[ Exits: None!]`) need `"No exits -> use 'recall'"` checked *before* `NeedsRecoverySkill` when `has_teleporter` is `True`; otherwise low-HP recovery emits `sleep` inside the trap room instead of recalling to safety.
+- **`0 HP` stunned recovery**: When stunned (`0H`), `wait` returns empty server output on subsequent turns, so `prioritized_hint()` must check `stats.get("hp") == 0` directly and `resolve_guardrail_command()` must enforce `"Stunned (0 HP) -> use 'wait'"`.
