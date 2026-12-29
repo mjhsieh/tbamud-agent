@@ -5,7 +5,10 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 ## Open
 
 ### Next Up
-- (All active `Next Up` items completed.)
+- [ ] **"Trim the inventory" skill group (`LightManagementSkill` + `InventoryCleanupSkill`)** (`mud_lib/skills.py`, `mud_lib/session.py`, `skills/world_config.json`):
+  - **Step 1 — Light-item recognition (`jar`, `candle`):** Expand `_find_spare_light()` to `("jar", "lantern", "torch", "candle")` (preferring permanent `brightly glowing jar` / `lantern` over finite `torch` / `candle`), and swap in a better light when `<used as light>` is a finite `torch`/`candle`.
+  - **Step 2 — `value == 0` → `drop` + `sac` cleanup:** When shopkeeper `value <kw>` returns `0` coins (like `newbie vest` / `newbie dagger` / `jar` if already lit), emit `drop <kw>` → `sac <kw>` (or `junk <kw>`) instead of retrying `sell <kw>`.
+  - **Step 3 — Proactive shop-trim routing & `score`-AC fallback:** When non-protected `bag_items` reaches a threshold (e.g., `>= 6` items) or `bag_full`, route to `The Armory` / `The Weapon Shop` to `value`/`sell`/`sac`, and optionally verify un-identified armor upgrades via `remove <old>` → `wear <new>` → `score` AC/HP comparison.
 
 ### Future / Nice-to-Have
 - [ ] **Goal-driven CLI & natural-language goal parsing** (`mud_lib/policy.py`, `mud_agent.py`, optional `mud_cli.py`):
