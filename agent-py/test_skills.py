@@ -167,7 +167,7 @@ class TestSkills(HarnessTestCase):
             self.assertEqual(s._prioritized_hint([], None, {}, []), "Bag full at shop -> use 'sell mushroom'")
             s.act("sell mushroom")
             self.assertFalse(s.bag_full)
-            self.assertEqual(s.bag_items, [])
+            self.assertEqual(s.bag_items, ["a canteen"])
 
             # Re-triggering bag_full clears stale bag_items so it runs inventory fresh
             s.bag_items = ["a nonexistent dagger"]

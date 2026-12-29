@@ -82,7 +82,14 @@ class SessionNavMixin:
         if "need a boat" in lower_out:
             self.memory.record_edge_meta(self.current_room, step_dir, requires="boat")
         elif "locked" in lower_out:
-            self.memory.record_edge_meta(self.current_room, step_dir, locked=True, requires="key", obstacle=obstacle)
+            is_city_gate = "gate of midgaard" in (self.current_room or "").lower()
+            self.memory.record_edge_meta(
+                self.current_room,
+                step_dir,
+                locked=True,
+                requires=None if is_city_gate else "key",
+                obstacle=obstacle,
+            )
         self.memory.save()
 
     def goto(self, target: str) -> str:

@@ -863,6 +863,24 @@ class TestMemoryAndParser(HarnessTestCase):
             self.assertTrue(any("poison hazard: snake" in sn for sn in s.memory.data["snippets"].get(dst_room, [])))
             self.assertIn("snake can poison", s.memory.data["zone_cards"]["sewers"]["hazards"])
 
+    def test_eat_preserves_bag_items_and_city_gate_omits_key_requirement(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "Inside The West Gate Of Midgaard\n   Towers.\n[ Exits: e s w ]\n90H 100M 90V >",
+                "You are carrying:\na danish pastry\n( 5) a dagger\n90H 100M 90V >",
+                "You eat a danish pastry.\n90H 100M 90V >",
+                "It seems to be locked.\n90H 100M 90V >",
+            ])
+            s.act("look")
+            s.act("inventory")
+            s.act("eat danish")
+            self.assertEqual(s.bag_items, ["a dagger"])
+
+            s.act("w")
+            meta = s.memory.get_edge_meta(s.current_room, "w")
+            self.assertTrue(meta.get("locked"))
+            self.assertIsNone(meta.get("requires"))
+
 
 if __name__ == "__main__":
     unittest.main()

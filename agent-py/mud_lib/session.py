@@ -263,12 +263,11 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         if "you can't carry that many items" in low_out:
             self.bag_full = True
             self.bag_items = []
-        elif cmd_lower.startswith(("sell ", "junk ", "drop ", "eat ")):
+        elif cmd_lower.startswith(("sell ", "sac ", "junk ", "drop ", "eat ")):
             if any(m in low_out for m in ("don't seem to have", "do not seem to have", "you don't have", "you do not have")):
                 self.bag_items = []
             elif "does not seem interested" not in low_out:
                 self.bag_full = False
-                self.bag_items = []
         if "you rise a level!" in low_out:
             self.practice_pending = True
         elif cmd_lower == "practice" or "you have 0 practice sessions" in low_out:
@@ -344,7 +343,13 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
                 elif "need a boat" in low_out:
                     self.memory.record_edge_meta(self.current_room, move_dir, requires="boat")
                 elif "locked" in low_out:
-                    self.memory.record_edge_meta(self.current_room, move_dir, locked=True, requires="key")
+                    is_city_gate = "gate of midgaard" in (self.current_room or "").lower()
+                    self.memory.record_edge_meta(
+                        self.current_room,
+                        move_dir,
+                        locked=True,
+                        requires=None if is_city_gate else "key",
+                    )
             if cmd_lower.startswith("buy ") and any(m in low_out for m in ("no money", "cannot afford", "don't have enough", "no credit")):
                 self._recover_hunger_failed = True
                 self._recover_hunger_cooldown = 12
@@ -454,7 +459,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
                 if worn_item in item.lower() or item.lower() in worn_item:
                     self.bag_items.pop(idx)
                     break
-        if cmd_lower.startswith(("sell ", "sac ", "junk ", "drop ")) and " " in cmd_lower and not any(err in out for err in FAILURE_MARKERS):
+        if cmd_lower.startswith(("sell ", "sac ", "junk ", "drop ", "eat ")) and " " in cmd_lower and not any(err in out for err in FAILURE_MARKERS):
             rem_kw = cmd_lower.split(None, 1)[1].strip()
             for idx, item in enumerate(self.bag_items):
                 if rem_kw in item.lower():
