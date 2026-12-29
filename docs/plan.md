@@ -15,8 +15,9 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
   - Run `eval_apfel.py` and live `mud_agent.py` comparisons with `--no-examples` vs `--examples` and record whether `guard_intervention_rate` and judgment accuracy improve enough to enable `use_examples=True` by default.
 
 ### Future / Nice-to-Have
-- [ ] **Split `test_skills_and_policy.py` and oversized modules** (`agent-py/test_skills_and_policy.py`, `agent-py/dashboard.py`, `agent-py/mud_lib/policy.py`):
-  - Split `test_skills_and_policy.py` (1,618 lines) into `test_skills.py` and `test_policy.py` to match the ~800-line ceiling of the other test files, and consider separating `dashboard.py` (789 lines) static HTML/JS from HTTP/API handlers if it grows further.
+- [ ] **Split oversized modules** (`agent-py/dashboard.py`, `agent-py/mud_lib/policy.py`):
+  - *(Done)* `test_skills_and_policy.py` split into `agent-py/test_skills.py` (17 tests) and `agent-py/test_policy.py` (35 tests); 122/122 unit tests pass.
+  - Consider separating `dashboard.py` (789 lines) static HTML/JS from HTTP/API handlers if it grows further, and modularizing `policy.py` if new subsystems are added.
 - [ ] **Goal-driven CLI & natural-language goal parsing** (`mud_lib/policy.py`, `mud_agent.py`, optional `mud_cli.py`):
   - Parse natural-language goals (e.g. `"go hunt in the newbie zone"`, `"explore haon dor"`, `"buy a long sword"`) into a structured `{mode, target_zone/room, item}` spec using zone cards/aliases + optional LLM fallback.
   - Wire parsed goal targets into `prioritized_hint()` so deterministic routing (`goto <target>`) honors the requested zone/task instead of always defaulting to `_HUNT_TARGETS`, with an optional goal-REPL CLI to issue new goals interactively.
