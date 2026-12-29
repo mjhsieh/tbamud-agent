@@ -512,6 +512,8 @@ class InventoryCleanupSkill(Skill):
                     continue
                 if kw not in item_values and kw not in identified and f"value {kw}" not in ctx.failed:
                     return f"Appraise gear at shop -> use 'value {kw}'"
+                if item_values.get(kw) == 0 and f"drop {kw}" not in ctx.failed:
+                    return f"Worthless gear (0g) -> use 'drop {kw}'"
                 if f"sell {kw}" not in ctx.failed:
                     return f"Extra gear at shop -> use 'sell {kw}'" if not is_weapon else f"Extra weapon at shop -> use 'sell {kw}'"
             return None

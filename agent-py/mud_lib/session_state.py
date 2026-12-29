@@ -80,6 +80,10 @@ class SessionStateMixin:
         ):
             sac_kw = cmd_lower.split(None, 1)[1].strip()
             self.worthless_items = [w for w in self.worthless_items if w != sac_kw]
+        elif cmd_lower.startswith("drop ") and "you drop " in low:
+            drop_kw = cmd_lower.split(None, 1)[1].strip()
+            if drop_kw and getattr(self, "item_values", {}).get(drop_kw) == 0 and drop_kw not in self.worthless_items:
+                self.worthless_items.append(drop_kw)
         elif cmd_lower.startswith("sell ") and "that thing is worthless!" in low:
             sell_kw = cmd_lower.split(None, 1)[1].strip()
             if sell_kw and sell_kw not in self.worthless_items:

@@ -709,6 +709,25 @@ class TestSkills(HarnessTestCase):
             self.assertEqual(LightManagementSkill().hint(s_light, ctx_plain), "Permanent light in bag -> use 'remove candle'")
             del s_light.eq_slots["used as light"]
             self.assertEqual(LightManagementSkill().hint(s_light, ctx_plain), "Spare light in bag -> use 'hold jar'")
+
+            # 0-gold value -> drop -> sac cleanup at shop
+            s_zero = self._make_session(tmp, [
+                "The weaponsmith tells you, 'I'll give you 0 gold coins for that!'\n90H 100M 90V >",
+                "You drop a shiny newbie dagger.\n90H 100M 90V >",
+                "Your sacrifice to the Gods is rewarded with 1 gold coins\n90H 100M 90V >",
+            ])
+            s_zero.bag_items = ["a shiny newbie dagger"]
+            ctx_wep = SkillContext(lower="the weaponsmith stands here.", in_combat=False, stats={}, failed=[])
+            self.assertEqual(InventoryCleanupSkill().hint(s_zero, ctx_wep), "Appraise gear at shop -> use 'value dagger'")
+            s_zero.act("value dagger")
+            self.assertEqual(s_zero.item_values["dagger"], 0)
+            self.assertEqual(InventoryCleanupSkill().hint(s_zero, ctx_wep), "Worthless gear (0g) -> use 'drop dagger'")
+            s_zero.act("drop dagger")
+            self.assertIn("dagger", s_zero.worthless_items)
+            self.assertEqual(InventoryCleanupSkill().hint(s_zero, ctx_wep), "Worthless spare gear -> use 'sac dagger'")
+            s_zero.act("sac dagger")
+            self.assertNotIn("dagger", s_zero.worthless_items)
+            self.assertEqual(s_zero.bag_items, [])
             # Naked eq + armor in bag at login triggers wear all once
             s.eq_checked = True
             s.eq_items = ["<used as light> a torch", "<wielded> a shiny newbie dagger"]
