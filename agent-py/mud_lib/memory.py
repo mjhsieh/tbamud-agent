@@ -258,8 +258,9 @@ class MemoryStore:
         locked: bool | None = None,
         requires: str | None = None,
         obstacle: str | None = None,
+        one_way: bool | None = None,
     ) -> None:
-        """Store typed ontology metadata (locked, requires, obstacle, last_verified) for a directed exit."""
+        """Store typed ontology metadata (locked, requires, obstacle, one_way, last_verified) for a directed exit."""
         if not room:
             return
         canon = DIR_ALIASES.get(direction.strip().lower())
@@ -272,11 +273,26 @@ class MemoryStore:
                 meta["locked"] = True
             else:
                 meta.pop("locked", None)
+        if one_way is not None:
+            if one_way:
+                meta["one_way"] = True
+            else:
+                meta.pop("one_way", None)
         if requires:
             meta["requires"] = requires
         if obstacle:
             meta["obstacle"] = obstacle
         meta["last_verified"] = int(time.time())
+
+    def record_zone_hazard(self, room_or_zone: str | None, hazard: str) -> None:
+        """Append a hazard string to the matching zone card if not already present."""
+        card = self.find_zone_card(room_or_zone)
+        clean = hazard.strip()
+        if not card or not clean:
+            return
+        hazards = card.setdefault("hazards", [])
+        if not any(str(h).strip().lower() == clean.lower() for h in hazards):
+            hazards.append(clean)
 
     def get_edge_meta(self, room: str | None, direction: str) -> dict:
         """Return stored metadata dict for (room, direction), or {} if none."""

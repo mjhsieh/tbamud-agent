@@ -844,6 +844,25 @@ class TestMemoryAndParser(HarnessTestCase):
         )
         self.assertFalse(is_in_combat(rip_text))
 
+    def test_auto_learn_one_way_drop_and_poison_hazard(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "The Quadruple Junction Under The Dump\n   Pipes lead everywhere.\n[ Exits: n e s w u ]\n90H 100M 90V >",
+                "The Odd Room With Smooth Walls\n   You fall and fall and fall...\n[ Exits: d ]\n90H 100M 85V >",
+                "the snake bites you!\nYou feel very sick.\n85H 100M 85V >",
+            ])
+            s.memory.upsert_zone_card("sewers", name="Midgaard Sewers", levels="4-8", keywords=["odd room", "quadruple junction"])
+            s.act("look")
+            src_room = s.current_room
+            s.act("w")
+            dst_room = s.current_room
+            self.assertTrue(s.memory.get_edge_meta(src_room, "w").get("one_way"))
+            self.assertTrue(any("one-way drop" in sn for sn in s.memory.data["snippets"].get(dst_room, [])))
+
+            s.act("wait")
+            self.assertTrue(any("poison hazard: snake" in sn for sn in s.memory.data["snippets"].get(dst_room, [])))
+            self.assertIn("snake can poison", s.memory.data["zone_cards"]["sewers"]["hazards"])
+
 
 if __name__ == "__main__":
     unittest.main()

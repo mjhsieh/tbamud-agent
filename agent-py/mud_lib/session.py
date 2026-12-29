@@ -306,6 +306,25 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             if too_high_req is not None:
                 self.memory.record_failure(prev_room, move_dir)
                 self.memory.record_edge_meta(prev_room, move_dir, requires=too_high_req)
+            dst_exits = {
+                DIR_ALIASES.get(str(e).strip().lower(), str(e).strip().lower())
+                for e in self.memory.data.get("rooms", {}).get(self.current_room, {}).get("exits", [])
+            }
+            rev_dir = REVERSE_DIR.get(move_dir)
+            if (rev_dir and dst_exits and rev_dir not in dst_exits) or any(
+                tok in low_out for tok in ("and you fall", "impossible to force", "too slippery to climb")
+            ):
+                self.memory.record_edge_meta(prev_room, move_dir, one_way=True)
+                src_title = prev_room.split(" | ", 1)[0].strip()
+                self.memory.record_snippet(self.current_room, f"one-way drop from {src_title} ({move_dir})")
+        if "you feel very sick" in low_out or "you are poisoned" in low_out:
+            attackers = re.findall(
+                r"(?:the |a |an )?([a-z][a-z\s'-]{1,25}) (?:bites|stings|poisons|hits|scratches) you",
+                low_out,
+            )
+            attacker = attackers[-1].strip() if attackers else "mob"
+            self.memory.record_snippet(self.current_room, f"poison hazard: {attacker}")
+            self.memory.record_zone_hazard(self.current_room, f"{attacker} can poison")
         if self.current_room and not any(err in out for err in FAILURE_MARKERS) and "huh!?" not in low_out:
             if cmd_lower.startswith("teleport "):
                 kw = cmd_lower.split(None, 1)[1].strip()
