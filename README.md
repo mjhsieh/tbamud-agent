@@ -30,3 +30,7 @@ This harness is tuned for the pinned local `tbaMUD` world (`server/Dockerfile`) 
 - **Protected NPCs & zones**: Midgaard vendors/guards and starter/mid-level zone cards (`Midgaard`, `Newbie Farm`, `Haon Dor`, `Miden'Nir`, `Midgaard Sewers`) are defined in [agent-py/mud_lib/policy.py](agent-py/mud_lib/policy.py) and [agent-py/mud_lib/memory.py](agent-py/mud_lib/memory.py).
 
 See [docs/README.md](docs/README.md) for architecture notes, reviews, and session handoffs.
+
+## License
+
+BSD 3-Clause License (SPDX: `BSD-3-Clause`). See [LICENSE](LICENSE).
