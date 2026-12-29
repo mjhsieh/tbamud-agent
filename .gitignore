@@ -11,3 +11,10 @@ agent-py/memory_*.json.bak
 *.bak
 agent-py/runs/
 agent-py/skills/candidates/
+
+# Local env, logs, and pids
+.env
+.env.*
+*.log
+*.jsonl
+*.pid

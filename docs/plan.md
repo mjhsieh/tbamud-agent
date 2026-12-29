@@ -5,7 +5,11 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 ## Open
 
 ### Next Up
-- (All active `Next Up` items completed.)
+- [ ] **GitHub Pre-Push Hygiene** (`.gitignore`, `README.md`, `docs/handoff.md`):
+  - [x] **1. Harden `.gitignore`:** Add `.env`, `.env.*`, `*.log`, `*.jsonl`, and `*.pid` so stray logs or env files never get staged.
+  - [x] **2. Clean hardcoded local paths:** Replace `~/Repos/MUD` in `README.md` and `docs/handoff.md` with `~/Repos/MUD`, and scrub `~` from git history via `git filter-branch`.
+  - [x] **3. Final pre-push verification:** Run `git status`, `git log -S` username check (0 matches), and `python3 -m unittest discover -s agent-py -p "test_*.py" -q`.
+  - [ ] **4. Configure `origin` & dry-run push:** `git remote add origin <url>` → `git push --dry-run -u origin main` → `git push -u origin main`.
 
 ### Future / Nice-to-Have
 - [ ] **Goal-driven CLI & natural-language goal parsing** (`mud_lib/goals.py`, `mud_lib/prompt.py`, `mud_lib/policy.py`, `mud_lib/advisor.py`, `mud_agent.py`):
