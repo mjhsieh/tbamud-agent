@@ -8,9 +8,14 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 - (All active `Next Up` items completed.)
 
 ### Future / Nice-to-Have
-- [ ] **Goal-driven CLI & natural-language goal parsing** (`mud_lib/policy.py`, `mud_agent.py`, optional `mud_cli.py`):
-  - Parse natural-language goals (e.g. `"go hunt in the newbie zone"`, `"explore haon dor"`, `"buy a long sword"`) into a structured `{mode, target_zone/room, item}` spec using zone cards/aliases + optional LLM fallback.
-  - Wire parsed goal targets into `prioritized_hint()` so deterministic routing (`goto <target>`) honors the requested zone/task instead of always defaulting to `_HUNT_TARGETS`, with an optional goal-REPL CLI to issue new goals interactively.
+- [ ] **Goal-driven CLI & natural-language goal parsing** (`mud_lib/goals.py`, `mud_lib/prompt.py`, `mud_lib/policy.py`, `mud_lib/advisor.py`, `mud_agent.py`):
+  - [x] **Step 1 — Deterministic `GoalSpec` parser** (`mud_lib/goals.py`, `skills/world_config.json`, `test_goals.py`, `854255f`): Parse natural-language goals into `GoalSpec(raw, mode, target_zone, target_room, target_item)` using `goal_aliases`, `zone_cards`, mapped room titles, and action keywords (`bank`/`recover`/`shop`/`gear`/`hunt`/`explore`/`goto`).
+  - [ ] **Step 2 — `gemma4:e2b-mlx` goal-aware prompting & routing** (`mud_lib/prompt.py`, `mud_lib/policy.py`, `mud_lib/advisor.py`, `eval_apfel.py`):
+    - Render a compact `GOAL_SPEC:` line in `build_apfel_prompt()` (mode, resolved `target_zone`/`target_room`/`target_item`, and reachable shop/zone `goto` candidates) so `gemma4:e2b-mlx` chooses tactical actions (`goto`, `list`, `buy`, `hunt`) using its own reasoning rather than hardcoding all behavior in `prioritized_hint()`.
+    - In `prioritized_hint()`, keep safety/combat/recovery/cleanup guardrails first, but suppress random lowest-priority `Leave room` / generic `_HUNT_TARGETS` wandering when `GoalSpec` points to a specific zone/room/shop.
+    - Include `GOAL_SPEC` in `build_advisor_prompt()` and add goal-following cases to `eval_apfel.py` to benchmark `gemma4:e2b-mlx`.
+  - [ ] **Step 3 — Cached LLM fallback for ambiguous goals** (`mud_lib/goals.py`, `mud_lib/llm.py`): Only when `parse_goal()` returns `mode == "unknown"`, ask `gemma4:e2b-mlx` once per goal string (with known zone/shop names) to classify `{mode, target_zone, target_item}` and cache it.
+  - [ ] **Step 4 — Interactive Goal REPL / CLI** (`mud_agent.py --repl` or `mud_cli.py`): Optional interactive prompt to issue new goals and run N turns per goal without reconnecting.
 - [ ] **Standalone interactive web MUD client in `dashboard.py`** (`agent-py/dashboard.py`, `mud_lib/session.py`):
   - Add optional direct `MudSession` mode (behind a `threading.Lock`, via `--connect` or `POST /api/connect` / `POST /api/disconnect`) while preserving `override.queue` when watching `mud_agent.py`.
   - Route commands directly to `session.act()` (getting `MemoryStore` mapping, `goto`/`recover` macros, and `live.log` recording for human play), plus a lightweight background/poll socket drain for unsolicited ticks/combat/mob arrivals.
