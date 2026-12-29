@@ -11,8 +11,6 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
     - Use `value <item>` (sell price) for arbitrary carried loot at the matching shop, or `recite <scroll> <item>` (`scroll of identify` from Magic Shop) for true bag `AC-apply` / `avg_dmg` / magical affects (don't assume `"helm" > "cap"` by name).
   - When carried or newly bought gear is strictly better than an occupied slot, trigger `remove <old_kw>` → `wear <new_kw>` / `wield <new_kw>` (with `remove` + `wear`/`wield` guardrails and `eq_items` slot tracking).
   - Also allow swapping in a fresh light (`hold <new_light>`) before a dark-room failure when carrying a spare torch/lantern.
-- [ ] **A/B-evaluate `use_examples` (`_STATIC_SYNTAX_EXAMPLES` + `FewShotIndex`) against baseline** (`agent-py/eval_apfel.py`, `agent-py/mud_agent.py`):
-  - Run `eval_apfel.py` and live `mud_agent.py` comparisons with `--no-examples` vs `--examples` and record whether `guard_intervention_rate` and judgment accuracy improve enough to enable `use_examples=True` by default.
 
 ### Future / Nice-to-Have
 - [ ] **Split oversized modules** (`agent-py/dashboard.py`, `agent-py/mud_lib/policy.py`):
@@ -47,6 +45,10 @@ Rationale (from reviewing real failures): most observed `apfel` failures were no
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **Align `eval_apfel.py`, `MudSession.autopilot()`, and `classify_npc_role_apfel()` with Ollama `gemma4:e2b-mlx` default** (`mud_lib/llm.py`, `mud_lib/session.py`, `mud_mcp.py`, `eval_apfel.py`, `mud_agent.py`): Shared `DEFAULT_API_URL` (`http://127.0.0.1:11434/api/chat`) & `DEFAULT_MODEL` (`gemma4:e2b-mlx`), extracted `_post_chat_completion()` in `llm.py`, added `api_url`/`model`/`apfel_cli` options to `MudSession`, `mud_autopilot`, and `eval_apfel.py` (`--apfel-cli` opt-in). `123/123` unit tests pass.
+
+- [x] **A/B-evaluate `use_examples` on `gemma4:e2b-mlx`** (`agent-py/eval_apfel.py`, `agent-py/runs/summaries.jsonl`): On the 18-case offline eval, `gemma4:e2b-mlx` scored `13/18` (`hint 10/10, judgment 3/8`) without `--examples` vs `11/18` (`hint 10/10, judgment 1/8`) with static `--examples` (3 non-JSON responses on judgment cases); in live `mud_agent.py` runs (`summaries.jsonl`), `examples_enabled: true` (with `FewShotIndex`) recorded `0.0%` guard-intervention rate across the latest 5 runs (`114` LLM calls).
 
 - [x] **Sync `docs/handoff.md` with current `HEAD`** (`docs/handoff.md`): Updated handoff snapshot to `e1b549d` (`122/122` tests, `18`-case eval, `gemma4:e2b-mlx` default, `AutoToggleSkill`, `level_N` gating, `FewShotIndex`, `LESSONS:`, and `Agy`/`Gemma` state).
 

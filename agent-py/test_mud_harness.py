@@ -637,6 +637,41 @@ class TestMudMcp(HarnessTestCase):
         self.assertIn("format", captured[0])
         self.assertEqual((thought, cmd, note), ("go east", "e", ""))
 
+    def test_autopilot_and_npc_role_default_to_ollama_gemma4(self) -> None:
+        from unittest import mock
+        import mud_lib.llm as llm_mod
+        from mud_mcp import handle_tool_call
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, ["North\n[ Exits: s ]\n90H 100M 90V >"])
+            s.apfel_cli = False
+            for d in ("n", "e", "s", "w"):
+                s.memory.record_move("A Nexus [e,n,s,w]", d, f"Room_{d}")
+            with mock.patch.object(llm_mod, "ask_openai", return_value=("go north", "n", "")) as m_openai:
+                with mock.patch.object(llm_mod, "ask_apfel_cli", side_effect=AssertionError("apfel CLI should not be default")):
+                    out = s.autopilot("explore", turns=1, stop_hp=1, hint_only=False)
+            self.assertIn("AUTOPILOT", out)
+            m_openai.assert_called_once()
+            self.assertEqual(m_openai.call_args.args[:2], (llm_mod.DEFAULT_API_URL, llm_mod.DEFAULT_MODEL))
+
+            with mock.patch.object(
+                llm_mod, "_post_chat_completion", return_value=('{"role": "vendor", "alignment": "good"}', "stop")
+            ) as m_post:
+                role, align = llm_mod.classify_npc_role_apfel("baker", "The baker smiles warmly.")
+            self.assertEqual((role, align), ("vendor", "good"))
+            self.assertEqual(m_post.call_args.args[:2], (llm_mod.DEFAULT_API_URL, llm_mod.DEFAULT_MODEL))
+
+            with mock.patch.object(s, "autopilot", return_value="ok") as m_auto:
+                text, is_err = handle_tool_call(
+                    s,
+                    "mud_autopilot",
+                    {"goal": "hunt", "api_url": "http://localhost:11434/api/chat", "model": "gemma4:e2b-mlx", "apfel_cli": False},
+                )
+            self.assertFalse(is_err)
+            self.assertEqual(text, "ok")
+            self.assertEqual(m_auto.call_args.kwargs["model"], "gemma4:e2b-mlx")
+            self.assertFalse(m_auto.call_args.kwargs["apfel_cli"])
+
     def test_severe_hit_single_turn_drop_and_panic_flee_retry(self) -> None:
         from mud_lib.parser import is_in_combat
 

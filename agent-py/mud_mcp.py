@@ -84,7 +84,7 @@ TOOLS = [
     },
     {
         "name": "mud_autopilot",
-        "description": "Delegate N tactical turns to local apfel CLI (--schema --permissive) for a specific goal, pausing early if HP drops low or player dies. May take ~1-2 min at high turns when hint_only is false.",
+        "description": "Delegate N tactical turns to Ollama (gemma4:e2b-mlx default) or local apfel CLI for a specific goal, pausing early if HP drops low or player dies.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -92,8 +92,11 @@ TOOLS = [
                 "turns": {"type": "integer", "description": "Max turns to run (1-15, default: 5)"},
                 "stop_hp": {"type": "integer", "description": "Pause early if HP <= stop_hp (default: 8)"},
                 "personality": {"type": "string", "description": "Player personality/priorities (default: follow HINT; otherwise explore/fight safe mobs and collect coins)"},
-                "hint_only": {"type": "boolean", "description": "Execute deterministic HINT directly when present, calling apfel only when HINT is None (default: false)"},
+                "hint_only": {"type": "boolean", "description": "Execute deterministic HINT directly when present, calling LLM only when HINT is None (default: false)"},
                 "enable_advisor": {"type": "boolean", "description": "Enable strategic advisor course-correction on stalls (default: false)"},
+                "api_url": {"type": "string", "description": "Optional Ollama/OpenAI chat endpoint URL (default: http://127.0.0.1:11434/api/chat)"},
+                "model": {"type": "string", "description": "Optional model name (default: gemma4:e2b-mlx)"},
+                "apfel_cli": {"type": "boolean", "description": "Use local apfel CLI instead of Ollama/OpenAI endpoint (default: false)"},
             },
             "required": ["goal"],
         },
@@ -137,6 +140,9 @@ def handle_tool_call(session: MudSession, name: str, args: dict[str, Any]) -> tu
                 personality=str(args.get("personality", "")),
                 hint_only=bool(args.get("hint_only", False)),
                 enable_advisor=bool(args.get("enable_advisor", False)),
+                api_url=str(args["api_url"]) if "api_url" in args else None,
+                model=str(args["model"]) if "model" in args else None,
+                apfel_cli=bool(args["apfel_cli"]) if "apfel_cli" in args else None,
             )
             return text, False
         return f"Unknown tool: {name}", True

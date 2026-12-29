@@ -16,7 +16,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from mud_lib.llm import ask_apfel_cli, ask_openai  # noqa: E402
+from mud_lib.llm import DEFAULT_API_URL, DEFAULT_MODEL, ask_apfel_cli, ask_openai  # noqa: E402
 from mud_lib.policy import DEFAULT_PERSONALITY, _STATIC_SYNTAX_EXAMPLES  # noqa: E402
 from mud_lib.session_logging import compute_guard_intervention_stats  # noqa: E402
 
@@ -283,8 +283,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate apfel CLI or OpenAI-compatible models on offline MUD states.")
     parser.add_argument("--baseline-only", action="store_true", help="Only run the scripted baseline (no LLM calls)")
     parser.add_argument("--blind", action="store_true", help="Strip HINT: lines to test raw model reasoning without harness hints")
-    parser.add_argument("--api-url", default="", help="OpenAI-compatible API URL (e.g. http://172.16.1.36:8080/v1)")
-    parser.add_argument("--model", default="lfm2-8b-a1b", help="Model name when --api-url is set")
+    parser.add_argument("--api-url", default=DEFAULT_API_URL, help="Ollama/OpenAI-compatible chat URL")
+    parser.add_argument("--model", default=DEFAULT_MODEL, help="Model name when --api-url is used")
+    parser.add_argument("--apfel-cli", action="store_true", help="Use local apfel CLI instead of --api-url")
     parser.add_argument("--api-key", default="", help="Optional Bearer API key")
     parser.add_argument("--log-metrics", default="", help="Compute offline guard-intervention stats from a gameplay.jsonl path")
     parser.add_argument("--examples", action="store_true", help="Prepend static EXAMPLES: syntax block to eval prompts")
@@ -297,7 +298,7 @@ def main() -> None:
         print(json.dumps(stats, indent=2))
         return
 
-    label = args.model if args.api_url else "Apfel"
+    label = "Apfel" if (args.apfel_cli or not args.api_url) else args.model
     base_pass = 0
     model_pass = 0
     hint_base, hint_model, hint_total = 0, 0, 0
@@ -325,7 +326,7 @@ def main() -> None:
             )
         if args.examples:
             prompt = "EXAMPLES: " + " | ".join(_STATIC_SYNTAX_EXAMPLES) + "\n" + prompt
-        if args.api_url:
+        if args.api_url and not args.apfel_cli:
             thought, cmd, _ = ask_openai(args.api_url, args.model, prompt, args.api_key, max_tokens=120, timeout=30)
         else:
             thought, cmd, _ = ask_apfel_cli(prompt)

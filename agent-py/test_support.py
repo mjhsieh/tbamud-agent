@@ -35,7 +35,7 @@ class HarnessTestCase(unittest.TestCase):
     """Base TestCase providing `_make_session`."""
 
     def _make_session(self, tmp: str, responses: list[str] | None = None) -> MudSession:
-        s = MudSession(runs_dir=pathlib.Path(tmp) / "runs")
+        s = MudSession(runs_dir=pathlib.Path(tmp) / "runs", apfel_cli=True)
         s.memory = MemoryStore(pathlib.Path(tmp) / "mem.json")
         s.client = FakeClient(responses)
         s.current_room = "A Nexus [e,n,s,w]"

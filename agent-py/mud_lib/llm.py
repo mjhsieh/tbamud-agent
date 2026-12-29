@@ -11,6 +11,8 @@ import urllib.error
 import urllib.request
 
 AGENT_DIR = pathlib.Path(__file__).resolve().parent.parent
+DEFAULT_API_URL = "http://127.0.0.1:11434/api/chat"
+DEFAULT_MODEL = "gemma4:e2b-mlx"
 APFEL_SCHEMA_PATH = AGENT_DIR / "apfel_action_schema.json"
 APFEL_NPC_ROLE_SCHEMA_PATH = AGENT_DIR / "apfel_npc_role_schema.json"
 APFEL_NPC_ROLE_SYSTEM_PROMPT = (
@@ -117,33 +119,52 @@ def classify_npc_role_apfel(
     description: str,
     apfel_bin: str | None = None,
     timeout: int = 15,
+    api_url: str = DEFAULT_API_URL,
+    model: str = DEFAULT_MODEL,
+    apfel_cli: bool = False,
 ) -> tuple[str, str]:
-    """Classify an NPC's role and alignment from its 'look <npc>' text via local apfel CLI."""
+    """Classify an NPC's role and alignment from its 'look <npc>' text via Ollama/OpenAI or apfel CLI."""
     prompt = f"NPC: {npc_name}\nDescription:\n{sanitize_for_apfel(description[:450])}"
     try:
-        binary = apfel_bin or find_apfel_bin()
-        proc = subprocess.run(
-            [
-                binary,
-                "-s", APFEL_NPC_ROLE_SYSTEM_PROMPT,
-                "--schema", str(APFEL_NPC_ROLE_SCHEMA_PATH),
-                "--permissive",
-                "--temperature", "0.1",
-                "--max-tokens", "60",
-                "-q",
-                "-o", "json",
+        if not apfel_cli and api_url:
+            schema = json.loads(APFEL_NPC_ROLE_SCHEMA_PATH.read_text(encoding="utf-8"))
+            content, _ = _post_chat_completion(
+                api_url,
+                model,
+                APFEL_NPC_ROLE_SYSTEM_PROMPT,
                 prompt,
-            ],
-            text=True,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            timeout=timeout,
-        )
-        if proc.returncode != 0:
-            return "unknown", "unknown"
-        outer = json.loads(proc.stdout.strip())
-        inner = outer.get("content") if isinstance(outer, dict) and isinstance(outer.get("content"), str) else outer
-        obj = json.loads(inner) if isinstance(inner, str) else inner
+                schema,
+                schema_name="npc_role",
+                temperature=0.1,
+                max_tokens=60,
+                timeout=timeout,
+            )
+            match = re.search(r"\{.*\}", content, re.DOTALL)
+            obj = json.loads(match.group(0)) if match else {}
+        else:
+            binary = apfel_bin or find_apfel_bin()
+            proc = subprocess.run(
+                [
+                    binary,
+                    "-s", APFEL_NPC_ROLE_SYSTEM_PROMPT,
+                    "--schema", str(APFEL_NPC_ROLE_SCHEMA_PATH),
+                    "--permissive",
+                    "--temperature", "0.1",
+                    "--max-tokens", "60",
+                    "-q",
+                    "-o", "json",
+                    prompt,
+                ],
+                text=True,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=timeout,
+            )
+            if proc.returncode != 0:
+                return "unknown", "unknown"
+            outer = json.loads(proc.stdout.strip())
+            inner = outer.get("content") if isinstance(outer, dict) and isinstance(outer.get("content"), str) else outer
+            obj = json.loads(inner) if isinstance(inner, str) else inner
         role = str(obj.get("role", "")).strip().lower()
         alignment = str(obj.get("alignment", "")).strip().lower()
         if role not in {"monster", "peaceful", "vendor", "guard"}:
@@ -151,26 +172,30 @@ def classify_npc_role_apfel(
         if alignment not in {"good", "neutral", "evil"}:
             alignment = "unknown"
         return role, alignment
-    except (OSError, RuntimeError, subprocess.SubprocessError, json.JSONDecodeError, TypeError, AttributeError):
+    except (OSError, RuntimeError, subprocess.SubprocessError, urllib.error.URLError, json.JSONDecodeError, TypeError, AttributeError):
         return "unknown", "unknown"
 
 
-def ask_openai(
+def _post_chat_completion(
     api_url: str,
     model: str,
+    system_prompt: str,
     user_prompt: str,
+    schema: dict,
+    *,
+    schema_name: str = "mud_action",
     api_key: str = "",
+    temperature: float = 0.2,
     max_tokens: int = 2048,
     timeout: int = 120,
-) -> tuple[str, str, str]:
-    """Query an OpenAI-compatible /chat/completions or Ollama /api/chat endpoint."""
+) -> tuple[str, str]:
+    """POST a structured chat completion to Ollama /api/chat or OpenAI /chat/completions."""
     endpoint = api_url.rstrip("/")
     is_ollama_chat = endpoint.endswith("/api/chat")
     if not is_ollama_chat and not endpoint.endswith("/chat/completions"):
         endpoint = f"{endpoint}/chat/completions"
-    schema = json.loads(APFEL_SCHEMA_PATH.read_text(encoding="utf-8"))
     messages = [
-        {"role": "system", "content": APFEL_SYSTEM_PROMPT},
+        {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt},
     ]
     headers = {"Content-Type": "application/json"}
@@ -181,9 +206,9 @@ def ask_openai(
     last_http_err: urllib.error.HTTPError | None = None
     if is_ollama_chat:
         ollama_variants = [
-            {"stream": False, "think": False, "format": schema, "options": {"temperature": 0.2, "num_predict": max_tokens, "num_ctx": 8192}},
-            {"stream": False, "think": False, "options": {"temperature": 0.2, "num_predict": max_tokens, "num_ctx": 8192}},
-            {"stream": False, "options": {"temperature": 0.2, "num_predict": max_tokens, "num_ctx": 8192}},
+            {"stream": False, "think": False, "format": schema, "options": {"temperature": temperature, "num_predict": max_tokens, "num_ctx": 8192}},
+            {"stream": False, "think": False, "options": {"temperature": temperature, "num_predict": max_tokens, "num_ctx": 8192}},
+            {"stream": False, "options": {"temperature": temperature, "num_predict": max_tokens, "num_ctx": 8192}},
         ]
         for extra in ollama_variants:
             payload = {"model": model, "messages": messages, **extra}
@@ -205,13 +230,13 @@ def ask_openai(
         base_payload = {
             "model": model,
             "messages": messages,
-            "temperature": 0.2,
+            "temperature": temperature,
             "max_tokens": max_tokens,
         }
         response_formats: list[dict | None] = [
             {
                 "type": "json_schema",
-                "json_schema": {"name": "mud_action", "schema": schema, "strict": True},
+                "json_schema": {"name": schema_name, "schema": schema, "strict": True},
             },
             {"type": "json_object"},
             None,
@@ -249,6 +274,31 @@ def ask_openai(
     content = re.sub(r"<think>.*?</think>", "", raw_content, flags=re.DOTALL).strip()
     if not content:
         content = str(msg.get("thinking") or msg.get("reasoning") or msg.get("reasoning_content") or "").strip()
+    return content, finish
+
+
+def ask_openai(
+    api_url: str,
+    model: str,
+    user_prompt: str,
+    api_key: str = "",
+    max_tokens: int = 2048,
+    timeout: int = 120,
+) -> tuple[str, str, str]:
+    """Query an OpenAI-compatible /chat/completions or Ollama /api/chat endpoint."""
+    schema = json.loads(APFEL_SCHEMA_PATH.read_text(encoding="utf-8"))
+    content, finish = _post_chat_completion(
+        api_url,
+        model,
+        APFEL_SYSTEM_PROMPT,
+        user_prompt,
+        schema,
+        schema_name="mud_action",
+        api_key=api_key,
+        temperature=0.2,
+        max_tokens=max_tokens,
+        timeout=timeout,
+    )
     match = re.search(r"\{.*\}", content, re.DOTALL)
     if match:
         try:

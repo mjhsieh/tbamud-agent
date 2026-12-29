@@ -22,7 +22,7 @@ if str(HERE) not in sys.path:
 
 from mud_lib import MudSession, parse_score_stats, truncate  # noqa: E402
 from mud_lib import advisor as advisor_mod  # noqa: E402
-from mud_lib.llm import ask_apfel_cli, ask_openai  # noqa: E402
+from mud_lib.llm import DEFAULT_API_URL, DEFAULT_MODEL, ask_apfel_cli, ask_openai  # noqa: E402
 from mud_lib.policy import apply_post_llm_guards, resolve_guardrail_command  # noqa: E402
 from mud_lib.session import DEFAULT_JSONL_BACKUPS, DEFAULT_MAX_JSONL_BYTES, rotate_file_if_needed  # noqa: E402
 from mud_lib.session_logging import classify_guard_intervention  # noqa: E402
@@ -53,8 +53,8 @@ def main() -> None:
     parser.add_argument("--class", dest="char_class", default="w")
     parser.add_argument("--turns", type=int, default=15, help="0 for unlimited")
     parser.add_argument("--delay", type=float, default=0.5)
-    parser.add_argument("--api-url", default="http://127.0.0.1:11434/api/chat")
-    parser.add_argument("--model", default="gemma4:e2b-mlx")
+    parser.add_argument("--api-url", default=DEFAULT_API_URL)
+    parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--api-key", default="", help="Optional Bearer API key")
     parser.add_argument("--timeout", type=int, default=120, help="HTTP timeout in seconds for --api-url")
     parser.add_argument("--apfel-cli", action="store_true", help="Use local apfel CLI (--schema) instead of --api-url")

@@ -55,8 +55,14 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         code_version: str | None = None,
         max_jsonl_bytes: int = DEFAULT_MAX_JSONL_BYTES,
         jsonl_backups: int = DEFAULT_JSONL_BACKUPS,
+        api_url: str = _llm_mod.DEFAULT_API_URL,
+        model: str = _llm_mod.DEFAULT_MODEL,
+        apfel_cli: bool = False,
     ):
         self.runs_dir = runs_dir or (AGENT_DIR / "runs")
+        self.api_url = api_url
+        self.model = model
+        self.apfel_cli = apfel_cli
         self.live_log = self.runs_dir / "live.log"
         self.gameplay_log = self.runs_dir / "gameplay.jsonl"
         self.override_queue = self.runs_dir / "override.queue"
@@ -505,7 +511,13 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
                 if _policy_mod.is_protected_npc(norm_target, self):
                     self.memory.record_mob_role(norm_target, "peaceful", "neutral", summary=truncate(out, 120))
                 elif _policy_mod.effective_mob_role(self, look_target) is None:
-                    role, alignment = _llm_mod.classify_npc_role_apfel(norm_target, out)
+                    role, alignment = _llm_mod.classify_npc_role_apfel(
+                        norm_target,
+                        out,
+                        api_url=self.api_url,
+                        model=self.model,
+                        apfel_cli=self.apfel_cli,
+                    )
                     if role != "unknown":
                         self.memory.record_mob_role(norm_target, role, alignment, summary=truncate(out, 120))
                         self.log_live(f"[NPC ROLE] {norm_target}: role={role}, alignment={alignment}")
@@ -598,12 +610,18 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         personality: str = "",
         hint_only: bool = False,
         enable_advisor: bool = False,
+        api_url: str | None = None,
+        model: str | None = None,
+        apfel_cli: bool | None = None,
     ) -> str:
-        """Delegate N tactical turns to local apfel CLI, pausing early on low HP or death."""
+        """Delegate N tactical turns to Ollama/OpenAI (default) or local apfel CLI, pausing early on low HP or death."""
         if self.client is None or self.memory is None:
             raise RuntimeError("Not connected. Call mud_connect first.")
         if personality.strip():
             self.personality = personality.strip()
+        use_apfel_cli = self.apfel_cli if apfel_cli is None else apfel_cli
+        use_api_url = self.api_url if api_url is None else api_url
+        use_model = self.model if model is None else model
         max_turns = max(1, min(15, turns))
         apfel_bin: str | None = None
         self.log_live(f"=== AUTOPILOT START (turns={max_turns}, stop_hp={stop_hp}, hint_only={hint_only}) goal={goal!r} ===")
@@ -640,16 +658,26 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
                     cmd, thought = resolved
                     note = ""
                 else:
-                    if apfel_bin is None:
-                        apfel_bin = _llm_mod.find_apfel_bin()
-                    prompt = self._build_apfel_prompt(goal, recent, personality=self.personality)
+                    prompt = self._build_apfel_prompt(
+                        goal,
+                        recent,
+                        personality=self.personality,
+                        sanitize=use_apfel_cli,
+                        use_examples=not use_apfel_cli,
+                        rich_context=not use_apfel_cli,
+                    )
                     try:
-                        thought, cmd, note = _llm_mod.ask_apfel_cli(prompt, apfel_bin=apfel_bin)
-                    except RuntimeError as exc:
+                        if use_apfel_cli or not use_api_url:
+                            if apfel_bin is None:
+                                apfel_bin = _llm_mod.find_apfel_bin()
+                            thought, cmd, note = _llm_mod.ask_apfel_cli(prompt, apfel_bin=apfel_bin)
+                        else:
+                            thought, cmd, note = _llm_mod.ask_openai(use_api_url, use_model, prompt)
+                    except (RuntimeError, OSError) as exc:
                         self.log_live(f"[APFEL #{step}] hint={hint_line!r} | error={exc}")
                         if "guardrail" in str(exc).lower():
                             self.log_live(f"[APFEL GUARDRAIL PROMPT #{step}]\n{prompt}")
-                        stop_reason = f"apfel error: {exc}"
+                        stop_reason = f"llm error: {exc}" if not use_apfel_cli else f"apfel error: {exc}"
                         break
                     cmd, thought, note = _policy_mod.apply_post_llm_guards(self, cmd, thought, note, hint_cmd)
             if hint_cmd is not None:
