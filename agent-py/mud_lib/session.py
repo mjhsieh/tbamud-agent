@@ -18,10 +18,12 @@ from mud_lib.parser import (
     REVERSE_DIR,
     is_in_combat,
     parse_equipment_items,
+    parse_equipment_slots,
     parse_identify_output,
     parse_inventory_items,
     parse_room,
     parse_score_stats,
+    parse_value_output,
     parse_zones,
     truncate,
 )
@@ -116,6 +118,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         self.bag_full: bool = False
         self.bag_items: list[str] = []
         self.eq_items: list[str] = []
+        self.eq_slots: dict[str, dict[str, str]] = {}
         self.eq_checked: bool = False
         self.has_wielded_weapon: bool = False
         self.auto_loot: bool = False
@@ -126,6 +129,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         self.loot_equip_pending: bool = False
         self._wear_all_checked: bool = False
         self.identified_items: dict[str, dict[str, Any]] = {}
+        self.item_values: dict[str, int] = {}
         self.worthless_items: list[str] = []
         self.has_teleporter: bool = False
         self.practice_pending: bool = False
@@ -341,6 +345,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         if "You are using:" in out:
             self.memory.data["latest_equipment"] = truncate(out)
             self.eq_items = parse_equipment_items(out)
+            self.eq_slots = parse_equipment_slots(self.eq_items)
             self.eq_checked = True
             self.has_wielded_weapon = any("<wielded>" in item.lower() for item in self.eq_items)
             if "long sword" in low_out:
@@ -414,6 +419,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             self.has_wielded_weapon = True
             wielded_item = wield_m.group(1).strip()
             self.eq_items.append(f"<wielded> {wielded_item}")
+            self.eq_slots = parse_equipment_slots(self.eq_items)
             for idx, item in enumerate(self.bag_items):
                 if wielded_item in item.lower() or item.lower() in wielded_item:
                     self.bag_items.pop(idx)
@@ -421,6 +427,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         for wear_m in re.finditer(r"you wear ([^.\n]+?)(?:\s+(?:on|around|about)\s+[^.\n]+)?\.", low_out):
             worn_item = wear_m.group(1).strip()
             self.eq_items.append(f"<worn> {worn_item}")
+            self.eq_slots = parse_equipment_slots(self.eq_items)
             for idx, item in enumerate(self.bag_items):
                 if worn_item in item.lower() or item.lower() in worn_item:
                     self.bag_items.pop(idx)
@@ -434,11 +441,20 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         if cmd_lower.startswith("remove ") and "you stop using " in low_out:
             rem_kw = cmd_lower.split(None, 1)[1].strip()
             self.eq_items = [ln for ln in self.eq_items if rem_kw not in ln.lower()]
+            self.eq_slots = parse_equipment_slots(self.eq_items)
             self.has_wielded_weapon = any("<wielded>" in ln.lower() for ln in self.eq_items)
         if cmd_lower.startswith("identify ") and " " in cmd_lower:
             id_kw = cmd_lower.split(None, 1)[1].strip()
             if (id_info := parse_identify_output(out)) is not None:
                 self.identified_items[id_kw] = id_info
+        if cmd_lower.startswith("recite ") and len(cmd_lower.split()) >= 3:
+            id_kw = cmd_lower.split()[-1].strip()
+            if (id_info := parse_identify_output(out)) is not None:
+                self.identified_items[id_kw] = id_info
+        if cmd_lower.startswith("value ") and " " in cmd_lower:
+            val_kw = cmd_lower.split(None, 1)[1].strip()
+            if (val_coins := parse_value_output(out)) is not None:
+                self.item_values[val_kw] = val_coins
         if (cost_m := re.search(r"that costs just (\d+) coins\.", low_out)):
             self.gold = max(0, self.gold - int(cost_m.group(1)))
         if (bought_m := re.search(r"you now have ([^.\n]+)\.", low_out)):
@@ -454,6 +470,8 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
             self.has_long_sword = False
             self.has_wielded_weapon = False
             self.eq_items = []
+            self.eq_slots = {}
+            self.item_values = {}
             self.eq_checked = True
             self.bag_items = []
             self._upgrade_withdraw_active = False

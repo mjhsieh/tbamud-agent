@@ -6,11 +6,10 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 
 ### Next Up
 - [ ] **Gear-switching & vendor-identify skill (`remove` weaker → `wear`/`wield` stronger)** (`mud_lib/skills.py`, `mud_lib/session.py`, `mud_lib/parser.py`, `skills/world_config.json`):
-  - **tbaMUD `shop.c` mechanic:** Shopkeeper `identify <item>` (`shopping_identify`) only checks `keeper->carrying` (the shop's own stock), NOT `ch->carrying` (arbitrary loot). Match shop types (`Weapon Shop`=`WEAPON`, `Armory`=`ARMOR`, `General Store`=`LIGHT`/`CONTAINER`, `Magic Shop`=`SCROLL`/`POTION`/`WAND`/`STAFF`):
-    - Use free shop `identify <item>` when evaluating shop `list` upgrades before buying, or when an item matches shop stock.
-    - Use `value <item>` (sell price) for arbitrary carried loot at the matching shop, or `recite <scroll> <item>` (`scroll of identify` from Magic Shop) for true bag `AC-apply` / `avg_dmg` / magical affects (don't assume `"helm" > "cap"` by name).
-  - When carried or newly bought gear is strictly better than an occupied slot, trigger `remove <old_kw>` → `wear <new_kw>` / `wield <new_kw>` (with `remove` + `wear`/`wield` guardrails and `eq_items` slot tracking).
-  - Also allow swapping in a fresh light (`hold <new_light>`) before a dark-room failure when carrying a spare torch/lantern.
+  - **Step 1 — Parsers & slot/value helpers (Done):** `parse_equipment_slots()`, `parse_value_output()`, scroll-compatible `parse_identify_output()`, and `eq_slots` / `item_values` tracking in `MudSession` (`124/124` tests).
+  - **Step 2 — Shop-type `identify` vs `value` & `scroll of identify`:** Map shop types in `world_config.json`; use free shop `identify` for shop `list` stock, `value <kw>` for carried loot at matching shops, and `recite <scroll> <kw>` when carrying a `scroll of identify`.
+  - **Step 3 — Generalized `remove` → `wear`/`wield` gear switching:** Compare `avg_dmg` / `ac_apply` against matching `eq_slots` and switch strictly better gear with loop guardrails.
+  - **Step 4 — Spare light hot-swap:** Detect any spare `torch`/`lantern` in `bag_items` and swap via `remove <old>` → `hold <new>` before a dark-room failure.
 
 ### Future / Nice-to-Have
 - [ ] **Split oversized modules** (`agent-py/dashboard.py`, `agent-py/mud_lib/policy.py`):

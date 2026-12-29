@@ -204,17 +204,50 @@ def parse_equipment_items(text: str) -> list[str]:
     return items
 
 
+def parse_equipment_slots(eq_items: list[str]) -> dict[str, dict[str, str]]:
+    """Parse `equipment` lines into `{slot_name: {item, kw, raw}}`."""
+    slots: dict[str, dict[str, str]] = {}
+    for line in eq_items:
+        m = re.match(r"^<([^>]+)>\s+(.+)$", line.strip())
+        if not m:
+            continue
+        slot = m.group(1).strip().lower()
+        raw_item = re.sub(r"\s*\((?:lit|glowing|humming|invisible)\)\s*", " ", m.group(2), flags=re.IGNORECASE)
+        clean_item = re.sub(r"\s*\.\..*$", "", raw_item).strip()
+        words = re.findall(r"[a-z]+", clean_item.lower())
+        kw = words[-1] if words else ""
+        slots[slot] = {"item": clean_item, "kw": kw, "raw": line}
+    return slots
+
+
+def parse_value_output(text: str) -> int | None:
+    """Extract coin offer from shopkeeper `value <item>` output."""
+    m = re.search(
+        r"(?:i(?:'ll| will) give you|worth)\s+(\d+)\s+(?:gold\s+)?coins?",
+        text,
+        re.IGNORECASE,
+    )
+    return int(m.group(1)) if m else None
+
+
 def parse_identify_output(text: str) -> dict | None:
-    """Parse shopkeeper `identify <item>` output into type/damage/ac/wear stats."""
-    if "Cost to Sell:" not in text or "Type:" not in text:
+    """Parse shopkeeper `identify <item>` or `recite <scroll> <item>` output."""
+    if "Type:" not in text:
+        return None
+    if not any(
+        marker in text
+        for marker in ("Cost to Sell:", "Object '", "Weight:", "AC-apply:", "Can be worn on:", "average per-round damage")
+    ):
         return None
     info: dict = {}
-    if (name_m := re.search(r"^Name:\s*(.+)$", text, re.MULTILINE)):
+    if (name_m := re.search(r"^(?:Name:\s*|Object\s+')([^'\n]+)", text, re.MULTILINE)):
         info["name"] = name_m.group(1).strip()
     if (type_m := re.search(r"^Type:\s*(\S+)", text, re.MULTILINE)):
         info["type"] = type_m.group(1).strip().upper()
     if (wear_m := re.search(r"^Can be worn on:\s*(.+)$", text, re.MULTILINE)):
         info["wear"] = wear_m.group(1).strip().upper()
+    if (cost_m := re.search(r"^Cost to Sell:\s*(\d+)", text, re.MULTILINE)):
+        info["cost_to_sell"] = int(cost_m.group(1))
     if (dmg_m := re.search(r"average per-round damage of (\d+(?:\.\d+)?)", text, re.IGNORECASE)):
         info["avg_dmg"] = float(dmg_m.group(1))
     if (ac_m := re.search(r"AC-apply:\s*\[(-?\d+)\]", text, re.IGNORECASE)):

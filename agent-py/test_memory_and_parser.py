@@ -790,6 +790,50 @@ class TestMemoryAndParser(HarnessTestCase):
             self.assertEqual(s.client.sent, ["teleport grave", "n"])
             self.assertIn("Arrived at Crypt", text)
 
+    def test_equipment_slots_value_and_scroll_identify(self) -> None:
+        from mud_lib.parser import parse_equipment_slots, parse_identify_output, parse_value_output
+
+        slots = parse_equipment_slots([
+            "<used as light>      a torch (lit)",
+            "<worn on head>       a leather cap",
+            "<wielded>            a sharp dagger..it glows",
+        ])
+        self.assertEqual(slots["used as light"]["kw"], "torch")
+        self.assertEqual(slots["worn on head"]["kw"], "cap")
+        self.assertEqual(slots["wielded"]["kw"], "dagger")
+
+        self.assertEqual(parse_value_output("The armorer tells you, 'I'll give you 18 gold coins for that!'"), 18)
+        self.assertIsNone(parse_value_output("The armorer says, 'I don't buy that.'"))
+
+        scroll_info = parse_identify_output(
+            "Object 'helm iron', Item type: ARMOR\n"
+            "Type: ARMOR\n"
+            "Can be worn on: TAKE HEAD\n"
+            "Weight: 4, Value: 150, Cost/day: 0\n"
+            "AC-apply: [4]\n"
+        )
+        self.assertEqual(scroll_info["type"], "ARMOR")
+        self.assertEqual(scroll_info["ac_apply"], 4)
+        self.assertIn("HEAD", scroll_info["wear"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [
+                "You are using:\n<worn on head>       a leather cap\n<wielded>            a dagger\n90H 100M 90V >",
+                "The armorer tells you, 'I'll give you 12 gold coins for that!'\n90H 100M 90V >",
+                "You recite a scroll of identify which dissolves.\n"
+                "Object 'iron helm'\nType: ARMOR\nCan be worn on: TAKE HEAD\nAC-apply: [4]\n90H 100M 90V >",
+                "You stop using a leather cap.\n90H 100M 90V >",
+            ])
+            s.act("eq")
+            self.assertEqual(s.eq_slots["worn on head"]["kw"], "cap")
+            self.assertEqual(s.eq_slots["wielded"]["kw"], "dagger")
+            s.act("value cap")
+            self.assertEqual(s.item_values["cap"], 12)
+            s.act("recite scroll helm")
+            self.assertEqual(s.identified_items["helm"]["ac_apply"], 4)
+            s.act("remove cap")
+            self.assertNotIn("worn on head", s.eq_slots)
+
 
 if __name__ == "__main__":
     unittest.main()
