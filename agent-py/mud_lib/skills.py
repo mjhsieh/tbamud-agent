@@ -161,6 +161,21 @@ def _dark_escape_hint(session: Any, prefix: str) -> str | None:
     return None
 
 
+def _find_spare_light(bag_items: list[str]) -> str | None:
+    """Return 'lantern' or 'torch' if a spare light source is in `bag_items`."""
+    lows = [b.lower() for b in bag_items]
+    for kw in ("lantern", "torch"):
+        if any(kw in b for b in lows):
+            return kw
+    return None
+
+
+def _worn_light_kw(session: Any) -> str:
+    """Return the keyword of the currently equipped light source (default 'torch')."""
+    slot = (getattr(session, "eq_slots", {}) or {}).get("used as light", {})
+    return slot.get("kw") or "torch"
+
+
 class LightManagementSkill(Skill):
     """Handle dark rooms, burned-out light swaps, and General Store restock."""
 
@@ -168,41 +183,55 @@ class LightManagementSkill(Skill):
     priority = 10
 
     def hint(self, session: Any, ctx: SkillContext) -> str | None:
+        bag_items = getattr(session, "bag_items", [])
+        spare_light = _find_spare_light(bag_items)
+        worn_light = _worn_light_kw(session)
         if getattr(session, "light_out", False) and (
             "it is pitch black" in ctx.lower
             or "alas, you cannot go that way" in ctx.lower
-            or any(m in ctx.lower for m in ("don't seem to have a torch", "do not have a torch", "already using a light"))
+            or any(m in ctx.lower for m in ("don't seem to have a torch", "do not have a torch", "don't seem to have a lantern", "do not have a lantern", "already using a light"))
         ):
             if int(getattr(session, "_dark_backouts", 0)) >= 3 or "alas, you cannot go that way" in ctx.lower:
                 return _dark_escape_hint(session, "Dark & stuck")
-            if any(m in ctx.lower for m in ("don't seem to have a torch", "do not have a torch", "already using a light")):
+            if "already using a light" in ctx.lower and spare_light and f"remove {worn_light}" not in ctx.failed:
+                return f"Light burned out -> use 'remove {worn_light}'"
+            if any(m in ctx.lower for m in ("don't seem to have a torch", "do not have a torch", "don't seem to have a lantern", "do not have a lantern", "already using a light")):
                 move_dir = getattr(session, "last_move_dir", "") or DIR_ALIASES.get(session.last_command.lower(), "")
                 rev = REVERSE_DIR.get(move_dir)
                 if rev:
                     return f"Dark & no torch -> back out via '{rev}'"
                 return _dark_escape_hint(session, "No torch in bag")
-            return "Pitch black -> use 'hold torch'"
+            return f"Pitch black -> use 'hold {spare_light or 'torch'}'"
         if getattr(session, "need_light_swap", False) and "it is pitch black" not in ctx.lower:
-            if session.last_command.lower() == "remove torch":
-                return "Light burned out -> use 'hold torch'"
-            return "Light burned out -> use 'remove torch'"
+            if session.last_command.lower().startswith("remove "):
+                return f"Light burned out -> use 'hold {spare_light or 'torch'}'"
+            return f"Light burned out -> use 'remove {worn_light}'"
         if getattr(session, "need_light_buy", False) and "it is pitch black" not in ctx.lower:
             if session.memory and session._has_mapped_room("general store") and getattr(session, "gold", 0) >= 15:
                 return "Out of light -> use 'recover'"
+        if (
+            not ctx.in_combat
+            and getattr(session, "eq_checked", False)
+            and "used as light" not in (getattr(session, "eq_slots", {}) or {})
+            and spare_light is not None
+            and f"hold {spare_light}" not in ctx.failed
+        ):
+            return f"Spare light in bag -> use 'hold {spare_light}'"
         return None
 
     def restock_light(self, session: Any) -> str | None:
-        """Equip a spare torch or buy a lantern/torch at General Store."""
+        """Equip a spare torch/lantern or buy one at General Store."""
         if not (session.light_out or session.need_light_buy):
             return None
+        spare = _find_spare_light(getattr(session, "bag_items", [])) or "torch"
         if session.light_out:
-            session.act("hold torch")
+            session.act(f"hold {spare}")
             lower_out = session.last_output.lower()
             need_store = "don't" in lower_out or "do not" in lower_out
         else:
             need_store = True
         if not need_store:
-            return "hold torch"
+            return f"hold {spare}"
         arrived, _ = session._goto_target("General Store")
         if not arrived and session.current_room is None:
             session.act("recall")

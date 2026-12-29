@@ -684,6 +684,23 @@ class TestSkills(HarnessTestCase):
             self.assertNotIn("an iron helm", s_arm.bag_items)
             # Now cap (AC 1) is weaker than worn helm (AC 4), so it only sells at shop (never removes helm)
             self.assertEqual(InventoryCleanupSkill().hint(s_arm, ctx_arm), "Extra gear at shop -> use 'sell cap'")
+
+            # Spare lantern/torch hot-swap proactively and on burned-out light
+            from mud_lib.skills import LightManagementSkill
+            s_light = self._make_session(tmp, [
+                "You are using:\n<wielded>            a dagger\n90H 100M 90V >",
+            ])
+            s_light.act("eq")
+            s_light.bag_items = ["a brass lantern"]
+            ctx_plain = SkillContext(lower="a bright hallway", in_combat=False, stats={}, failed=[])
+            self.assertEqual(LightManagementSkill().hint(s_light, ctx_plain), "Spare light in bag -> use 'hold lantern'")
+
+            s_light.eq_slots["used as light"] = {"item": "a lantern", "kw": "lantern", "raw": "<used as light> a lantern"}
+            s_light.bag_items = ["a torch"]
+            s_light.need_light_swap = True
+            self.assertEqual(LightManagementSkill().hint(s_light, ctx_plain), "Light burned out -> use 'remove lantern'")
+            s_light.last_command = "remove lantern"
+            self.assertEqual(LightManagementSkill().hint(s_light, ctx_plain), "Light burned out -> use 'hold torch'")
             # Naked eq + armor in bag at login triggers wear all once
             s.eq_checked = True
             s.eq_items = ["<used as light> a torch", "<wielded> a shiny newbie dagger"]

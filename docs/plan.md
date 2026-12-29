@@ -5,11 +5,7 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 ## Open
 
 ### Next Up
-- [ ] **Gear-switching & vendor-identify skill (`remove` weaker → `wear`/`wield` stronger)** (`mud_lib/skills.py`, `mud_lib/session.py`, `mud_lib/parser.py`, `skills/world_config.json`):
-  - **Step 1 — Parsers & slot/value helpers (Done):** `parse_equipment_slots()`, `parse_value_output()`, scroll-compatible `parse_identify_output()`, and `eq_slots` / `item_values` tracking in `MudSession` (`124/124` tests).
-  - **Step 2 — Shop-type `identify` vs `value` & `scroll of identify` (Done):** Map shop types in `world_config.json`; use `value <kw>` for carried loot at matching shops and `recite <scroll> <kw>` when carrying a `scroll of identify` (replacing invalid shop `identify <bag_item>`).
-  - **Step 3 — Generalized `remove` → `wear`/`wield` gear switching (Done):** Compare `avg_dmg` / `ac_apply` against matching `eq_slots` (`_WEAR_FLAG_TO_SLOT`), preserve slot tags on `wear` + removed items in `bag_items`, skip `wear all` right after `remove`, and enforce `Equip better ...` via `resolve_guardrail_command()`.
-  - **Step 4 — Spare light hot-swap:** Detect any spare `torch`/`lantern` in `bag_items` and swap via `remove <old>` → `hold <new>` before a dark-room failure.
+- (All active `Next Up` items completed.)
 
 ### Future / Nice-to-Have
 - [ ] **Split oversized modules** (`agent-py/dashboard.py`, `agent-py/mud_lib/policy.py`):
@@ -44,6 +40,12 @@ Rationale (from reviewing real failures): most observed `apfel` failures were no
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **Gear-switching, vendor-identify & spare-light hot-swap** (`parser.py`, `session.py`, `skills.py`, `policy.py`, `skills/world_config.json`):
+  - Added `parse_equipment_slots()`, `parse_value_output()`, scroll-compatible `parse_identify_output()`, and `eq_slots`/`item_values` tracking (`355ba53`).
+  - Added `shop_type_items` in `world_config.json`; replaced invalid shop `identify <bag_item>` with `value <kw>` + `recite scroll <kw>` (`0e81f62`).
+  - Added `_WEAR_FLAG_TO_SLOT` comparison (`ac_apply` / `avg_dmg`) with `remove <old>` → `wear`/`wield <new>` + `Equip better ...` guardrail (`8ab5516`).
+  - Added proactive & burned-out `torch`/`lantern` hot-swap (`_find_spare_light`, `_worn_light_kw`, `Spare light in bag ->` guardrail); `124/124` unit tests pass.
 
 - [x] **Align `eval_apfel.py`, `MudSession.autopilot()`, and `classify_npc_role_apfel()` with Ollama `gemma4:e2b-mlx` default** (`mud_lib/llm.py`, `mud_lib/session.py`, `mud_mcp.py`, `eval_apfel.py`, `mud_agent.py`): Shared `DEFAULT_API_URL` (`http://127.0.0.1:11434/api/chat`) & `DEFAULT_MODEL` (`gemma4:e2b-mlx`), extracted `_post_chat_completion()` in `llm.py`, added `api_url`/`model`/`apfel_cli` options to `MudSession`, `mud_autopilot`, and `eval_apfel.py` (`--apfel-cli` opt-in). `123/123` unit tests pass.
 
