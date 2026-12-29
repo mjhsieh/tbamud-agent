@@ -80,5 +80,13 @@
     "The Edge Of The Forest",
     "The Plains",
     "The Grand Sewer"
-  ]
+  ],
+  "goal_aliases": {
+    "newbie zone": "The Plains",
+    "newbie": "The Plains",
+    "haon dor": "Haon-Dor",
+    "haon-dor": "Haon-Dor",
+    "sewer": "The Grand Sewer",
+    "sewers": "The Grand Sewer"
+  }
 }
