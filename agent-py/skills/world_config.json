@@ -9,7 +9,8 @@
     "bread",
     "ration",
     "torch",
-    "lantern"
+    "lantern",
+    "jar"
   ],
   "shop_vendors": [
     "weaponsmith",

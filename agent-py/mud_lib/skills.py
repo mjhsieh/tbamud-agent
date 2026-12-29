@@ -13,7 +13,7 @@ from mud_lib.parser import DIR_ALIASES, REVERSE_DIR, is_in_combat
 AGENT_DIR = pathlib.Path(__file__).resolve().parent.parent
 SKILLS_DIR = AGENT_DIR / "skills"
 
-_DEFAULT_PROTECTED_ITEMS = ("teleporter", "canteen", "danish", "potato", "meat", "bread", "ration", "torch", "lantern")
+_DEFAULT_PROTECTED_ITEMS = ("teleporter", "canteen", "danish", "potato", "meat", "bread", "ration", "torch", "lantern", "jar")
 _DEFAULT_SHOP_VENDORS = ("weaponsmith", "armorer", "shopkeeper")
 _DEFAULT_SHOP_TYPE_ITEMS: dict[str, list[str]] = {
     "weaponsmith": ["WEAPON"],
@@ -162,9 +162,9 @@ def _dark_escape_hint(session: Any, prefix: str) -> str | None:
 
 
 def _find_spare_light(bag_items: list[str]) -> str | None:
-    """Return 'lantern' or 'torch' if a spare light source is in `bag_items`."""
+    """Return highest-priority light keyword ('jar' > 'lantern' > 'torch' > 'candle') in `bag_items`."""
     lows = [b.lower() for b in bag_items]
-    for kw in ("lantern", "torch"):
+    for kw in ("jar", "lantern", "torch", "candle"):
         if any(kw in b for b in lows):
             return kw
     return None
@@ -186,16 +186,20 @@ class LightManagementSkill(Skill):
         bag_items = getattr(session, "bag_items", [])
         spare_light = _find_spare_light(bag_items)
         worn_light = _worn_light_kw(session)
+        no_light_msg = bool(
+            re.search(r"do(?:n't| not)(?: seem to)? have a (?:torch|lantern|jar|candle)", ctx.lower)
+            or "already using a light" in ctx.lower
+        )
         if getattr(session, "light_out", False) and (
             "it is pitch black" in ctx.lower
             or "alas, you cannot go that way" in ctx.lower
-            or any(m in ctx.lower for m in ("don't seem to have a torch", "do not have a torch", "don't seem to have a lantern", "do not have a lantern", "already using a light"))
+            or no_light_msg
         ):
             if int(getattr(session, "_dark_backouts", 0)) >= 3 or "alas, you cannot go that way" in ctx.lower:
                 return _dark_escape_hint(session, "Dark & stuck")
             if "already using a light" in ctx.lower and spare_light and f"remove {worn_light}" not in ctx.failed:
                 return f"Light burned out -> use 'remove {worn_light}'"
-            if any(m in ctx.lower for m in ("don't seem to have a torch", "do not have a torch", "don't seem to have a lantern", "do not have a lantern", "already using a light")):
+            if no_light_msg:
                 move_dir = getattr(session, "last_move_dir", "") or DIR_ALIASES.get(session.last_command.lower(), "")
                 rev = REVERSE_DIR.get(move_dir)
                 if rev:
@@ -209,14 +213,12 @@ class LightManagementSkill(Skill):
         if getattr(session, "need_light_buy", False) and "it is pitch black" not in ctx.lower:
             if session.memory and session._has_mapped_room("general store") and getattr(session, "gold", 0) >= 15:
                 return "Out of light -> use 'recover'"
-        if (
-            not ctx.in_combat
-            and getattr(session, "eq_checked", False)
-            and "used as light" not in (getattr(session, "eq_slots", {}) or {})
-            and spare_light is not None
-            and f"hold {spare_light}" not in ctx.failed
-        ):
-            return f"Spare light in bag -> use 'hold {spare_light}'"
+        eq_slots = getattr(session, "eq_slots", {}) or {}
+        if not ctx.in_combat and getattr(session, "eq_checked", False) and spare_light is not None:
+            if "used as light" not in eq_slots and f"hold {spare_light}" not in ctx.failed:
+                return f"Spare light in bag -> use 'hold {spare_light}'"
+            if worn_light in ("torch", "candle") and spare_light in ("jar", "lantern") and f"remove {worn_light}" not in ctx.failed:
+                return f"Permanent light in bag -> use 'remove {worn_light}'"
         return None
 
     def restock_light(self, session: Any) -> str | None:

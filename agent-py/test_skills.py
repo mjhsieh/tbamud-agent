@@ -701,6 +701,14 @@ class TestSkills(HarnessTestCase):
             self.assertEqual(LightManagementSkill().hint(s_light, ctx_plain), "Light burned out -> use 'remove lantern'")
             s_light.last_command = "remove lantern"
             self.assertEqual(LightManagementSkill().hint(s_light, ctx_plain), "Light burned out -> use 'hold torch'")
+
+            # Permanent light ('jar') upgrades finite 'candle' in <used as light>
+            s_light.need_light_swap = False
+            s_light.eq_slots["used as light"] = {"item": "a candle", "kw": "candle", "raw": "<used as light> a candle"}
+            s_light.bag_items = ["a candle", "a brightly glowing jar"]
+            self.assertEqual(LightManagementSkill().hint(s_light, ctx_plain), "Permanent light in bag -> use 'remove candle'")
+            del s_light.eq_slots["used as light"]
+            self.assertEqual(LightManagementSkill().hint(s_light, ctx_plain), "Spare light in bag -> use 'hold jar'")
             # Naked eq + armor in bag at login triggers wear all once
             s.eq_checked = True
             s.eq_items = ["<used as light> a torch", "<wielded> a shiny newbie dagger"]
