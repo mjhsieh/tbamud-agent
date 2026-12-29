@@ -722,5 +722,22 @@ class TestPolicy(HarnessTestCase):
             self.assertIsNone(guard_invalid_command(s, "look", fallback_hint_cmd="n"))
             self.assertIsNone(guard_invalid_command(s, "w", fallback_hint_cmd="n"))
 
+    def test_safe_xp_target_skips_just_killed_mob(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            s.level = 5
+            s.memory.ensure_room("A Junction [n,e,w]", ["n", "e", "w"])
+            s.current_room = "A Junction [n,e,w]"
+            s.memory.record_consider("maggot", "Easy.", level=5)
+            s.memory.record_mob_role("maggot", "monster")
+            s.last_output = (
+                "The maggot cries out in agony as you slash its ribcage open!\n"
+                "The maggot is dead!  R.I.P.\n"
+                "You receive 301 experience points.\n"
+                "86H 100M 91V >"
+            )
+            hint = s._prioritized_hint(["w"], None, {"hp": 86, "mv": 91}, [])
+            self.assertNotEqual(hint, "Safe XP target -> use 'kill maggot'")
+
 if __name__ == "__main__":
     unittest.main()

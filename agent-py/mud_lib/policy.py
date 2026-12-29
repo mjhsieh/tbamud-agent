@@ -220,7 +220,13 @@ def prioritized_hint(
                     return f"{too_high_label} too high for L{session.level} -> leave via '{exit_dir}'"
     exits_m = re.search(r"\[\s*exits:[^\]]*\]", lower)
     search_text = lower[exits_m.end():] if exits_m else lower
-    live_lower = "\n".join(l for l in search_text.splitlines() if "corpse of" not in l)
+    _dead_line_markers = ("corpse of", "is dead!", "death cry", "cries out in agony")
+    live_lower = "\n".join(
+        l for l in search_text.splitlines()
+        if not any(m in l for m in _dead_line_markers)
+    )
+    if exits_m is None and re.search(r"dead!\s+r\.i\.p\.", lower):
+        live_lower = "\n".join(l for l in live_lower.splitlines() if "has arrived" in l)
     guard_present = any(g in live_lower for g in _GUARD_KEYWORDS)
     active_protected = list(_PROTECTED_NPCS)
     active_protected.extend(_ZONE_PROTECTED_NPCS.get(_current_zone_name(session), ()))
@@ -244,7 +250,7 @@ def prioritized_hint(
             if re.search(rf"\b{re.escape(clean_key)}\b", live_lower) and not any(clean_key in s or s in clean_key for s in skip):
                 target_kw = clean_key.split()[-1]
                 safety = session.memory.is_mob_safe(mob_key, level=session.level)
-                if safety is True:
+                if safety is True and f"kill {target_kw}" not in failed:
                     if role is None and target_kw not in getattr(session, "_looked_npcs", ()) and f"look {target_kw}" not in failed:
                         return f"Inspect NPC -> use 'look {target_kw}'"
                     return f"Safe XP target -> use 'kill {target_kw}'"

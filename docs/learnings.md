@@ -57,3 +57,4 @@
 ## 11. Trap Rooms (`[ Exits: None!]`) & `0 HP` Stunned States
 - **No-exit traps**: Rooms like `Mid-Air` (`[ Exits: None!]`) need `"No exits -> use 'recall'"` checked *before* `NeedsRecoverySkill` when `has_teleporter` is `True`; otherwise low-HP recovery emits `sleep` inside the trap room instead of recalling to safety.
 - **`0 HP` stunned recovery**: When stunned (`0H`), `wait` returns empty server output on subsequent turns, so `prioritized_hint()` must check `stats.get("hp") == 0` directly and `resolve_guardrail_command()` must enforce `"Stunned (0 HP) -> use 'wait'"`.
+- **`Midgaard Sewers` hazards**: `snake` (`Fairly easy.`, `538` XP) can **poison** (`You feel very sick.`); `The Quadruple Junction Under The Dump` (`w`) is a one-way drop into `The Odd Room With Smooth Walls`, and `Under The Mudhole` cannot climb `u`.
