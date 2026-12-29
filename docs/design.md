@@ -59,7 +59,9 @@ High-level map of how the Python agent turns a small local model (Ollama `gemma4
   `mob_consider` tracks safe/unsafe combatants.
 - **Skills**: `mud_lib/skills.py` + declarative `skills/*.json` recipes cover
   scripted behaviors (e.g. teleporter pickup, shop transactions) with
-  preconditions such as `forbids_attr`.
+  preconditions such as `forbids_attr`:
+  - **`agent-py/skills/*.json` (declarative data & recipes):** Static world tables (`world_config.json`: protected items, shop vendors, edible keywords, hunt targets) and simple condition→hint triggers (`room_contains`, `text_contains`, `requires_attr`, `forbids_attr`, `or_attr`) that need no math, iteration, or dynamic `<kw>` selection.
+  - **`agent-py/mud_lib/skills.py` (procedural Python skills):** Behaviors requiring numeric/dict comparisons (`avg_dmg`, `ac_apply`, light ranking, gold thresholds), iterating over `bag_items` / `eq_slots` / `identified_items`, or multi-step stateful workflows (`remove` → `wield`/`wear`, `value` → `drop` → `sac`).
 
 ## Context preservation
 
