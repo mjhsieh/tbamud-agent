@@ -627,8 +627,8 @@ class TestSkills(HarnessTestCase):
             s = self._make_session(tmp, [
                 "You get a bright green newbie vest from the corpse of the newbie monster.\nThe corpse of the newbie monster seems to be empty.\n",
                 "You wear a bright green newbie vest.\n",
-                "Name: a warhammer\nType: WEAPON\nWeight: 5, Cost to Sell: 20, Cost to Buy: 100\nCan be worn on: TAKE WIELD\nDamage Dice is '1D6' for an average per-round damage of 3.5.\n",
-                "Name: a long sword\nType: WEAPON\nWeight: 8, Cost to Sell: 100, Cost to Buy: 791\nCan be worn on: TAKE WIELD\nDamage Dice is '1D8' for an average per-round damage of 4.5.\n",
+                "The weaponsmith tells you, 'I'll give you 20 gold coins for that!'\n",
+                "You recite a scroll of identify which dissolves.\nObject 'warhammer'\nType: WEAPON\nCan be worn on: TAKE WIELD\nDamage Dice is '1D6' for an average per-round damage of 3.5.\n",
             ])
             # Non-coin corpse loot triggers wear all once
             s.act("get all corpse")
@@ -643,11 +643,16 @@ class TestSkills(HarnessTestCase):
             s.has_wielded_weapon = True
             s.eq_items = ["<wielded>             a long sword"]
             s.bag_items = ["a glowing lantern", "a warhammer"]
-            self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Compare gear at shop -> use 'identify warhammer'")
-            s.act("identify warhammer")
-            self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Compare worn weapon -> use 'identify sword'")
-            s.act("identify sword")
+            self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Appraise gear at shop -> use 'value warhammer'")
+            s.act("value warhammer")
+            self.assertEqual(s.item_values["warhammer"], 20)
             self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Extra weapon at shop -> use 'sell warhammer'")
+            # Carrying a scroll of identify uses recite scroll <kw> for exact stats
+            s.bag_items = ["a scroll of identify", "a warhammer"]
+            self.assertEqual(InventoryCleanupSkill().hint(s, ctx), "Identify carried gear -> use 'recite scroll warhammer'")
+            s.act("recite scroll warhammer")
+            self.assertEqual(s.identified_items["warhammer"]["avg_dmg"], 3.5)
+            s.bag_items = ["a glowing lantern", "a warhammer"]
             # Stronger weapon in bag triggers remove of weaker wielded weapon (stripping '..It has ...' aura suffix)
             s.eq_items = ["<wielded>             a shiny newbie dagger ..It has a soft glowing aura!"]
             s.identified_items["warhammer"]["avg_dmg"] = 7.0

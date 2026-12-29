@@ -16,6 +16,15 @@
     "armorer",
     "shopkeeper"
   ],
+  "shop_type_items": {
+    "weaponsmith": ["WEAPON"],
+    "weapon shop": ["WEAPON"],
+    "armorer": ["ARMOR"],
+    "armory": ["ARMOR"],
+    "general store": ["LIGHT", "CONTAINER"],
+    "shopkeeper": ["LIGHT", "CONTAINER"],
+    "magic shop": ["SCROLL", "POTION", "WAND", "STAFF"]
+  },
   "sellable_weapon_keywords": [
     "warhammer",
     "hammer",

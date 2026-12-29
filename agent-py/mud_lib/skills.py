@@ -15,6 +15,15 @@ SKILLS_DIR = AGENT_DIR / "skills"
 
 _DEFAULT_PROTECTED_ITEMS = ("teleporter", "canteen", "danish", "potato", "meat", "bread", "ration", "torch", "lantern")
 _DEFAULT_SHOP_VENDORS = ("weaponsmith", "armorer", "shopkeeper")
+_DEFAULT_SHOP_TYPE_ITEMS: dict[str, list[str]] = {
+    "weaponsmith": ["WEAPON"],
+    "weapon shop": ["WEAPON"],
+    "armorer": ["ARMOR"],
+    "armory": ["ARMOR"],
+    "general store": ["LIGHT", "CONTAINER"],
+    "shopkeeper": ["LIGHT", "CONTAINER"],
+    "magic shop": ["SCROLL", "POTION", "WAND", "STAFF"],
+}
 _DEFAULT_SELLABLE_WEAPON_KEYWORDS = ("warhammer", "hammer", "sword", "dagger", "mace", "club", "axe", "spear", "staff", "bow")
 _DEFAULT_EDIBLE_KEYWORDS = (
     "danish",
@@ -48,6 +57,10 @@ def load_world_config(skills_dir: pathlib.Path = SKILLS_DIR) -> dict[str, Any]:
 _WORLD_CFG = load_world_config()
 PROTECTED_ITEMS = tuple(_WORLD_CFG.get("protected_items", _DEFAULT_PROTECTED_ITEMS))
 _SHOP_VENDORS = tuple(_WORLD_CFG.get("shop_vendors", _DEFAULT_SHOP_VENDORS))
+_SHOP_TYPE_ITEMS: dict[str, tuple[str, ...]] = {
+    k.lower(): tuple(v)
+    for k, v in (_WORLD_CFG.get("shop_type_items") or _DEFAULT_SHOP_TYPE_ITEMS).items()
+}
 _SELLABLE_WEAPON_KEYWORDS = tuple(_WORLD_CFG.get("sellable_weapon_keywords", _DEFAULT_SELLABLE_WEAPON_KEYWORDS))
 _EDIBLE_KEYWORDS = tuple(_WORLD_CFG.get("edible_keywords", _DEFAULT_EDIBLE_KEYWORDS))
 
@@ -393,8 +406,15 @@ class InventoryCleanupSkill(Skill):
         at_shop = any(v in ctx.lower for v in _SHOP_VENDORS)
         bag_full = bool(getattr(session, "bag_full", False))
         identified = getattr(session, "identified_items", {}) or {}
+        item_values = getattr(session, "item_values", {}) or {}
+        room_low = (getattr(session, "current_room", None) or "").lower()
+        shop_types: set[str] = set()
+        for key, types in _SHOP_TYPE_ITEMS.items():
+            if key in ctx.lower or key in room_low:
+                shop_types.update(types)
+        scroll_kw = "scroll" if any("scroll" in b.lower() and "identify" in b.lower() for b in bag_items) else None
         if not bag_full:
-            if not at_shop:
+            if not at_shop and scroll_kw is None:
                 return None
             wielded_kw: str | None = None
             for eq_ln in getattr(session, "eq_items", []) or []:
@@ -410,23 +430,25 @@ class InventoryCleanupSkill(Skill):
                     continue
                 if "long sword" in low_item and not getattr(session, "has_long_sword", False):
                     continue
-                is_weapon = any(wk in low_item for wk in _SELLABLE_WEAPON_KEYWORDS) and "armorer" not in ctx.lower
-                is_armor = any(ak in low_item for ak in _ARMOR_GEAR_KEYWORDS) and "weaponsmith" not in ctx.lower
+                is_weapon = any(wk in low_item for wk in _SELLABLE_WEAPON_KEYWORDS) and "ARMOR" not in shop_types
+                is_armor = any(ak in low_item for ak in _ARMOR_GEAR_KEYWORDS) and "WEAPON" not in shop_types
                 if not (is_weapon or is_armor):
                     continue
                 words = re.findall(r"[a-z]+", low_item)
                 if not words:
                     continue
                 kw = words[-1]
-                if kw not in identified and f"identify {kw}" not in ctx.failed:
-                    return f"Compare gear at shop -> use 'identify {kw}'"
-                if is_weapon and wielded_kw and wielded_kw != kw:
-                    if wielded_kw not in identified and f"identify {wielded_kw}" not in ctx.failed:
-                        return f"Compare worn weapon -> use 'identify {wielded_kw}'"
+                if kw not in identified and scroll_kw and f"recite {scroll_kw} {kw}" not in ctx.failed:
+                    return f"Identify carried gear -> use 'recite {scroll_kw} {kw}'"
+                if is_weapon and wielded_kw and wielded_kw != kw and kw in identified and wielded_kw in identified:
                     bag_dmg = float(identified.get(kw, {}).get("avg_dmg", 0) or 0)
                     worn_dmg = float(identified.get(wielded_kw, {}).get("avg_dmg", 0) or 0)
                     if bag_dmg > worn_dmg and f"remove {wielded_kw}" not in ctx.failed:
                         return f"Stronger weapon ({bag_dmg}>{worn_dmg}) -> use 'remove {wielded_kw}'"
+                if not at_shop:
+                    continue
+                if kw not in item_values and kw not in identified and f"value {kw}" not in ctx.failed:
+                    return f"Appraise gear at shop -> use 'value {kw}'"
                 if f"sell {kw}" not in ctx.failed:
                     return f"Extra gear at shop -> use 'sell {kw}'" if not is_weapon else f"Extra weapon at shop -> use 'sell {kw}'"
             return None
