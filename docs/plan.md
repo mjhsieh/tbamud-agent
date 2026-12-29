@@ -5,10 +5,7 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 ## Open
 
 ### Next Up
-- [ ] **"Trim the inventory" skill group (`LightManagementSkill` + `InventoryCleanupSkill`)** (`mud_lib/skills.py`, `mud_lib/session.py`, `skills/world_config.json`):
-  - **Step 1 — Light-item recognition (`jar`, `candle`) (Done):** Expanded `_find_spare_light()` to `("jar", "lantern", "torch", "candle")`, added `"jar"` to `protected_items`, and swap finite `torch`/`candle` for permanent `jar`/`lantern`.
-  - **Step 2 — `value == 0` → `drop` + `sac` cleanup (Done):** Emit `drop <kw>` → `sac <kw>` when shopkeeper `value <kw>` returns `0` coins (instead of retrying `sell <kw>`), guarded via `Worthless ...`.
-  - **Step 3 — Proactive shop-trim routing & `score`-AC fallback:** When non-protected `bag_items` reaches a threshold (e.g., `>= 6` items) or `bag_full`, route to `The Armory` / `The Weapon Shop` to `value`/`sell`/`sac`, and optionally verify un-identified armor upgrades via `remove <old>` → `wear <new>` → `score` AC/HP comparison.
+- (All active `Next Up` items completed.)
 
 ### Future / Nice-to-Have
 - [ ] **Goal-driven CLI & natural-language goal parsing** (`mud_lib/policy.py`, `mud_agent.py`, optional `mud_cli.py`):
@@ -40,6 +37,11 @@ Rationale (from reviewing real failures): most observed `apfel` failures were no
 
 <details>
 <summary>Done (2026-12 active list)</summary>
+
+- [x] **"Trim the inventory" skill group (`LightManagementSkill` + `InventoryCleanupSkill`)** (`mud_lib/skills.py`, `mud_lib/session_state.py`, `mud_lib/guards.py`, `skills/world_config.json`):
+  - Expanded `_find_spare_light()` to `("jar", "lantern", "torch", "candle")`, added `"jar"` to `protected_items`, and swap finite `torch`/`candle` for permanent `jar`/`lantern` (`76fa19d`).
+  - Added `value == 0` → `drop <kw>` → `sac <kw>` cleanup (`6dfe992`).
+  - Added proactive shop-trim routing (`Trim inventory -> use 'goto The Armory'` / `'goto The Weapon Shop'` when `>= 4` non-protected spare gear items accumulate); `125/125` unit tests pass.
 
 - [x] **Split oversized modules** (`dashboard.py`, `mud_lib/policy.py`, `mud_lib/session_logging.py`):
   - Extracted inline UI from `dashboard.py` (now 208 lines) into `agent-py/static/dashboard.html` (581 lines).

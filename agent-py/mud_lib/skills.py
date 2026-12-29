@@ -463,6 +463,27 @@ class InventoryCleanupSkill(Skill):
         scroll_kw = "scroll" if any("scroll" in b.lower() and "identify" in b.lower() for b in bag_items) else None
         if not bag_full:
             if not at_shop and scroll_kw is None:
+                if (
+                    session.memory is not None
+                    and not session.hungry
+                    and not session.thirsty
+                    and not session._needs_rest(ctx.stats)
+                ):
+                    spare_armors = [
+                        b for b in bag_items
+                        if not is_protected_item(b) and any(ak in b.lower() for ak in _ARMOR_GEAR_KEYWORDS)
+                    ]
+                    spare_weapons = [
+                        b for b in bag_items
+                        if not is_protected_item(b)
+                        and ("long sword" not in b.lower() or getattr(session, "has_long_sword", False))
+                        and any(wk in b.lower() for wk in _SELLABLE_WEAPON_KEYWORDS)
+                    ]
+                    if len(spare_armors) + len(spare_weapons) >= 4:
+                        if len(spare_armors) >= len(spare_weapons) and session._has_mapped_room("the armory") and "goto The Armory" not in ctx.failed:
+                            return "Trim inventory -> use 'goto The Armory'"
+                        if spare_weapons and session._has_mapped_room("the weapon shop") and "goto The Weapon Shop" not in ctx.failed:
+                            return "Trim inventory -> use 'goto The Weapon Shop'"
                 return None
             wielded_kw: str | None = None
             for eq_ln in getattr(session, "eq_items", []) or []:

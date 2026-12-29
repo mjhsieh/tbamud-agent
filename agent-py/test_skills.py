@@ -728,6 +728,18 @@ class TestSkills(HarnessTestCase):
             s_zero.act("sac dagger")
             self.assertNotIn("dagger", s_zero.worthless_items)
             self.assertEqual(s_zero.bag_items, [])
+
+            # Proactive shop-trim routing when >= 4 non-protected spare gear items accumulate
+            s_trim = self._make_session(tmp, [])
+            s_trim.has_wielded_weapon = True
+            s_trim.eq_checked = True
+            s_trim.eq_items = ["<used as light> a jar", "<worn on body> a plate", "<wielded> a long sword"]
+            s_trim.memory.ensure_room("The Armory", ["n"])
+            s_trim.memory.ensure_room("The Weapon Shop", ["s"])
+            s_trim.memory.record_move(s_trim.current_room, "s", "The Armory")
+            s_trim.memory.record_move(s_trim.current_room, "e", "The Weapon Shop")
+            s_trim.bag_items = ["a leather cap", "a vest", "a pair of boots", "a shiny newbie dagger"]
+            self.assertEqual(InventoryCleanupSkill().hint(s_trim, ctx_plain), "Trim inventory -> use 'goto The Armory'")
             # Naked eq + armor in bag at login triggers wear all once
             s.eq_checked = True
             s.eq_items = ["<used as light> a torch", "<wielded> a shiny newbie dagger"]
