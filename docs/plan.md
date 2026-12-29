@@ -5,11 +5,12 @@ Single TODO list. **Open items first**; completed work is collapsed at the botto
 ## Open
 
 ### Next Up
-- [ ] **Gear-switching skill (`remove` weaker → `wear`/`wield` stronger)** (`mud_lib/skills.py`, `mud_lib/session.py`, `mud_lib/parser.py`):
-  - Extend `InventoryCleanupSkill` (or extract a dedicated `GearManagementSkill`) beyond weapons-only comparison:
-    - Compare identified armor (`ac_apply`) and light (`hours` remaining) against currently equipped items in the same wear slot, not just `<wielded>` weapons.
-    - When carried gear is strictly better than an occupied slot, trigger `remove <old_kw>` → `wear <new_kw>` / `wield <new_kw>` (with `remove ` + `wear`/`wield` guardrails and `eq_items` slot tracking).
-    - Also allow swapping in a fresh light (`hold <new_light>`) before a dark-room failure when carrying a spare torch/lantern.
+- [ ] **Gear-switching & vendor-identify skill (`remove` weaker → `wear`/`wield` stronger)** (`mud_lib/skills.py`, `mud_lib/session.py`, `mud_lib/parser.py`, `skills/world_config.json`):
+  - **tbaMUD `shop.c` mechanic:** Shopkeeper `identify <item>` (`shopping_identify`) only checks `keeper->carrying` (the shop's own stock), NOT `ch->carrying` (arbitrary loot). Match shop types (`Weapon Shop`=`WEAPON`, `Armory`=`ARMOR`, `General Store`=`LIGHT`/`CONTAINER`, `Magic Shop`=`SCROLL`/`POTION`/`WAND`/`STAFF`):
+    - Use free shop `identify <item>` when evaluating shop `list` upgrades before buying, or when an item matches shop stock.
+    - Use `value <item>` (sell price) for arbitrary carried loot at the matching shop, or `recite <scroll> <item>` (`scroll of identify` from Magic Shop) for true bag `AC-apply` / `avg_dmg` / magical affects (don't assume `"helm" > "cap"` by name).
+  - When carried or newly bought gear is strictly better than an occupied slot, trigger `remove <old_kw>` → `wear <new_kw>` / `wield <new_kw>` (with `remove` + `wear`/`wield` guardrails and `eq_items` slot tracking).
+  - Also allow swapping in a fresh light (`hold <new_light>`) before a dark-room failure when carrying a spare torch/lantern.
 
 ### Future / Nice-to-Have
 - [ ] **Goal-driven CLI & natural-language goal parsing** (`mud_lib/policy.py`, `mud_agent.py`, optional `mud_cli.py`):
