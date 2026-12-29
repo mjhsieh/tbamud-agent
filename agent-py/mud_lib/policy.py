@@ -152,7 +152,7 @@ def prioritized_hint(
         if not getattr(session, "has_kick", True) or session.last_command.lower() == "kick":
             return "Combat round -> use 'wait'"
         return "In combat -> use 'kick' or 'wait'"
-    if "think about the stars" in lower or "you're stunned" in lower or "you are stunned!" in lower:
+    if stats.get("hp") == 0 or "think about the stars" in lower or "you're stunned" in lower or "you are stunned!" in lower:
         return "Stunned (0 HP) -> use 'wait'"
     if session.position != "standing":
         if not stats:
@@ -177,6 +177,14 @@ def prioritized_hint(
         return "Recovered -> use 'wake'"
     if session.position != "standing" and not session._needs_rest(stats):
         return "Recovered -> use 'stand'"
+    if getattr(session, "has_teleporter", False) and "recall" not in failed:
+        room_exits = (
+            session.memory.data.get("rooms", {}).get(session.current_room or "", {}).get("exits")
+            if session.memory and session.current_room
+            else None
+        )
+        if re.search(r"\[\s*exits:\s*(?:none!?)?\s*\]", lower) or room_exits == []:
+            return "No exits -> use 'recall'"
     skill_ctx = SkillContext(lower=lower, in_combat=in_combat, stats=stats, failed=failed)
     if (skill_hint := DEFAULT_SKILLS.first_hint(session, skill_ctx)) is not None:
         return skill_hint

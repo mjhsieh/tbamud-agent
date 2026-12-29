@@ -690,5 +690,23 @@ class TestPolicy(HarnessTestCase):
             s.auto_open_door_if_closed("e")
             self.assertEqual(s.client.sent[-3:], ["unlock gate e", "open gate e", "e"])
 
+    def test_no_exits_recall_and_stunned_zero_hp_guardrail(self) -> None:
+        from mud_lib.policy import resolve_guardrail_command
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            s.has_teleporter = True
+            s.current_room = "Mid-Air"
+            s.memory.ensure_room("Mid-Air", [])
+            s.last_output = "Mid-Air\n[ Exits: None!]\n1H 100M 75V >"
+            hint_recall = s._prioritized_hint([], None, {"hp": 1}, [])
+            self.assertEqual(hint_recall, "No exits -> use 'recall'")
+            self.assertEqual(resolve_guardrail_command(s, hint_recall, "recall"), ("recall", f"(guardrail: {hint_recall})"))
+
+            s.last_output = "0H 100M 75V >"
+            hint_stun = s._prioritized_hint([], None, {"hp": 0}, [])
+            self.assertEqual(hint_stun, "Stunned (0 HP) -> use 'wait'")
+            self.assertEqual(resolve_guardrail_command(s, hint_stun, "wait"), ("wait", f"(guardrail: {hint_stun})"))
+
 if __name__ == "__main__":
     unittest.main()
