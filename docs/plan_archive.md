@@ -5,6 +5,12 @@ Completed items archived from [`plan.md`](plan.md).
 <details>
 <summary>Done (2026-12 active list)</summary>
 
+- [x] **GitHub Pre-Push Hygiene** (`.gitignore`, `README.md`, `docs/handoff.md`, `LICENSE`):
+  - [x] **1. Harden `.gitignore`:** Added `.env`, `.env.*`, `*.log`, `*.jsonl`, and `*.pid`.
+  - [x] **2. Clean hardcoded local paths:** Replaced hardcoded home paths in `README.md` and `docs/handoff.md` with `~/Repos/MUD`, scrubbed personal paths & email from git history via `git filter-branch`, and declared BSD 3-Clause license (`LICENSE`, `README.md`).
+  - [x] **3. Final pre-push verification:** Verified clean `git status`, 0 username/email leaks, and `135/135` unit tests passing.
+  - [x] **4. Configure `origin` & push:** Pushed `main` to `git@github.com:mjhsieh/tbamud-agent.git`.
+
 - [x] **"Trim the inventory" skill group (`LightManagementSkill` + `InventoryCleanupSkill`)** (`mud_lib/skills.py`, `mud_lib/session_state.py`, `mud_lib/guards.py`, `skills/world_config.json`):
   - Expanded `_find_spare_light()` to `("jar", "lantern", "torch", "candle")`, added `"jar"` to `protected_items`, and swap finite `torch`/`candle` for permanent `jar`/`lantern` (`76fa19d`).
   - Added `value == 0` → `drop <kw>` → `sac <kw>` cleanup (`6dfe992`).
