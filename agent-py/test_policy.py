@@ -739,5 +739,31 @@ class TestPolicy(HarnessTestCase):
             hint = s._prioritized_hint(["w"], None, {"hp": 86, "mv": 91}, [])
             self.assertNotEqual(hint, "Safe XP target -> use 'kill maggot'")
 
+    def test_hyphenated_npc_keyword_and_failed_command_guard(self) -> None:
+        from mud_lib.guards import guard_failed_command
+        from mud_lib.policy import unknown_npc_keyword
+
+        with tempfile.TemporaryDirectory() as tmp:
+            s = self._make_session(tmp, [])
+            s.current_room = "The Burnt Room [s,w]"
+            s.memory.ensure_room(s.current_room, ["s", "w"])
+            s.last_output = (
+                "The Burnt Room\n"
+                "[ Exits: s w ]\n"
+                "The chr-eff'n are crawling here, looking around with its yellow eyes.\n"
+                "97H 100M 19V >"
+            )
+            s.last_raw_output = (
+                "The Burnt Room\n"
+                "[ Exits: s w ]\n"
+                "\x1b[33mThe chr-eff'n are crawling here, looking around with its yellow eyes.\x1b[0m\n"
+                "97H 100M 19V >"
+            )
+            self.assertEqual(unknown_npc_keyword(s), "chr-eff'n")
+
+            s.memory.record_failure(s.current_room, "consider eff")
+            self.assertEqual(guard_failed_command(s, "consider eff", fallback_hint_cmd="w"), "w")
+            self.assertIsNone(guard_failed_command(s, "w", fallback_hint_cmd="w"))
+
 if __name__ == "__main__":
     unittest.main()

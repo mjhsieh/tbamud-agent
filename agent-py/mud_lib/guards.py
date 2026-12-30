@@ -185,6 +185,26 @@ def guard_redundant_look(session, command: str, fallback_hint_cmd: str | None = 
     return None
 
 
+def guard_failed_command(session, command: str, fallback_hint_cmd: str | None = None) -> str | None:
+    """Block repeating a command already recorded as failed in the current room."""
+    c = command.strip().lower()
+    memory = getattr(session, "memory", None)
+    room = getattr(session, "current_room", None)
+    if not c or not memory or not room:
+        return None
+    if hasattr(memory, "effective_failed_commands"):
+        failed = memory.effective_failed_commands(room)
+    else:
+        failed = memory.data.get("rooms", {}).get(room, {}).get("failed", [])
+    failed_low = {str(f).strip().lower() for f in failed}
+    if c not in failed_low:
+        return None
+    fallback = (fallback_hint_cmd or "").strip()
+    if fallback and fallback.lower() not in failed_low and fallback.lower() != c:
+        return fallback
+    return "look"
+
+
 def guard_invalid_command(session, command: str, fallback_hint_cmd: str | None = None) -> str | None:
     """Return a replacement for malformed/unsupported LLM commands (bare eat/drink, search)."""
     if not _is_invalid_command(command, session):
@@ -311,6 +331,7 @@ def apply_post_llm_guards(
         ("blocked teleporter cmd", guard_teleporter_command),
         ("blocked invalid cmd", guard_invalid_command),
         ("blocked invalid move", guard_invalid_move),
+        ("blocked failed cmd", guard_failed_command),
         ("blocked unneeded consumption", guard_unneeded_consumption),
         ("blocked redundant look", guard_redundant_look),
     )

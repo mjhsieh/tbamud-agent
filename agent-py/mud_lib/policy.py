@@ -99,8 +99,8 @@ def unknown_npc_keyword(session) -> str | None:
         )[0]
         subj = re.split(r"\s+(?:with|in|on|at|near|by|under|wearing|carrying|holding)\b", subj, maxsplit=1)[0]
         words = [
-            w for w in re.findall(r"[a-z]{3,}", subj)
-            if w not in {"you", "see", "him", "her", "them", "his", "its", "your", "yourself", "here", "there", "and", "the", "for", "with", "from", "into", "that", "who", "which", "standing", "sitting", "lying", "waiting"}
+            w for w in re.findall(r"[a-z]+(?:[-'][a-z]+)*", subj)
+            if len(w) >= 3 and w not in {"you", "see", "him", "her", "them", "his", "its", "your", "yourself", "here", "there", "and", "the", "for", "with", "from", "into", "that", "who", "which", "standing", "sitting", "lying", "waiting"}
         ]
         if not words:
             continue
