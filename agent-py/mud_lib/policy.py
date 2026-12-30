@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from mud_lib.goals import parse_goal, resolve_goal_targets
 from mud_lib.guards import (  # noqa: F401
     DEFAULT_PERSONALITY,
     LEGACY_DEFAULT_PERSONALITIES,
@@ -118,6 +119,7 @@ def prioritized_hint(
     path_hint: tuple[str, str] | None,
     stats: dict,
     failed: list[str],
+    goal: str = "",
 ) -> str | None:
     """Return a single highest-priority HINT line for apfel."""
     lower = session.last_output.lower()
@@ -281,6 +283,14 @@ def prioritized_hint(
                     return f"Key unlocks {meta['obstacle']} -> use '{unlock_cmd}'"
     if path_hint:
         return f"Follow path -> use '{path_hint[0]}'"
+    eff_goal = (goal or getattr(session, "current_goal", "") or "").strip()
+    if eff_goal and session.memory:
+        spec = parse_goal(eff_goal, memory=session.memory)
+        room_low = (session.current_room or "").lower()
+        if spec.mode in ("shop", "gear") and any(s in room_low for s in ("armory", "weapon shop", "general store", "magic shop")):
+            return None
+        if spec.mode != "unknown" and resolve_goal_targets(spec, session):
+            return None
     if (
         not session.thirsty
         and not session.hungry

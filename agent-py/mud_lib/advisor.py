@@ -7,6 +7,7 @@ import re
 import subprocess
 from typing import Any
 
+from mud_lib.goals import format_goal_spec, parse_goal
 from mud_lib.llm import find_apfel_bin, sanitize_for_apfel
 from mud_lib.parser import parse_score_stats
 
@@ -33,6 +34,8 @@ def build_advisor_prompt(session: Any, goal: str, recent_trace: list[str]) -> st
         f"PLAYER: L{getattr(session, 'level', 1)} | Room={getattr(session, 'current_room', None) or 'Unknown'} | HP={hp} | MV={mv} | Gold={getattr(session, 'gold', 0)} | Bank={getattr(session, 'bank_gold', 0)} | Needs={session._needs_label()}",
     ]
     mem = getattr(session, "memory", None)
+    if (goal_line := format_goal_spec(parse_goal(goal, memory=mem), session)) is not None:
+        lines.insert(1, goal_line)
     if mem is not None:
         if hasattr(mem, "find_zone_card") and (zcard := mem.find_zone_card(session.current_room)) is not None:
             lines.append(f"ZONE: {zcard.get('name', '?')} ({zcard.get('levels', '?')})")

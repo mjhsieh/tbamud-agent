@@ -239,6 +239,32 @@ EVAL_CASES = [
         "expected": {"e", "w"},
     },
     {
+        "name": "judgment_goal_spec_hunt_for_gears",
+        "category": "judgment",
+        "prompt": (
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
+            "GOAL: hunt for gears\n"
+            "GOAL_SPEC: mode=gear | gold=150g | goto_options=The Armory, The Weapon Shop\n"
+            "STATE: Room=Market Square | HP=90H | IN_COMBAT=no | Needs=none | Teleporter=yes | Unexplored=none\n"
+            "EXITS: n->The Temple Square, e->Main Street, s->The Common Square, w->Main Street\n"
+            "SERVER:\nMarket Square\n[ Exits: n e s w ]"
+        ),
+        "expected": {"goto the armory", "goto the weapon shop"},
+    },
+    {
+        "name": "judgment_goal_spec_explore_haon_dor",
+        "category": "judgment",
+        "prompt": (
+            f"PERSONALITY: {_NEEDS_NONE_PERSONA}\n"
+            "GOAL: explore haon dor\n"
+            "GOAL_SPEC: mode=explore | zone=Haon-Dor | gold=80g | goto_options=The Edge Of The Forest\n"
+            "STATE: Room=The Temple Square | HP=90H | IN_COMBAT=no | Needs=none | Teleporter=yes | Unexplored=none\n"
+            "EXITS: n->The Temple Of Midgaard, e->Grunting Boar, s->Market Square, w->Clerics\n"
+            "SERVER:\nThe Temple Square\n[ Exits: n e s w ]"
+        ),
+        "expected": {"goto the edge of the forest", "s"},
+    },
+    {
         "name": "judgment_pick_safe_mob_over_wandering",
         "category": "judgment",
         "prompt": (

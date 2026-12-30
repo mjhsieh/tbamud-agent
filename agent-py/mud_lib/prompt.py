@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from mud_lib.goals import format_goal_spec, parse_goal
 from mud_lib.guards import (
     DEFAULT_PERSONALITY,
     LEGACY_DEFAULT_PERSONALITIES,
@@ -117,8 +118,12 @@ def build_apfel_prompt(
     lines = [
         f"PERSONALITY: {eff_personality}",
         f"GOAL: {eff_goal}",
-        f"STATE: Room={clean(session.current_room or 'Unknown')} | HP={hp_str} | IN_COMBAT={in_combat} | Needs={session._needs_label()} | Food={session.food_status} | Teleporter={'yes' if has_teleporter else 'no'} | Unexplored={','.join(unexplored) or 'none'}",
     ]
+    if (goal_line := format_goal_spec(parse_goal(eff_goal, memory=session.memory), session)) is not None:
+        lines.append(goal_line)
+    lines.append(
+        f"STATE: Room={clean(session.current_room or 'Unknown')} | HP={hp_str} | IN_COMBAT={in_combat} | Needs={session._needs_label()} | Food={session.food_status} | Teleporter={'yes' if has_teleporter else 'no'} | Unexplored={','.join(unexplored) or 'none'}"
+    )
     if not has_teleporter:
         lines.append("NO_TELEPORTER: recall/teleport need the teleporter (not carried); do NOT use them.")
     if exits:

@@ -138,6 +138,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         self.bank_gold: int = 0
         self._bank_checked_empty: bool = False
         self.has_long_sword: bool = False
+        self.current_goal: str = ""
         self._upgrade_withdraw_active: bool = False
         self._post_death_teleporter_checked: bool = False
         self._post_death_bank_checked: bool = False
@@ -629,8 +630,11 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         path_hint: tuple[str, str] | None,
         stats: dict,
         failed: list[str],
+        goal: str = "",
     ) -> str | None:
-        return _policy_mod.prioritized_hint(self, unexplored, path_hint, stats, failed)
+        return _policy_mod.prioritized_hint(
+            self, unexplored, path_hint, stats, failed, goal=goal or self.current_goal
+        )
 
     def _build_apfel_prompt(
         self,
@@ -641,6 +645,7 @@ class MudSession(SessionLoggingMixin, SessionStateMixin, SessionNavMixin):
         use_examples: bool = False,
         rich_context: bool = False,
     ) -> str:
+        self.current_goal = goal
         if use_examples and self._fewshot_index is None:
             self._fewshot_index = _fewshot_mod.FewShotIndex.from_runs_dir(self.runs_dir)
         return _policy_mod.build_apfel_prompt(

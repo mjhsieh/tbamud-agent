@@ -115,3 +115,70 @@ def parse_goal(
         target_room=target_room,
         target_item=target_item,
     )
+
+
+def resolve_goal_targets(spec: GoalSpec, session: Any, limit: int = 3) -> list[str]:
+    """Return up to `limit` reachable room titles matching `spec` via MemoryStore.find_path()."""
+    memory = getattr(session, "memory", None)
+    current_room = getattr(session, "current_room", None)
+    if not memory or not current_room or spec.mode == "unknown":
+        return []
+    reqs = session._satisfied_edge_reqs() if hasattr(session, "_satisfied_edge_reqs") else set()
+    candidates: list[str] = []
+    if spec.target_room:
+        candidates.append(spec.target_room)
+    if spec.target_zone and hasattr(memory, "find_zone_card"):
+        zone_low = spec.target_zone.lower()
+        for room_key in memory.data.get("rooms", {}):
+            card = memory.find_zone_card(room_key)
+            if card and str(card.get("name", "")).strip().lower() == zone_low:
+                candidates.append(room_key)
+                if len(candidates) >= 8:
+                    break
+        if not candidates:
+            candidates.append(spec.target_zone)
+    if spec.mode in ("shop", "gear"):
+        item_low = (spec.target_item or "").lower()
+        if any(w in item_low for w in ("sword", "dagger", "mace", "axe", "club", "weapon")):
+            candidates.extend(["The Weapon Shop", "The Armory", "The General Store"])
+        else:
+            candidates.extend(["The Armory", "The Weapon Shop", "The General Store"])
+    elif spec.mode == "bank":
+        candidates.extend(["The Temple Of Midgaard", "The Reception"])
+    elif spec.mode == "recover":
+        candidates.extend(["The Temple Square", "The Bakery"])
+
+    cur_title = current_room.split(" | ", 1)[0].strip().lower()
+    seen: set[str] = set()
+    reachable: list[str] = []
+    for cand in candidates:
+        title = str(cand).split(" | ", 1)[0].strip()
+        tlow = title.lower()
+        if not title or tlow in seen or tlow == cur_title:
+            continue
+        if memory.find_path(current_room, cand, satisfied_reqs=reqs) is not None:
+            seen.add(tlow)
+            reachable.append(title)
+            if len(reachable) >= limit:
+                break
+    return reachable
+
+
+def format_goal_spec(spec: GoalSpec, session: Any = None) -> str | None:
+    """Format a compact GOAL_SPEC line for prompts when `spec` is actionable."""
+    if spec.mode == "unknown":
+        return None
+    parts = [f"mode={spec.mode}"]
+    if spec.target_zone:
+        parts.append(f"zone={spec.target_zone}")
+    if spec.target_room:
+        parts.append(f"room={spec.target_room.split(' | ', 1)[0].strip()}")
+    if spec.target_item:
+        parts.append(f"item={spec.target_item}")
+    if session is not None:
+        parts.append(f"gold={int(getattr(session, 'gold', 0) or 0)}g")
+        targets = resolve_goal_targets(spec, session)
+        if targets:
+            parts.append("goto_options=" + ", ".join(targets))
+    return "GOAL_SPEC: " + " | ".join(parts)
+
